@@ -1,0 +1,9 @@
+{
+  "name": "openedx",
+  "version": "0.1.0",
+  "description": "Take an Open edX ticket to a tested pull request, in a Tutor-based project.",
+  "author": {
+    "name": "Awais Qureshi"
+  },
+  "license": "MIT"
+}
