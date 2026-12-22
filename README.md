@@ -17,7 +17,7 @@ request. For projects that run Open edX with Tutor.
    `claude plugin install openedx@openedx-claude-plugin`.
 
 4. Start Claude Code from your workspace (the folder that holds your repositories): `cd <your workspace> && claude`
-5. Type `/openedx:index`. It asks before building the code index (seconds to minutes). Then start Claude Code again.
+5. Type `/openedx:index setup` to build the code index (see [The code index](#the-code-index)). Then start Claude Code again.
 
 ## Use it: three commands
 
@@ -52,6 +52,37 @@ Claude Code's normal permission prompts on, you also confirm each push and comma
 A ticket costs about **$5 and 15 to 20 minutes** (measured on example/campus-plugin#25).
 
 **It never** merges, deploys, force-pushes, or touches the running site or your own checkout. You review and merge the PR.
+
+## The code index
+
+The code index is a local map of your code: every function and class, and what calls what. The research step looks code up
+in it first, so it finds the right places quickly across all your repositories.
+
+### Why use it
+
+- **Fewer lookups.** On ticket #9 the research needed 57 lookups with the index and 83 without, and the plan cost $1.60
+  instead of $1.85.
+- **Who calls what, in one step.** "Every caller of this function" or "every receiver of this event" comes from the map,
+  where a text search can miss calls made under another name.
+- **A health check of your workspace.** The report shows which repositories are searched and which are missing or extra.
+  On the first real workspace it found a repository that is not installed but has the same app name as the installed one,
+  which could have sent research to the wrong code.
+- **No cost and no upkeep.** It is built and updated on your machine, without Claude tokens, and updates itself.
+
+Honest limit: across two tickets the saving was not steady (one 14% cheaper, one 46% dearer). Without an index everything
+still works, using text search.
+
+### How to run it
+
+| What | How | Time |
+|---|---|---|
+| Install the tool, once per machine | `npm install -g @colbymchenry/codegraph` | 1 minute |
+| Build the index, once per workspace | `/openedx:index setup`: shows the `.gitignore` lines it will add (secrets, virtual environments, logs and worktrees stay out) and builds after your yes. Then start Claude Code again | Seconds for plugin repositories; about 20 minutes if `edx-platform` is inside the workspace |
+| See its state, any time | `/openedx:index` | 20 seconds |
+| Keep it up to date | Nothing to do: it updates as files change, and every `/openedx:ticket` syncs it in step 2 | Seconds |
+| After adding, moving or removing a repository | `/openedx:index rebuild` | Like the first build |
+
+Or by hand, in the workspace: `codegraph init .` to build, `codegraph sync` to update, `codegraph status` to see it.
 
 ---
 
