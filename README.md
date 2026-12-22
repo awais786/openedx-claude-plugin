@@ -59,12 +59,13 @@ venv/
 logs/
 .worktrees/
 EOF
-codegraph init .                            # first index: about 20 minutes for six repositories with the platform
+codegraph init .                            # first index: minutes for plugin repos; ~20 min if edx-platform is inside
 ```
 
 - The index is local: 242 MB for the trial workspace, and indexing costs no Claude tokens. `codegraph sync` updates it in
   seconds; the server does this by itself.
-- Only code inside the workspace root is indexed. If the platform checkout lives elsewhere, the agent reads it with Grep.
+- Only code inside the workspace root is indexed: usually your own repositories, where changes go. The `edx-platform`
+  checkout is often elsewhere; the agent then reads platform code with Grep, which is enough to learn how Open edX behaves.
 - Also add to `.gitignore` any copies of a repository the site does not run, such as old worktrees.
 - `/openedx:ticket` checks for the index in step 2 and asks before starting a first index.
 - codegraph sends anonymous usage statistics unless you run `codegraph telemetry off`.

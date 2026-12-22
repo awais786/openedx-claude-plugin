@@ -52,7 +52,7 @@ win over this skill. Then find out:
   its CI runs tests and lint.
 - Code index: run `codegraph status` in the workspace root. If it reports an index, the research agent uses it, and the
   plugin's codegraph server keeps it current while this session runs. If there is none, tell the developer that a first
-  `codegraph init` takes about 20 minutes, and ask whether to start it in the background; go on without it meanwhile. If
+  `codegraph init` takes minutes for plugin repositories (about 20 if `edx-platform` is inside the workspace), and ask whether to start it in the background; go on without it meanwhile. If
   `codegraph` is not installed, say so and go on.
 - What the team already knows: if `CLAUDE.md` names a `.tutor-agent/` folder, follow "Use it" in
   the `openedx:knowledge` skill. Name the entries you used in the plan.
