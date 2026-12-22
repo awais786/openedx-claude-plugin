@@ -82,7 +82,8 @@ Measured on ticket #18, planning only (up to the approval stop), main session on
 | Research agent on Opus | $2.96 | 6 min |
 | **Research agent on Sonnet, lean (current)** | **$1.41** | **4 min** |
 
-Building, testing and the PR come on top: about $2.40 more in the full trial of 20 December. Details in
+Whole ticket, measured on the first real one (tutor-contrib-campus #9, example/campus-plugin#25): planning $1.60,
+then building, the full suite twice, review and PR text $3.51, in 13 minutes. **About $5 per ticket.** Details in
 `experiments/03-research-agent/`, `experiments/04-cheaper-research/` and `experiments/05-codegraph/`. Numbers come from one ticket each.
 
 To spend less: keep tickets small, and start a new session per ticket. Most of the cost is the code Claude reads, paid again on

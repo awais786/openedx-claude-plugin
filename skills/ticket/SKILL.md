@@ -95,7 +95,10 @@ under a heading of its own. After a change, show the new plan and ask again. Wri
 ## 4. Make a worktree
 
     git -C <repo> fetch origin <base>
-    git -C <repo> worktree add --no-track -b <type>/<issue>-<short-name> <path outside the repo> origin/<base>
+    git -C <repo> worktree add --no-track -b <type>/<issue>-<short-name> <workspace>/.worktrees/<repo>-<issue> origin/<base>
+
+Use the workspace's `.worktrees/` folder, never the workspace root next to the repositories: the code index and people would
+take the copy for a repository the site runs. If `.worktrees/` is not in the workspace's `.gitignore`, add it.
 
 Follow the repository's own branch naming. If the branch already exists, show what is on it and ask.
 
@@ -122,6 +125,8 @@ For a plugin with no test command of its own, this one works with the platform's
 ## 6. Check it
 
 1. Run the repository's whole test suite the way its CI does, with coverage if CI requires it.
+   If the changed code also runs in Studio (plugin settings or receivers connected for the CMS) and CI only uses LMS settings,
+   also run the tests that cover the change with `--ds=cms.envs.test` in the `cms` service, and report them separately.
 2. Run its lint (`pre-commit run --files <changed files>` where it is configured).
 3. If models changed, check with `makemigrations --check --dry-run` in the same kind of container.
 4. Run the built-in `code-review` skill on the branch. Fix real problems and rerun the tests.
