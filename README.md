@@ -34,12 +34,28 @@ It never merges, deploys, or changes the running site. You review and merge the 
 |---|---|---|---|---|
 | `/openedx:ticket` | Skill (the workflow) | [`skills/ticket/SKILL.md`](skills/ticket/SKILL.md) | You only | Every tool of your session, under your permission prompts |
 | `/openedx:research` | Skill (forked) | [`skills/research/SKILL.md`](skills/research/SKILL.md) | You, or step 3 of `ticket` | Runs `tutor-research-agent` in its own context |
-| `tutor-research-agent` | Agent | [`agents/tutor-research-agent.md`](agents/tutor-research-agent.md) | `research` | **Read, Grep, Glob only**: no edits, no commands, no web |
+| `tutor-research-agent` | Agent, on Sonnet | [`agents/tutor-research-agent.md`](agents/tutor-research-agent.md) | `research` | **Read, Grep, Glob only**: no edits, no commands, no web; at most 40 turns |
 | `/openedx:project-intelligence` | Skill | [`skills/project-intelligence/SKILL.md`](skills/project-intelligence/SKILL.md) | You, or Claude | Read-only commands; writes `CLAUDE.md` only after your yes |
 | `openedx:knowledge` | Skill | [`skills/knowledge/SKILL.md`](skills/knowledge/SKILL.md) | Claude, from the other skills | Reads `.tutor-agent/`; adds an entry only after your yes |
 
 Each skill folder is described in [`skills/README.md`](skills/README.md); the research agent's report format is in its file.
 There is no README in `agents/`: Claude Code would load it as an agent.
+
+## Cost
+
+Measured on ticket #18, planning only (up to the approval stop), main session on Opus 5.5:
+
+| Setup | Cost | Time |
+|---|---|---|
+| No research agent | $1.70 | 4 min |
+| Research agent on Opus | $2.96 | 6 min |
+| **Research agent on Sonnet, lean (current)** | **$1.41** | **4 min** |
+
+Building, testing and the PR come on top: about $2.40 more in the full trial of 20 December. Details in
+`experiments/03-research-agent/` and `experiments/04-cheaper-research/`. Numbers come from one ticket each.
+
+To spend less: keep tickets small, and start a new session per ticket. Most of the cost is the code Claude reads, paid again on
+each later step.
 
 ## Where the limits come from
 

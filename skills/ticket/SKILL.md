@@ -64,7 +64,7 @@ entries you found. If the skill cannot run, say so in the plan and research here
 
 When its report comes back:
 
-- Read the `path:line` references the plan will rest on yourself. Fix or drop what does not hold. Check the ticket's own
+- Read the few `path:line` references the plan rests on yourself (usually three to five), not the whole report again. Fix or drop what does not hold. Check the ticket's own
   claims against the code.
 - Get what it lists under "Not checked" that you can, such as `git log -- <file>` for the history it names.
 - If a section is missing or mostly guesses, start the agent again with what was missing.
