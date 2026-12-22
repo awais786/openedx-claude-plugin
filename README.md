@@ -1,0 +1,60 @@
+# Open edX plugin for Claude Code
+
+Takes an Open edX ticket to a tested draft pull request, in a project that runs with Tutor. Claude Code does the work; this
+plugin is the workflow and the Open edX know-how, as plain text. No Python, CLI or hooks.
+
+## Start
+
+    claude --plugin-dir /path/to/this/folder
+    /openedx:project-intelligence          # once per installation: map it
+    /openedx:ticket https://github.com/<org>/<repo>/issues/<number>
+
+Start Claude Code from the project's workspace, with `gh` logged in, Docker running and the Tutor environment active.
+
+## How a ticket runs
+
+```text
+/openedx:ticket
+  1 Define     requirements, gaps, risk (high or low)
+  2 Learn      project facts and team knowledge   -> openedx:knowledge
+  3 Research   read-only report                   -> openedx:research -> tutor-research-agent
+     Plan      high risk: STOP for your approval
+  4 Worktree   a new branch, away from your checkout
+  5 Build      failing tests first, then the code, tested in a new Tutor container
+  6 Prove      full suite, lint, migrations, /code-review, try to break it
+  7 Draft PR   proof for each requirement, and what was not checked
+  8 Remember   suggest a lesson; saved only after your yes
+```
+
+It never merges, deploys, or changes the running site. You review and merge the draft PR.
+
+## What is in it
+
+| Part | Type | File | Started by | Allowed to |
+|---|---|---|---|---|
+| `/openedx:ticket` | Skill (the workflow) | [`skills/ticket/SKILL.md`](skills/ticket/SKILL.md) | You only | Every tool of your session, under your permission prompts |
+| `/openedx:research` | Skill (forked) | [`skills/research/SKILL.md`](skills/research/SKILL.md) | You, or step 3 of `ticket` | Runs `tutor-research-agent` in its own context |
+| `tutor-research-agent` | Agent | [`agents/tutor-research-agent.md`](agents/tutor-research-agent.md) | `research` | **Read, Grep, Glob only**: no edits, no commands, no web |
+| `/openedx:project-intelligence` | Skill | [`skills/project-intelligence/SKILL.md`](skills/project-intelligence/SKILL.md) | You, or Claude | Read-only commands; writes `CLAUDE.md` only after your yes |
+| `openedx:knowledge` | Skill | [`skills/knowledge/SKILL.md`](skills/knowledge/SKILL.md) | Claude, from the other skills | Reads `.tutor-agent/`; adds an entry only after your yes |
+
+Each skill folder is described in [`skills/README.md`](skills/README.md); the research agent's report format is in its file.
+There is no README in `agents/`: Claude Code would load it as an agent.
+
+## Where the limits come from
+
+| Limit | Enforced by |
+|---|---|
+| The research agent cannot edit or run anything | Its `tools` list, checked by Claude Code |
+| Only you can start `/openedx:ticket` | `disable-model-invocation: true` |
+| No merge, deploy, force push or running-site changes; stops for approval | The skill's instructions only: keep Claude Code's permission prompts on |
+
+## Repository layout
+
+```text
+.claude-plugin/plugin.json   the plugin's name and version
+skills/                      one folder per skill, see skills/README.md
+agents/                      the research agent
+docs/                        design notes and plans, see docs/README.md
+experiments/                 trials of the workflow and their results
+```

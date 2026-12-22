@@ -1,0 +1,26 @@
+# Skills
+
+A skill is a Markdown file of instructions that Claude follows. Each folder holds one `SKILL.md`; its frontmatter says how it
+starts, and the text says what Claude does.
+
+| Skill | What it does | Started by | Allowed to | Stops for you |
+|---|---|---|---|---|
+| [`ticket`](ticket/SKILL.md) | The whole ticket workflow, from a request to a tested draft PR, in 8 steps | You only (`disable-model-invocation`) | Every tool of your session, under your permission prompts | High-risk design approval; a gap that changes the work; three failed attempts at a check |
+| [`research`](research/SKILL.md) | Runs `tutor-research-agent` in its own context and returns its report | You (`/openedx:research <question>`), or step 3 of `ticket` | Only what the agent has: Read, Grep, Glob | Never: it reports open questions instead |
+| [`project-intelligence`](project-intelligence/SKILL.md) | Maps an installation: versions, repositories, customizations, what the site runs, test commands | You, or Claude when `CLAUDE.md` has no map | Read-only `tutor`, `git` and `docker` commands; no secrets | Before writing the map into `CLAUDE.md` |
+| [`knowledge`](knowledge/SKILL.md) | How to read and add to the team's `.tutor-agent/` memory: the map, decisions, lessons, fixes | Claude, from the other skills | Read the memory; add an entry | Before adding any entry |
+
+## Frontmatter used here
+
+| Key | Meaning |
+|---|---|
+| `name`, `description` | The skill's name, and when Claude should use it |
+| `argument-hint` | What to type after the command |
+| `disable-model-invocation: true` | Only a person can start it |
+| `context: fork` and `agent:` | Runs in a separate context, as that agent, with that agent's tools |
+| `background: false` | The caller waits for the result |
+
+## Adding a skill
+
+Add one only when a real run shows a miss that a step in `ticket` did not fix, or when people need that part on its own. Add
+its row to this table and to the root README.
