@@ -44,7 +44,7 @@ then.
 ## 2. Learn this project
 
 Read the project's `CLAUDE.md` and README first: they give the environment variables Tutor needs, and any team rules, which
-win over this skill. Then find out:
+win over this skill. If `CLAUDE.md` has no Open edX installation map, run the `openedx:project-intelligence` skill first. Then find out:
 
 - Release, plugins and mounts: `tutor config printvalue OPENEDX_COMMON_VERSION`, `tutor plugins list`,
   `tutor config printvalue MOUNTS`. If Tutor is not set up, say so and go on from the code.

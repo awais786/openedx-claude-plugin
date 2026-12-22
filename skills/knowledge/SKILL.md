@@ -1,6 +1,7 @@
 ---
 name: knowledge
 description: How to read and add to the .tutor-agent folder of an Open edX project - the installation map, and the team's decisions, lessons and fixes linked to components, files, tests and PRs. Use before planning a ticket, and when something worth remembering was learned.
+user-invocable: false
 ---
 
 # Project knowledge

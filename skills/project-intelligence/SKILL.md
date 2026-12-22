@@ -1,6 +1,7 @@
 ---
 name: project-intelligence
 description: Map a Tutor-managed Open edX installation - versions, repositories, customizations, what the site really runs, test commands. Use when asked to understand, map or refresh knowledge of an installation, or when CLAUDE.md has no Open edX installation map.
+user-invocable: false
 ---
 
 # Project Intelligence
