@@ -50,10 +50,9 @@ win over this skill. Then find out:
   `tutor config printvalue MOUNTS`. If Tutor is not set up, say so and go on from the code.
 - Which repository needs the change, its base branch (what recent merged PRs target, not only the default branch), and how
   its CI runs tests and lint.
-- Code index: run `codegraph status` in the workspace root. If it reports an index, the research agent uses it, and the
-  plugin's codegraph server keeps it current while this session runs. If there is none, tell the developer that a first
-  `codegraph init` takes minutes for plugin repositories (about 20 if `edx-platform` is inside the workspace), and ask whether to start it in the background; go on without it meanwhile. If
-  `codegraph` is not installed, say so and go on.
+- Code index: run the `openedx:index` skill (check). It syncs the index and reports what is indexed, missing and extra.
+  Put its report in your step 2 summary. If there is no index it asks the developer before a first one; go on with Grep
+  meanwhile.
 - What the team already knows: if `CLAUDE.md` names a `.tutor-agent/` folder, follow "Use it" in
   the `openedx:knowledge` skill. Name the entries you used in the plan.
 - Notes: keep `.tutor-agent/local/tasks/<repository>-<issue>/` in the workspace root, as that skill describes. If it already
@@ -98,7 +97,8 @@ under a heading of its own. After a change, show the new plan and ask again. Wri
     git -C <repo> worktree add --no-track -b <type>/<issue>-<short-name> <workspace>/.worktrees/<repo>-<issue> origin/<base>
 
 Use the workspace's `.worktrees/` folder, never the workspace root next to the repositories: the code index and people would
-take the copy for a repository the site runs. If `.worktrees/` is not in the workspace's `.gitignore`, add it.
+take the copy for a repository the site runs. If `.worktrees/` is not in the workspace's `.gitignore`, add it and say that
+the index needs a rebuild (`openedx:index`).
 
 Follow the repository's own branch naming. If the branch already exists, show what is on it and ask.
 

@@ -5,8 +5,9 @@ starts, and the text says what Claude does.
 
 | Skill | What it does | Started by | Allowed to | Stops for you |
 |---|---|---|---|---|
-| [`ticket`](ticket/SKILL.md) | The whole ticket workflow, from a request to a tested draft PR, in 8 steps | You only (`disable-model-invocation`) | Every tool of your session, under your permission prompts | Before a first code index; high-risk design approval; a gap that changes the work; three failed attempts at a check |
+| [`ticket`](ticket/SKILL.md) | The whole ticket workflow, from a request to a tested draft PR, in 8 steps | You only (`disable-model-invocation`) | Every tool of your session, under your permission prompts | High-risk design approval; a gap that changes the work; three failed attempts at a check |
 | [`research`](research/SKILL.md) | Runs `tutor-research-agent` in its own context and returns its report | You (`/openedx:research <question>`), or step 3 of `ticket` | Only what the agent has: Read, Grep, Glob and the code index, on Sonnet | Never: it reports open questions instead |
+| [`index`](index/SKILL.md) | Checks, syncs, sets up or rebuilds the codegraph code index, and reports what it covers | You (`/openedx:index [check\|setup\|rebuild]`), or step 2 of `ticket` | `codegraph` commands; edits the workspace `.gitignore` | Before a first index, a rebuild or a `.gitignore` change |
 | [`project-intelligence`](project-intelligence/SKILL.md) | Maps an installation: versions, repositories, customizations, what the site runs, test commands | You, or Claude when `CLAUDE.md` has no map | Read-only `tutor`, `git` and `docker` commands; no secrets | Before writing the map into `CLAUDE.md` |
 | [`knowledge`](knowledge/SKILL.md) | How to read and add to the team's `.tutor-agent/` memory: the map, decisions, lessons, fixes | Claude, from the other skills | Read the memory; add an entry | Before adding any entry |
 
