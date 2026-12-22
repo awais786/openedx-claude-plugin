@@ -34,12 +34,42 @@ It never merges, deploys, or changes the running site. You review and merge the 
 |---|---|---|---|---|
 | `/openedx:ticket` | Skill (the workflow) | [`skills/ticket/SKILL.md`](skills/ticket/SKILL.md) | You only | Every tool of your session, under your permission prompts |
 | `/openedx:research` | Skill (forked) | [`skills/research/SKILL.md`](skills/research/SKILL.md) | You, or step 3 of `ticket` | Runs `tutor-research-agent` in its own context |
-| `tutor-research-agent` | Agent, on Sonnet | [`agents/tutor-research-agent.md`](agents/tutor-research-agent.md) | `research` | **Read, Grep, Glob only**: no edits, no commands, no web; at most 40 turns |
+| `tutor-research-agent` | Agent, on Sonnet | [`agents/tutor-research-agent.md`](agents/tutor-research-agent.md) | `research` | **Read, Grep, Glob and the code index only**: no edits, no commands, no web; at most 40 turns |
+| `codegraph` | Tool server | [`.mcp.json`](.mcp.json) | Claude Code, when the plugin loads | Answers lookups from the code index: search, explore, node, callers |
 | `/openedx:project-intelligence` | Skill | [`skills/project-intelligence/SKILL.md`](skills/project-intelligence/SKILL.md) | You, or Claude | Read-only commands; writes `CLAUDE.md` only after your yes |
 | `openedx:knowledge` | Skill | [`skills/knowledge/SKILL.md`](skills/knowledge/SKILL.md) | Claude, from the other skills | Reads `.tutor-agent/`; adds an entry only after your yes |
 
 Each skill folder is described in [`skills/README.md`](skills/README.md); the research agent's report format is in its file.
 There is no README in `agents/`: Claude Code would load it as an agent.
+
+## Code index
+
+The research agent looks code up in a [codegraph](https://github.com/colbymchenry/codegraph) index first, then confirms with
+Read. The plugin starts the codegraph server itself; it indexes the folder Claude Code was started in and keeps the index up
+to date while the session runs. Without an index the agent uses Grep and Read, and says so.
+
+Once per workspace:
+
+```bash
+npm install -g @colbymchenry/codegraph      # if `codegraph --version` fails
+cd <workspace root>                         # the folder you start Claude Code in
+cat >> .gitignore <<'EOF'                    # keep these out of the index
+.codegraph/
+venv/
+logs/
+.worktrees/
+EOF
+codegraph init .                            # first index: about 20 minutes for six repositories with the platform
+```
+
+- The index is local: 242 MB for the trial workspace, and indexing costs no Claude tokens. `codegraph sync` updates it in
+  seconds; the server does this by itself.
+- Only code inside the workspace root is indexed. If the platform checkout lives elsewhere, the agent reads it with Grep.
+- Also add to `.gitignore` any copies of a repository the site does not run, such as old worktrees.
+- `/openedx:ticket` checks for the index in step 2 and asks before starting a first index.
+- codegraph sends anonymous usage statistics unless you run `codegraph telemetry off`.
+
+Measured on two tickets, the index made planning 46% dearer once and 14% cheaper once: no clear saving yet.
 
 ## Cost
 
@@ -52,7 +82,7 @@ Measured on ticket #18, planning only (up to the approval stop), main session on
 | **Research agent on Sonnet, lean (current)** | **$1.41** | **4 min** |
 
 Building, testing and the PR come on top: about $2.40 more in the full trial of 20 December. Details in
-`experiments/03-research-agent/` and `experiments/04-cheaper-research/`. Numbers come from one ticket each.
+`experiments/03-research-agent/`, `experiments/04-cheaper-research/` and `experiments/05-codegraph/`. Numbers come from one ticket each.
 
 To spend less: keep tickets small, and start a new session per ticket. Most of the cost is the code Claude reads, paid again on
 each later step.
@@ -61,7 +91,7 @@ each later step.
 
 | Limit | Enforced by |
 |---|---|
-| The research agent cannot edit or run anything | Its `tools` list, checked by Claude Code |
+| The research agent cannot edit or run anything | Its `tools` list, checked by Claude Code; the codegraph tools only read the index |
 | Only you can start `/openedx:ticket` | `disable-model-invocation: true` |
 | No merge, deploy, force push or running-site changes; stops for approval | The skill's instructions only: keep Claude Code's permission prompts on |
 
@@ -69,6 +99,7 @@ each later step.
 
 ```text
 .claude-plugin/plugin.json   the plugin's name and version
+.mcp.json                    starts the codegraph server
 skills/                      one folder per skill, see skills/README.md
 agents/                      the research agent
 docs/                        design notes and plans, see docs/README.md

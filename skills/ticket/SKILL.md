@@ -50,6 +50,10 @@ win over this skill. Then find out:
   `tutor config printvalue MOUNTS`. If Tutor is not set up, say so and go on from the code.
 - Which repository needs the change, its base branch (what recent merged PRs target, not only the default branch), and how
   its CI runs tests and lint.
+- Code index: run `codegraph status` in the workspace root. If it reports an index, the research agent uses it, and the
+  plugin's codegraph server keeps it current while this session runs. If there is none, tell the developer that a first
+  `codegraph init` takes about 20 minutes, and ask whether to start it in the background; go on without it meanwhile. If
+  `codegraph` is not installed, say so and go on.
 - What the team already knows: if `CLAUDE.md` names a `.tutor-agent/` folder, follow "Use it" in
   the `openedx:knowledge` skill. Name the entries you used in the plan.
 - Notes: keep `.tutor-agent/local/tasks/<repository>-<issue>/` in the workspace root, as that skill describes. If it already
