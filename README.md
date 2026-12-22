@@ -155,4 +155,5 @@ skills/                      one folder per skill, see skills/README.md
 agents/                      the research worker
 docs/                        design notes and plans, see docs/README.md
 experiments/                 trials of the workflow and their results
+LICENSE                      MIT
 ```
