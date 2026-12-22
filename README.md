@@ -7,14 +7,17 @@ request. For projects that run Open edX with Tutor.
 
 1. Have `gh` logged in, Docker running and your Tutor environment active.
 2. Install the code index tool: `npm install -g @colbymchenry/codegraph`
-3. Start Claude Code from your workspace (the folder that holds your repositories), with this plugin:
+3. Install the plugin. In Claude Code, type:
 
-   ```bash
-   cd <your workspace>
-   claude --plugin-dir /path/to/this/folder
+   ```text
+   /plugin install openedx --marketplace awais786/openedx-claude-plugin
    ```
 
-4. Type `/openedx:index`. It asks before building the code index (seconds to minutes). Then start Claude Code again.
+   On an older Claude Code: `claude plugin marketplace add awais786/openedx-claude-plugin`, then
+   `claude plugin install openedx@openedx-claude-plugin`.
+
+4. Start Claude Code from your workspace (the folder that holds your repositories): `cd <your workspace> && claude`
+5. Type `/openedx:index`. It asks before building the code index (seconds to minutes). Then start Claude Code again.
 
 ## Use it: three commands
 
@@ -137,10 +140,16 @@ Planning only, ticket #18, main session on Opus 5.5:
 Whole ticket (tutor-contrib-campus #9): planning $1.60, then building, tests, review and PR text $3.51, 13 minutes. Most of the
 cost is code Claude reads: keep tickets small and start a new session per ticket. All trials are in `experiments/`.
 
+### Changing the plugin
+
+Run your copy instead of the installed one: `claude --plugin-dir /path/to/this/folder`. Check it with
+`claude plugin validate .`, and raise `version` in both files under `.claude-plugin/` when you release a change.
+
 ### Repository layout
 
 ```text
 .claude-plugin/plugin.json   the plugin's name and version
+.claude-plugin/marketplace.json  lets people install it from this repository
 .mcp.json                    starts the codegraph server
 skills/                      one folder per skill, see skills/README.md
 agents/                      the research worker
