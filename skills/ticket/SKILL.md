@@ -97,8 +97,8 @@ under a heading of its own. After a change, show the new plan and ask again. Wri
     git -C <repo> worktree add --no-track -b <type>/<issue>-<short-name> <workspace>/.worktrees/<repo>-<issue> origin/<base>
 
 Use the workspace's `.worktrees/` folder, never the workspace root next to the repositories: the code index and people would
-take the copy for a repository the site runs. If `.worktrees/` is not in the workspace's `.gitignore`, add it and say that
-the index needs a rebuild (`openedx:index`).
+take the copy for a repository the site runs. If `.worktrees/` is not in the workspace's `.gitignore`, do not edit it: tell the developer
+the line to add, and that the index then needs `/openedx:index rebuild`. Until then the worktree is indexed too.
 
 Follow the repository's own branch naming. If the branch already exists, show what is on it and ask.
 

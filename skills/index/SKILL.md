@@ -1,7 +1,7 @@
 ---
 name: index
 description: Check, set up or repair the codegraph code index of a Tutor workspace, and report what it covers. Used by /openedx:ticket in step 2, or on its own when repositories are added, moved or removed.
-argument-hint: [check | setup | rebuild]  (default: check)
+argument-hint: "[check | setup | rebuild] (default: check)"
 ---
 
 # Code index
@@ -42,7 +42,8 @@ this skill's job.
 
 1. Show the planned `.gitignore` lines for the workspace root and why each is there; add them after the yes. Always hide:
    `.codegraph/`, `.tutor-agent/local/`, `.worktrees/`, virtual environments, logs, the Tutor root (rendered settings hold
-   passwords), and copies of repositories the site does not run.
+   passwords), and copies of repositories the site does not run that are not separate git repositories (worktrees, plain
+   folders). A separate git repository cannot be hidden this way; name it in the report instead (see check, step 4).
 2. `codegraph init .` in the background. Say how long: seconds to minutes for plugin repositories, about 20 minutes with
    `edx-platform` inside the workspace. Work goes on with Grep meanwhile.
 3. When it ends, run **check** and show the report.
