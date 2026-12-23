@@ -15,6 +15,7 @@ the rest and stops where a person has to decide.
 | [`index`](../../skills/index/SKILL.md) | Skill | Syncs the code index in step 2 and reports what it covers ([Code index](code-index.md)) |
 | [`research`](../../skills/research/SKILL.md) → [`tutor-research-agent`](../../agents/tutor-research-agent.md) | Skill → Agent | Step 3: read-only research in a fresh context ([Research](research.md)) |
 | [`test-run`](../../skills/test-run/SKILL.md) → [`tutor-test-agent`](../../agents/tutor-test-agent.md) | Skill → Agent, Sonnet | Steps 5 and 6: runs tests, lint and migration checks in a fresh Tutor container and returns a short summary |
+| [`e2e`](../../skills/e2e/SKILL.md) | Skill, Sonnet | Step 6: the requirements against a throwaway LMS and Studio from the worktree ([End to end](e2e.md)) |
 | [`review`](../../skills/review/SKILL.md) | Skill | Step 6: the built-in `code-review` at high, findings checked ([Review](review.md)) |
 
 ## Flow
