@@ -75,8 +75,11 @@ def find(folder, session):
 
 def main(args):
     if args:
-        with open(os.path.join(args[0], "task.json"), encoding="utf-8") as f:
-            print(ladder(json.load(f), color=False))
+        try:
+            with open(os.path.join(args[0], "task.json"), encoding="utf-8") as f:
+                print(ladder(json.load(f), color=False))
+        except FileNotFoundError:
+            print("no task.json yet")
         return
     try:
         data = json.load(sys.stdin)

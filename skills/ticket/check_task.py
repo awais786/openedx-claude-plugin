@@ -15,7 +15,8 @@ task.json
     approvals      [{"plan_version": N, "risk": "<risk when approved>", "plan_sha256": "<sha256 of plan.md>",
                      "reporter_answer": "<comment URL, or 'skipped by developer: why'>",
                      "session_approval": "approved" | "pending" | "rejected", "at": "<time>"}]
-    waivers        [{"check": "<requirement or check id>", "reason": "..."}], NOT_RUN results the developer waived
+    waivers        [{"check": "<requirement or check id>", "plan_version": N, "reason": "..."}], what the developer waived;
+                   a waiver counts only for its plan version
     worktree       optional {"path", "branch", "base", "head", "commits"}: head is the commit saved at the last step,
                    commits the ones this run made
     index          optional, the /openedx:index report: {"status": "ready" | "missing" | "none", "files": N,
@@ -25,6 +26,7 @@ task.json
 
 verification.json
     plan_version   the plan version the results are for
+    head           the worktree's commit the checks ran on: results of an older commit do not count
     requirements   [{"id": "REQ-01", "result": RESULT, "evidence": "...", "reason": "..."}]
     checks         [{"id": "unit_tests", "result": RESULT, "evidence": "...", "reason": "..."}], REQUIRED_CHECKS at least.
                    e2e must be PASS, or waived by the developer
@@ -178,7 +180,7 @@ def _result_problems(kind, entry, waived):
     return []
 
 
-def _verification_problems(task, v):
+def _verification_problems(task, v, repo):
     out = []
     for name in ("requirements", "checks"):
         if not _list_of_dicts(v.get(name, [])):
@@ -188,7 +190,12 @@ def _verification_problems(task, v):
     if v.get("plan_version") != task.get("plan_version"):
         out.append(f"verification.json is for plan version {v.get('plan_version')}, "
                    f"the plan is version {task.get('plan_version')}: check again")
-    waived = {w.get("check") for w in task.get("waivers") or [] if w.get("reason")}
+    head = (repo or {}).get("head") or (task.get("worktree") or {}).get("head")
+    if head and v.get("head") != head:
+        out.append(f"verification.json is for commit {str(v.get('head'))[:12]}, the worktree is at {head[:12]}: "
+                   "run the checks and e2e again")
+    waived = {w.get("check") for w in task.get("waivers") or []
+              if w.get("reason") and w.get("plan_version") == task.get("plan_version")}
     wanted = set(task.get("requirements") or [])
     found = {r.get("id") for r in v.get("requirements") or [] if isinstance(r.get("id"), str)}
     for rid in sorted(wanted - found):
@@ -217,7 +224,7 @@ def problems(task, verification, stage, plan=None, repo=None):
         if verification is None:
             out.append("verification.json: missing, so nothing is proven")
         elif not _types(task):
-            out += _verification_problems(task, verification)
+            out += _verification_problems(task, verification, repo)
     return out
 
 

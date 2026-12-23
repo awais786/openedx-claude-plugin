@@ -90,6 +90,10 @@ class Find(unittest.TestCase):
         out = self.run_script(str(self.workspace / ".tutor-agent/local/tasks/r-10"))
         self.assertTrue(out.stdout.startswith("#10  ▶ define"), out.stdout)
 
+    def test_a_task_folder_without_task_json_is_not_an_error(self):
+        out = self.run_script(str(self.workspace))
+        self.assertEqual((out.returncode, out.stdout, out.stderr), (0, "no task.json yet\n", ""))
+
     def test_prints_nothing_when_there_is_no_ticket_or_bad_input(self):
         for stdin in (json.dumps({"session_id": "s", "cwd": str(self.root / "other")}), "", "[]", "{"):
             out = self.run_script(stdin=stdin)

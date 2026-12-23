@@ -80,7 +80,7 @@ It never merges, deploys, force-pushes, or touches the running site or your own 
 |---|---|
 | `task.json` | Where the ticket is: state, risk, plan version, requirement ids, stages done or skipped (with the reason), approvals, waivers, the worktree's branch and commit, the code index report, and each step's cost |
 | `plan.md` | The plan from step 3, starting with `Plan version: N` |
-| `verification.json` | A result for every requirement and check: `PASS`, `FAIL`, `BLOCKED`, `NOT_APPLICABLE` or `NOT_RUN`, with the evidence or the reason |
+| `verification.json` | A result for every requirement and check: `PASS`, `FAIL`, `BLOCKED`, `NOT_APPLICABLE` or `NOT_RUN`, with the evidence or the reason, and the commit they are for: a newer commit needs a new run |
 | `ask.md`, `e2e.md` | The ticket comment and the end-to-end report |
 
 **Resume:** run `/openedx:ticket` on the same ticket again. It reads `task.json`, checks that the worktree has not moved,
