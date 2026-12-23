@@ -21,8 +21,8 @@ def task(number=10, stages=None, **more):
 class Line(unittest.TestCase):
     def test_marks_done_current_and_pending(self):
         line = ladder.ladder(task(stages={"define": DONE, "learn": {"status": "skipped", "reason": "x"}}), color=False)
-        self.assertEqual(line, "#10  ✔ define → – learn → ▶ research → ○ plan → ○ worktree → ○ build → ○ check → ○ pr "
-                               "→ ○ remember")
+        self.assertEqual(line, "#10  ✔ define → – learn → ▶ research → ○ plan → ○ worktree → ○ build → ○ check → ○ e2e "
+                               "→ ○ pr → ○ remember")
 
     def test_says_when_people_must_act(self):
         for state, text in (("AWAITING_APPROVAL", "waiting for approval"), ("BLOCKED", "blocked")):

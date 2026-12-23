@@ -41,7 +41,7 @@ def verification(*reqs, checks=None):
     checks = checks or [{"id": "unit_tests", "result": "PASS", "evidence": "931 passed"},
                         {"id": "lint", "result": "PASS", "evidence": "pre-commit passed"},
                         {"id": "review", "result": "PASS", "evidence": "code-review: no blockers"},
-                        {"id": "e2e", "result": "NOT_APPLICABLE", "reason": "frontend only"}]
+                        {"id": "e2e", "result": "PASS", "evidence": "e2e.md: 7 of 7"}]
     return {"plan_version": 1, "requirements": list(reqs), "checks": checks}
 
 
@@ -172,8 +172,16 @@ class PullRequest(unittest.TestCase):
 
     def test_blocked_with_a_reason_is_allowed(self):
         v = verification()
-        v["checks"][3] = {"id": "e2e", "result": "BLOCKED", "reason": "servers did not start"}
+        v["checks"].append({"id": "studio_tests", "result": "BLOCKED", "reason": "MongoDB is down"})
         self.assertEqual(check_task.problems(task(), v, "pr"), [])
+
+    def test_e2e_must_pass_unless_the_developer_waives_it(self):
+        waived = task(waivers=[{"check": "e2e", "reason": "developer: README only"}])
+        for result in ("BLOCKED", "NOT_APPLICABLE"):
+            v = verification()
+            v["checks"][3] = {"id": "e2e", "result": result, "reason": "frontend only"}
+            self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "e2e"), result)
+            self.assertEqual(check_task.problems(waived, v, "pr"), [], result)
 
     def test_unknown_requirement_id_is_refused(self):
         v = verification()

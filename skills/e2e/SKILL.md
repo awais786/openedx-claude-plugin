@@ -52,7 +52,12 @@ docker exec -e E2E_USER=e2e-learner -e E2E_PASSWORD="$PW" e2e-lms bash -c \
 - **LMS, over HTTP, as a user:** sign in with `POST /api/user/v2/account/login_session/` (`email_or_username`,
   `password`, with the `csrftoken` cookie from `GET /login` sent back as `X-CSRFToken` and a `Referer`), keep the cookie
   jar, then use the pages and APIs a user's browser uses (`/courses/<id>/about`, `/api/enrollment/v1/enrollment`, ...).
-- **Studio:** its sign-in goes through the running LMS, so it cannot be used over HTTP here. Run the function Studio's view
+- **Studio's REST API** (`/api/contentstore/...`, what the Authoring MFE calls), over HTTP: sign in a staff user
+  (`E2E_STAFF=1`) on the throwaway LMS as above, and send the same cookies to `:8101` with the header `USE-JWT-COOKIE: true`.
+- **An MFE change:** build the MFE from the change (never the running site's image tag), open its bundle in a headless
+  browser signed in this way, and pass its Studio and LMS calls on to `:8101` and `:8100`. After each save, reload the page
+  and check what comes back. If only mocked responses are possible, say so in the report.
+- **Studio's older pages:** their sign-in goes through the running LMS, so they cannot be used here. Run the function the view
   calls, in the throwaway Studio (`docker exec e2e-cms ... python manage.py cms shell`), for example
   `cms.djangoapps.contentstore.views.course.create_new_course(user, org, number, run, fields)`, which sends the same
   events. Say in the report which steps ran this way.

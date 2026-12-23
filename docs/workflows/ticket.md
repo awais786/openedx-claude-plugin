@@ -47,6 +47,8 @@ the rest and stops where a person has to decide.
                  review ──► built-in code-review (high)
                  try to break it, prove each requirement
                                        ▼
+    End to end   e2e ──► throwaway LMS and Studio: required, on the final code
+                                       ▼
   7 Pull request push the new branch, open a draft PR with proof
                                        ▼
   8 Remember     ► suggest a lesson; saved only after your yes
@@ -64,6 +66,7 @@ the rest and stops where a person has to decide.
   your approval of the plan before any code. Your approval is saved for that plan version only: a changed plan asks again.
 - **Before step 4 and step 7:** `check_task.py` must print `ok` (see below).
 - **Steps 5 and 6:** a check that fails three times.
+- **Before the pull request:** end to end could not run, or does not apply. Only your waiver lets the ticket go on.
 - **Step 8:** before saving a lesson.
 - **Every push and command:** Claude Code's own permission prompts, if you keep them on.
 
@@ -94,7 +97,7 @@ reads new ticket comments, and goes on from the first stage that is not done, wi
 
 `skills/ticket/ladder.py` turns `task.json` into one line:
 
-    #10  ✔ define → ✔ learn → ✔ research → ✔ plan → ✔ worktree → ▶ build → ○ check → ○ pr → ○ remember
+    #10  ✔ define → ✔ learn → ✔ research → ✔ plan → ✔ worktree → ▶ build → ○ check → ○ e2e → ○ pr → ○ remember
 
 `✔` done, `–` skipped, `▶` now, `⏸` waiting for people, `○` to do. Claude prints it when a stage starts and ends. To keep it
 at the bottom of the terminal, add this to `~/.claude/settings.json`, with the path of your clone of this repository (the

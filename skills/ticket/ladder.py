@@ -13,7 +13,7 @@ import os
 import re
 import sys
 
-STAGES = ("define", "learn", "research", "plan", "worktree", "build", "check", "pr", "remember")
+STAGES = ("define", "learn", "research", "plan", "worktree", "build", "check", "e2e", "pr", "remember")
 FINISHED = {"PR_READY", "COMPLETED", "FAILED", "CANCELLED"}
 WAITING = {"AWAITING_APPROVAL": "waiting for approval", "BLOCKED": "blocked"}
 GREEN, YELLOW, DIM = "32", "1;33", "2"

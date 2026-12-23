@@ -26,7 +26,8 @@ task.json
 verification.json
     plan_version   the plan version the results are for
     requirements   [{"id": "REQ-01", "result": RESULT, "evidence": "...", "reason": "..."}]
-    checks         [{"id": "unit_tests", "result": RESULT, "evidence": "...", "reason": "..."}], REQUIRED_CHECKS at least
+    checks         [{"id": "unit_tests", "result": RESULT, "evidence": "...", "reason": "..."}], REQUIRED_CHECKS at least.
+                   e2e must be PASS, or waived by the developer
 """
 
 import hashlib
@@ -166,6 +167,8 @@ def _result_problems(kind, entry, waived):
         return [f"verification.json: {kind} {rid} has result {result!r}, not one of {sorted(RESULTS)}"]
     if result == "FAIL":
         return [f"{kind} {rid} FAILED"]
+    if rid == "e2e" and result != "PASS" and rid not in waived:
+        return [f"check e2e is {result}: it must pass before a PR, or the developer waives it"]
     if result == "NOT_RUN" and rid not in waived:
         return [f"{kind} {rid} was not run, and no waiver is recorded"]
     if result in ("BLOCKED", "NOT_APPLICABLE") and not entry.get("reason"):

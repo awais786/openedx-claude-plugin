@@ -25,7 +25,8 @@ LMS and Studio from the worktree, next to your site, and leaves your site alone.
                same MySQL, MongoDB and Redis as your dev site
                                     ▼
    3 Run       LMS: real HTTP as a signed-in user (pages and APIs a browser uses)
-               Studio: the function its view calls, in the throwaway Studio
+               Studio: its REST API, or the function its view calls
+               changed MFE: its built page in a headless browser
                                     ▼
    4 Report    each check passed or failed, with its evidence ──► e2e.md, e2e-run.log
                                     ▼
@@ -34,10 +35,11 @@ LMS and Studio from the worktree, next to your site, and leaves your site alone.
 
 ## Limits
 
-- **Studio over HTTP:** its sign-in goes through your running LMS, so Studio actions run as the function its view calls,
-  with the same events, not through its web page. The report says which steps ran this way.
-- **No browser:** pages are checked through their HTML and the APIs the frontends call. The MFEs talk to your running
-  site, so they are not part of the check.
+- **Studio's older pages:** their sign-in goes through your running LMS, so those actions run as the function the view
+  calls, with the same events. Studio's REST API is used over HTTP, signed in through the throwaway LMS. The report says
+  which steps ran which way.
+- **MFEs:** your site's MFEs talk to your running site. A changed MFE is built from the change and opened in a headless
+  browser, with its calls passed on to the throwaway servers.
 - **Test data:** written to your dev database while it runs, and deleted at the end.
 
 ## First run, example/campus-plugin#25

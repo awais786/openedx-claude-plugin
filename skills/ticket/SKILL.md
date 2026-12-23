@@ -42,7 +42,8 @@ another session, knows where the work is:
 The stages, with the `state` each one sets when it starts, are always named:
 
     define (UNDERSTANDING)   learn (PROJECT_ANALYSIS)   research (RESEARCHING)   plan (PLANNING, or AWAITING_APPROVAL)
-    worktree (READY_TO_BUILD)   build (IMPLEMENTING)   check (VERIFYING)   pr (PR_READY)   remember
+    worktree (READY_TO_BUILD)   build (IMPLEMENTING)   check (VERIFYING)   e2e (VERIFYING)
+    pr (PR_READY)   remember
 
 Update `task.json` at the end of every step: its `state`, the stage as done or skipped (with the reason), and after each
 of your own commits, add it to `worktree.commits` and set `worktree.head` to it. When a stage starts, write its
@@ -228,10 +229,12 @@ skill cannot run, run the commands here with `-q` and keep only the summary and 
 4. Run the `openedx:review` skill on the branch: the built-in `code-review`, at `high`. Fix blockers and majors that hold, and rerun the tests. Post nothing from it here.
 5. Try to break the change: what a stranger or ordinary user could learn or do, the "other ways in" from step 3, old data, and
    stock protections that no longer run, such as rate limits.
-6. Run the `openedx:e2e` skill with the worktree and the task folder: a throwaway LMS and Studio from the worktree's code,
-   the requirements checked against them over HTTP, the test data deleted. A failed check is fixed like a failing test.
-   If the servers cannot start, go on: e2e is `BLOCKED`, with the reason. If the change touches no flow e2e can check
-   (a frontend-only change, for example), it is `NOT_APPLICABLE`, with the reason.
+6. End `check` and start the `e2e` stage. It is required for every ticket, frontend changes included, and runs last, on the
+   final code: run the `openedx:e2e` skill with the worktree and the task folder: a throwaway LMS and Studio from the
+   worktree's code, the requirements checked against them, the test data deleted. A failed check is fixed like a failing
+   test, and code changed after e2e means running it again. If the servers cannot start (`BLOCKED`), or nothing in the
+   change can be seen in a running site (`NOT_APPLICABLE`, a README for example), ask the developer: the PR waits for
+   their waiver, recorded in `task.json` `waivers`.
 7. Write `verification.json` in the task folder, with `plan_version` set to the plan's: every requirement id from
    `plan.md`, and every check from this step, with these ids: `unit_tests`, `lint`, `review` and `e2e` always, and
    `studio_tests` and `migrations` when they apply. Each has a result and its evidence (the command and its summary
