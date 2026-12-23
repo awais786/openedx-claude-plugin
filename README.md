@@ -28,12 +28,13 @@ request. For projects that run Open edX with Tutor.
 5. Start Claude Code from your workspace (the folder that holds your repositories): `cd <your workspace> && claude`
 6. Type `/openedx:index setup` to build the code index (see [The code index](#the-code-index)). Then start Claude Code again.
 
-## Use it: three commands
+## Use it: four commands
 
 | Command | What it does | Changes anything? |
 |---|---|---|
 | `/openedx:ticket <issue link>` | Takes the ticket all the way to a draft pull request | Yes: a new branch and a draft PR |
 | `/openedx:research <question>` | Answers a question about the code, with file and line references | No |
+| `/openedx:review <PR link>` | Checks a PR against its ticket, approved plan and the developer's replies, with a fresh reviewer | Posts only the findings you pick |
 | `/openedx:index` | Shows whether the code index is up to date and what it covers | Only if you say yes |
 
 That is all you need. The rest of this page explains what happens and how it works.
@@ -50,7 +51,8 @@ That is all you need. The rest of this page explains what happens and how it wor
                     you approve, change or stop the plan
   4 Branch        a new branch in <workspace>/.worktrees/, never your own checkout
   5 Build         tests first, then the code, tested in a fresh Tutor container
-  6 Check         full test suite, lint, code review, edge cases
+  6 Check         full test suite, lint, code review, edge cases,
+                  and a fresh review against the requirements and plan
   7 Pull request  pushes the new branch and opens a draft PR with proof for each requirement
   8 Remember      ► suggests a lesson for the team notes; saved only if you say yes
 ```
@@ -106,6 +108,9 @@ For people who want to understand or change the plugin.
 | `ticket` | The workflow above, as instructions Claude follows | [`skills/ticket/SKILL.md`](skills/ticket/SKILL.md) |
 | `research` | The button that starts the research worker and returns its report | [`skills/research/SKILL.md`](skills/research/SKILL.md) |
 | `tutor-research-agent` | The research worker: a second Claude that can only read | [`agents/tutor-research-agent.md`](agents/tutor-research-agent.md) |
+| `review` | Collects a PR's ticket, plan, replies and diff, starts the review worker, shows its findings | [`skills/review/SKILL.md`](skills/review/SKILL.md) |
+| `review-run` | The button that starts the review worker (hidden) | [`skills/review-run/SKILL.md`](skills/review-run/SKILL.md) |
+| `tutor-review-agent` | The review worker: a second Claude that can only read, and sees only the review folder | [`agents/tutor-review-agent.md`](agents/tutor-review-agent.md) |
 | `index` | Checks, sets up and rebuilds the code index | [`skills/index/SKILL.md`](skills/index/SKILL.md) |
 | `project-intelligence` | Maps your installation into `CLAUDE.md` the first time (hidden: the workflow runs it) | [`skills/project-intelligence/SKILL.md`](skills/project-intelligence/SKILL.md) |
 | `knowledge` | Reads and adds team notes in `.tutor-agent/` (hidden: the workflow uses it) | [`skills/knowledge/SKILL.md`](skills/knowledge/SKILL.md) |
@@ -128,6 +133,15 @@ Step 3 hands the research to a separate worker, `tutor-research-agent`:
 
 The `research` skill is only the button that starts the worker. It exists because a skill can always be started, while
 Claude cannot always start an agent directly (in `claude -p` runs it could not).
+
+### The review worker
+
+`/openedx:review` (also step 6 of a ticket) gathers a review folder: the ticket, the approved plan and its decisions, the
+PR text with every comment and review thread, the diff, and a checkout at the PR's head. A fresh worker,
+`tutor-review-agent`, reads only that folder and the code: it never sees how the change was built. It answers one
+question, **does this PR do what was asked, in the way that was agreed?**, with a table per requirement, decision and
+reply, and findings marked blocker, major or minor. Like the research worker it can only read, on Sonnet. The built-in
+`/code-review` still looks for bugs; this one does not repeat it. Nothing is posted until you pick findings and say yes.
 
 ### The code index
 
@@ -163,7 +177,7 @@ Good to know:
 
 | Limit | Enforced by |
 |---|---|
-| The research worker cannot edit or run anything | Its tools list, checked by Claude Code |
+| The research and review workers cannot edit, run anything or post | Their tools lists, checked by Claude Code |
 | Only you can start `/openedx:ticket` | `disable-model-invocation: true` |
 | No merge, deploy, force push or running-site changes; the stops for your approval | The instructions only, so keep Claude Code's permission prompts on |
 

@@ -133,6 +133,8 @@ For a plugin with no test command of its own, this one works with the platform's
 2. Run its lint (`pre-commit run --files <changed files>` where it is configured).
 3. If models changed, check with `makemigrations --check --dry-run` in the same kind of container.
 4. Run the built-in `code-review` skill on the branch. Fix real problems and rerun the tests.
+   Then run the `openedx:review` skill on the branch: a fresh reviewer checks it against the requirements, the plan and its
+   decisions. Fix blockers and majors that hold, and rerun the tests. Post nothing from it here.
 5. Try to break the change: what a stranger or ordinary user could learn or do, the "other ways in" from step 3, old data, and
    stock protections that no longer run, such as rate limits.
 6. Go through the requirements. Name the test or check that proves each one.
