@@ -10,9 +10,9 @@ disable-model-invocation: true
 Ticket: $ARGUMENTS
 
 If that is empty, ask for the ticket and stop. Work through the steps in order and keep them as a task list. The risk
-level from step 1 decides where you stop: low risk goes straight to a draft pull request; high risk, or a question only
-the ticket's reporter can answer, stops in step 3 with a comment on the ticket for the reporter. Otherwise stop only where
-a step says to.
+level from step 1 decides where you stop: low and medium risk go straight to a draft pull request; high risk, or a question
+only the ticket's reporter can answer, stops in step 3 with a comment on the ticket for the reporter; critical never runs
+the critical operation. Otherwise stop only where a step says to.
 
 Rules for the whole run:
 
@@ -25,6 +25,28 @@ Rules for the whole run:
 - Publish only your own new branch and one draft pull request. Never push to another branch, force push or merge.
 - If a command is refused, do not look for another way to run it: tell the developer.
 - Say "passed" only for a command you ran on the final code. Anything else goes under "Not checked".
+- Never turn a missing or failed result into a pass, in `verification.json` or in the PR.
+
+## The task folder
+
+Each ticket has a folder, `.tutor-agent/local/tasks/<repository>-<issue>/` in the workspace root. It is how a later run, or
+another session, knows where the work is:
+
+- `task.json`: ticket, `risk`, `state`, `plan_version`, `requirements` (the ids), `stages` (done, skipped with a reason,
+  or pending), `approvals`, `waivers`, and `worktree` (path, branch, base, head). The fields are described at the top of
+  `${CLAUDE_SKILL_DIR}/check_task.py`.
+- `plan.md`: the plan from step 3, starting with `Plan version: N`.
+- `verification.json`: a result for each requirement and check (step 6).
+- Reports that steps write: `ask.md`, `e2e.md`.
+
+Update `task.json` at the end of every step: its `state`, the stage as done or skipped (with the reason), and after any
+commit `worktree.head`. The checker reads both JSON files and says whether the next step may start:
+
+    python3 "${CLAUDE_SKILL_DIR}/check_task.py" <task folder> build    # before step 4
+    python3 "${CLAUDE_SKILL_DIR}/check_task.py" <task folder> pr       # before step 7
+
+If it prints problems, fix what you can (a missing result, a stale `head` after your own commit) and run it again; for an
+approval or a waiver, ask the developer. Never edit the files only to make it pass.
 
 ## 1. Define the work
 
@@ -34,9 +56,16 @@ lines:
 - **Requirements**, numbered, each one something a test or a check can prove. Add what the ticket leaves out but clearly needs.
 - **Gaps:** what the ticket does not say and the answer would change the work.
 - **Existing work:** any PR or branch.
-- **Risk**, with the reason. **High** if it touches login, permissions, payments, certificates or grades, learner data, database
-  changes, or platform or Tutor settings, or if you are unsure. **Low** is text, styling or a small contained bug. If later
-  work shows that a low-risk ticket touches one of these, it becomes high: stop and say so.
+- **Risk**, with the reason, one of four:
+  - **Low:** documentation, tests, text, styling, an isolated fix. Go on.
+  - **Medium:** normal application changes. Go on, with the normal checks.
+  - **High:** login, permissions, payments, certificates or grades, learner data, migration code, or platform or Tutor
+    settings. The reporter answers on the ticket, then the developer approves in this session (step 3).
+  - **Critical:** a destructive or irreversible operation on production, such as running a migration on production data.
+    Investigate and write a proposal for people; never run the operation.
+
+  When unsure between two levels, take the higher. If later work moves a ticket up a level, update `task.json`, stop and
+  say so.
 
 Ask with the `AskUserQuestion` tool only if a gap changes the work, it looks already done (fully or partly), or it conflicts
 with an earlier decision. Look in the code first: do not ask what it can answer. If step 2 or 3 turns up such a problem, ask
@@ -59,8 +88,14 @@ win over this skill. If `CLAUDE.md` has no Open edX installation map, run the `o
   meanwhile.
 - What the team already knows: if `CLAUDE.md` names a `.tutor-agent/` folder, follow "Use it" in
   the `openedx:knowledge` skill. Name the entries you used in the plan.
-- Notes: keep `.tutor-agent/local/tasks/<repository>-<issue>/` in the workspace root, as that skill describes. If it already
-  exists, continue from it after checking it against the branch. Update it at the end of each step from here on.
+- The task folder (above). If it has no `task.json`, create one with `state` `PROJECT_ANALYSIS`, the risk and the
+  requirement ids from step 1, and `plan_version` 0. If it has one, **resume**:
+  1. Read `task.json` and run the checker with `build`, to see the state and anything wrong.
+  2. If `worktree.path` exists, compare its HEAD with `worktree.head` and look at `git status`. Changes made outside the
+     run: show them and ask before going on.
+  3. Read the ticket's comments again for answers since the last run.
+  4. An approval counts only for the current `plan_version`.
+  5. Go on from the first stage that is not done. Do not redo finished research or code; say which stages you skip, and why.
 
 ## 3. Research, then plan
 
@@ -87,9 +122,14 @@ Then show:
 - **Rollout:** migrations, settings, secrets, image rebuild, restart, and what happens to existing data.
 - **Questions** only the developer can answer, each with your recommendation.
 
-Keep the plan short enough to read in a minute or two.
+Keep the plan short enough to read in a minute or two. Save it as `plan.md` in the task folder, starting with
+`Plan version: N`, with the requirements as `REQ-01`, `REQ-02`... A material change to the plan (another approach,
+repository, requirement or risk) raises N, and an earlier approval no longer counts. Set `plan_version` and `requirements`
+in `task.json` to match.
 
-**Low risk, no open question:** show the plan and go on.
+**Low or medium risk, no open question:** show the plan and go on.
+
+**Critical:** show the proposal, set `state` to `BLOCKED` with the reason, and stop.
 
 **High risk, or a question about what to build:** the people who decide are on the ticket, so ask there.
 
@@ -97,21 +137,25 @@ Keep the plan short enough to read in a minute or two.
    author): what you found, with the `path:line` it rests on; each question, numbered, with its options and your
    recommendation; and what you have not checked. No secrets, no learner data, nothing from config files.
 2. Show it to the developer and ask, with the `AskUserQuestion` tool: Post it, Change it, or Skip (decide here instead).
-   Post it only after the yes: `gh issue comment <url> --body-file <file>`. Keep the text in the task notes as `ask.md`.
+   Post it only after the yes: `gh issue comment <url> --body-file <file>`. Keep the text in the task folder as `ask.md`.
 3. Stop, with the comment's link. When the developer runs this skill again on the ticket, read the new comments first
    (`gh issue view <url> --comments`). If the reporter answered every question, show the plan with the answers and go
    on; a high-risk plan still needs the developer's approval in this session before any code. If not, say what is still
-   open and stop again.
+   open and stop again. While waiting, `state` is `AWAITING_APPROVAL`.
 
 If the developer chooses Skip, ask them the questions and the plan approval here, with the `AskUserQuestion` tool:
 your recommended answer first, then Approve, Change or Stop. Write no code before they approve.
+
+Record each approval in `task.json`: `{"plan_version": N, "reporter_answer": "<comment URL>" or "skipped by developer:
+<why>", "session_approval": "approved", "at": "<time>"}`. Then run the checker with `build`; go to step 4 only when it
+prints `ok`.
 
 ## 4. Make a worktree
 
     git -C <repo> fetch origin <base>
     git -C <repo> worktree add --no-track -b <type>/<issue>-<short-name> <workspace>/.worktrees/<repo>-<issue> origin/<base>
 
-Use the workspace's `.worktrees/` folder, never the workspace root next to the repositories: the code index and people would
+Record `worktree` (path, branch, base commit, head) in `task.json`. Use the workspace's `.worktrees/` folder, never the workspace root next to the repositories: the code index and people would
 take the copy for a repository the site runs. If `.worktrees/` is not in the workspace's `.gitignore`, do not edit it: tell the developer
 the line to add, and that the index then needs `/openedx:index rebuild`. Until then the worktree is indexed too.
 
@@ -159,26 +203,38 @@ skill cannot run, run the commands here with `-q` and keep only the summary and 
    stock protections that no longer run, such as rate limits.
 6. Run the `openedx:e2e` skill with the worktree and the task folder: a throwaway LMS and Studio from the worktree's code,
    the requirements checked against them over HTTP, the test data deleted. A failed check is fixed like a failing test.
-   If the servers cannot start, go on and put that under "Not checked".
-7. Go through the requirements. Name the test or check that proves each one, end-to-end checks included.
+   If the servers cannot start, go on: e2e is `BLOCKED`, with the reason. If the change touches no flow e2e can check
+   (a frontend-only change, for example), it is `NOT_APPLICABLE`, with the reason.
+7. Write `verification.json` in the task folder: every requirement id from `plan.md`, and every check from this step
+   (unit tests, Studio tests, lint, migrations, review, e2e), each with a result and its evidence (the command and its
+   summary line) or reason:
+   - `PASS`: ran and succeeded. `FAIL`: ran and failed.
+   - `BLOCKED`: relevant but could not run. `NOT_APPLICABLE`: does not apply.
+   - `NOT_RUN`: not attempted; the PR waits unless the developer waives it, recorded in `task.json` `waivers`.
+
+   A result comes only from a command you ran on the final code.
 
 If a test fails and you suspect it failed before your change, prove it on the base branch. After three failed attempts at the
 same check, stop: report what you tried and what you think is wrong.
 
 ## 7. Open the draft pull request
 
+Run the checker with `pr` first. Go on only when it prints `ok`; if it lists a `FAIL`, fix the code and go back to step 6.
+
 Follow the Commits and Pull request text sections of the `openedx:guidelines` skill. Commit, push the branch, and run
 `gh pr create --draft` into `<base>`, linked to the ticket. Use the repository's PR template if it has one, and include:
 
 - What changed and why, and the design that was rejected.
-- **Proof:** each requirement with the test or check that proves it, and the end-to-end results from `e2e.md`.
+- **Proof:** a table built from `verification.json`: each requirement and check with its result and evidence, and the
+  end-to-end results from `e2e.md`. Name every `BLOCKED` result and its reason; a PR with one is never described as fully
+  verified.
 - The commands you ran, with their results.
 - Existing tests you changed, and why.
 - Rollout steps for people.
 - **Not checked.** Never leave this out; write "nothing known" only if that is true.
 
 Then watch `gh pr checks <number> --watch`. If a check fails because of your change, fix it, rerun step 6 and push to the same
-branch, three attempts at most. Report the PR link, the state of its checks and what is not checked. A person reviews it, marks
+branch, three attempts at most. Save the PR link in `task.json` and set `state` to `PR_READY`. Report the PR link, the state of its checks and what is not checked. A person reviews it, marks
 it ready and merges.
 
 ## 8. Remember
