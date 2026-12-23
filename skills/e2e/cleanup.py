@@ -13,6 +13,7 @@ from common.djangoapps.course_action_state.models import CourseRerunState
 from common.djangoapps.course_modes.models import CourseMode
 from common.djangoapps.student.models import CourseAccessRole, CourseAccessRoleHistory, CourseEnrollment
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.db.models import Q
 from milestones.models import CourseContentMilestone, CourseMilestone, Milestone, UserMilestone
 from openedx.core.djangoapps.content.course_overviews.models import CourseOverview
@@ -47,6 +48,16 @@ def step(name, action):
         print("FAILED", name, type(error).__name__, str(error)[:200])
 
 
+def delete_course_creators():
+    """Studio's record of who may create courses points at users, and the LMS has the table but not its model."""
+    ids = list(users.values_list("pk", flat=True))
+    if not ids:
+        return 0
+    with connection.cursor() as cursor:
+        marks = ", ".join(["%s"] * len(ids))
+        return cursor.execute(f"DELETE FROM course_creators_coursecreator WHERE user_id IN ({marks})", ids)
+
+
 for course in [c for c in store.get_course_summaries() if c.id.org == org]:
     step(f"course {course.id}", lambda key=course.id: store.delete_course(key, None) or 1)
 for key in [k for k in store.get_library_keys() if k.org == org]:
@@ -65,6 +76,7 @@ step("course roles", lambda: CourseAccessRole.objects.filter(user__in=users).del
 step("course role history", lambda: CourseAccessRoleHistory.objects.filter(user__in=users).delete()[0])
 step("organization courses", lambda: OrganizationCourse.objects.filter(organization__short_name=org).delete()[0])
 step("organization", lambda: Organization.objects.filter(short_name=org).delete()[0])
+step("course creators", delete_course_creators)
 step("users", lambda: f"{users.count()} (with {users.delete()[0]} rows that point at them)")
 
 print(
