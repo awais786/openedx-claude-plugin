@@ -80,6 +80,11 @@ class Build(unittest.TestCase):
         p = check_task.problems(task(stages={"e2e": {"status": "skipped"}}), None, "build")
         self.assertTrue(mentions(p, "e2e"))
 
+    def test_index_status_must_be_known(self):
+        p = check_task.problems(task(index={"status": "broken"}), None, "build")
+        self.assertTrue(mentions(p, "index"))
+        self.assertEqual(check_task.problems(task(index={"status": "ready", "files": 527}), None, "build"), [])
+
     def test_head_that_moved_is_reported(self):
         t = task(worktree={"path": "/w", "head": "aaa111"})
         self.assertTrue(mentions(check_task.problems(t, None, "build", head="bbb222"), "HEAD"))

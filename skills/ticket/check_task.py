@@ -16,6 +16,9 @@ task.json
                      "session_approval": "approved" | "pending" | "rejected", "at": "<time>"}]
     waivers        [{"check": "<requirement or check id>", "reason": "..."}], NOT_RUN results the developer waived
     worktree       optional {"path", "branch", "base", "head"}: head is the commit saved at the last step
+    index          optional, the /openedx:index report: {"status": "ready" | "missing" | "none", "files": N,
+                   "synced_at": "<time>", "missing": [...]}
+    cost           optional {"<stage>": <task_cost.py output for that stage>}
 
 verification.json
     requirements   [{"id": "REQ-01", "result": RESULT, "evidence": "...", "reason": "..."}]
@@ -33,6 +36,7 @@ STATES = {"NEW", "UNDERSTANDING", "PROJECT_ANALYSIS", "RESEARCHING", "PLANNING",
 RISKS = {"low", "medium", "high", "critical"}
 RESULTS = {"PASS", "FAIL", "NOT_APPLICABLE", "BLOCKED", "NOT_RUN"}
 STAGES = {"build", "pr"}
+INDEX = {"ready", "missing", "none"}
 
 
 def _task_problems(task, head):
@@ -48,6 +52,9 @@ def _task_problems(task, head):
     for name, stage in (task.get("stages") or {}).items():
         if isinstance(stage, dict) and stage.get("status") == "skipped" and not stage.get("reason"):
             out.append(f"task.json: stage {name} was skipped without a reason")
+    index = task.get("index")
+    if index is not None and (not isinstance(index, dict) or index.get("status") not in INDEX):
+        out.append(f"task.json: index status must be one of {sorted(INDEX)}")
     saved = (task.get("worktree") or {}).get("head")
     if saved and head and saved != head:
         out.append(f"worktree HEAD is {head[:12]}, but the task saved {saved[:12]}: reconcile the changes first")

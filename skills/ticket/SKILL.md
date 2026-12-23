@@ -40,7 +40,13 @@ another session, knows where the work is:
 - Reports that steps write: `ask.md`, `e2e.md`.
 
 Update `task.json` at the end of every step: its `state`, the stage as done or skipped (with the reason), and after any
-commit `worktree.head`. The checker reads both JSON files and says whether the next step may start:
+commit `worktree.head`. Record when each step starts (`stages.<name>.started_at`) and, at its end, what it cost: the
+main session and each agent it started, tokens and an estimated dollar figure, into `cost.<name>`:
+
+    python3 "${CLAUDE_SKILL_DIR}/task_cost.py" --session ${CLAUDE_SESSION_ID} --workspace <workspace root> --since <started_at>
+
+The dollar figure is an estimate at API list prices (see the script); on a subscription it is not a bill. If the script
+cannot find the session file, write the stage's cost as unknown and go on. The checker reads both JSON files and says whether the next step may start:
 
     python3 "${CLAUDE_SKILL_DIR}/check_task.py" <task folder> build    # before step 4
     python3 "${CLAUDE_SKILL_DIR}/check_task.py" <task folder> pr       # before step 7
@@ -84,8 +90,10 @@ win over this skill. If `CLAUDE.md` has no Open edX installation map, run the `o
 - Which repository needs the change, its base branch (what recent merged PRs target, not only the default branch), and how
   its CI runs tests and lint.
 - Code index: run the `openedx:index` skill (check). It syncs the index and reports what is indexed, missing and extra.
-  Put its report in your step 2 summary. If there is no index it asks the developer before a first one; go on with Grep
-  meanwhile.
+  Put its report in your step 2 summary, and save it in `task.json` as `index`: `status` (`ready`, `missing` when
+  repositories the site runs are not indexed, or `none`), `files`, `synced_at` and the `missing` repositories. If there is
+  no index it asks the developer before a first one; go on with Grep meanwhile. On resume, run the check again if a
+  repository was pulled or changed since `synced_at`.
 - What the team already knows: if `CLAUDE.md` names a `.tutor-agent/` folder, follow "Use it" in
   the `openedx:knowledge` skill. Name the entries you used in the plan.
 - The task folder (above). If it has no `task.json`, create one with `state` `PROJECT_ANALYSIS`, the risk and the
