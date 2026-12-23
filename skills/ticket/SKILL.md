@@ -39,9 +39,15 @@ another session, knows where the work is:
 - `verification.json`: a result for each requirement and check (step 6).
 - Reports that steps write: `ask.md`, `e2e.md`.
 
-Update `task.json` at the end of every step: its `state`, the stage as done or skipped (with the reason), and after any
-commit `worktree.head`. Record when each step starts (`stages.<name>.started_at`) and, at its end, what it cost: the
-main session and each agent it started, tokens and an estimated dollar figure, into `cost.<name>`:
+The stages, with the `state` each one sets when it starts, are always named:
+
+    define (UNDERSTANDING)   learn (PROJECT_ANALYSIS)   research (RESEARCHING)   plan (PLANNING, or AWAITING_APPROVAL)
+    worktree (READY_TO_BUILD)   build (IMPLEMENTING)   check (VERIFYING)   pr (PR_READY)   remember
+
+Update `task.json` at the end of every step: its `state`, the stage as done or skipped (with the reason), and after each
+of your own commits, add it to `worktree.commits` and set `worktree.head` to it. When a stage starts, write its
+`stages.<name>.started_at` with `date -u +%Y-%m-%dT%H:%M:%SZ`. At its end, record what it cost, the main session and
+each agent it started, tokens and an estimated dollar figure, into `cost.<name>`:
 
     python3 "${CLAUDE_SKILL_DIR}/task_cost.py" --session ${CLAUDE_SESSION_ID} --workspace <workspace root> --since <started_at>
 
@@ -51,8 +57,10 @@ cannot find the session file, write the stage's cost as unknown and go on. The c
     python3 "${CLAUDE_SKILL_DIR}/check_task.py" <task folder> build    # before step 4
     python3 "${CLAUDE_SKILL_DIR}/check_task.py" <task folder> pr       # before step 7
 
-If it prints problems, fix what you can (a missing result, a stale `head` after your own commit) and run it again; for an
-approval or a waiver, ask the developer. Never edit the files only to make it pass.
+If it prints problems, fix what you can (a missing result, your own commit not yet recorded) and run it again; for an
+approval or a waiver, ask the developer. Commits it calls "made outside the run" are not yours: show them to the
+developer, never add them to `worktree.commits` yourself. Never edit the files only to make it pass. While `state` is
+`AWAITING_APPROVAL`, approval problems are expected: read the ticket's new comments before asking anyone.
 
 ## 1. Define the work
 
@@ -70,8 +78,9 @@ lines:
   - **Critical:** a destructive or irreversible operation on production, such as running a migration on production data.
     Investigate and write a proposal for people; never run the operation.
 
-  When unsure between two levels, take the higher. If later work moves a ticket up a level, update `task.json`, stop and
-  say so.
+  When unsure between two levels, take the higher. If later work moves a ticket up a level, update `risk` in `task.json`,
+  raise `plan_version`, go back to step 3 for the plan and its approval, and say so. An approval given at a lower level
+  does not count.
 
 Ask with the `AskUserQuestion` tool only if a gap changes the work, it looks already done (fully or partly), or it conflicts
 with an earlier decision. Look in the code first: do not ask what it can answer. If step 2 or 3 turns up such a problem, ask
@@ -98,7 +107,8 @@ win over this skill. If `CLAUDE.md` has no Open edX installation map, run the `o
   the `openedx:knowledge` skill. Name the entries you used in the plan.
 - The task folder (above). If it has no `task.json`, create one with `state` `PROJECT_ANALYSIS`, the risk and the
   requirement ids from step 1, and `plan_version` 0. If it has one, **resume**:
-  1. Read `task.json` and run the checker with `build`, to see the state and anything wrong.
+  1. Read `task.json` and run the checker with `build`, to see the state and anything wrong. Before the plan exists, a
+     missing `plan.md` is expected.
   2. If `worktree.path` exists, compare its HEAD with `worktree.head` and look at `git status`. Changes made outside the
      run: show them and ask before going on.
   3. Read the ticket's comments again for answers since the last run.
@@ -154,8 +164,9 @@ in `task.json` to match.
 If the developer chooses Skip, ask them the questions and the plan approval here, with the `AskUserQuestion` tool:
 your recommended answer first, then Approve, Change or Stop. Write no code before they approve.
 
-Record each approval in `task.json`: `{"plan_version": N, "reporter_answer": "<comment URL>" or "skipped by developer:
-<why>", "session_approval": "approved", "at": "<time>"}`. Then run the checker with `build`; go to step 4 only when it
+Record each approval in `task.json`: `{"plan_version": N, "risk": "<risk now>", "plan_sha256": "<shasum -a 256 plan.md>",
+"reporter_answer": "<comment URL>" or "skipped by developer: <why>", "session_approval": "approved", "at": "<time>"}`.
+The approval holds only for that exact `plan.md`: any later edit to it needs a new version and a new approval. Then run the checker with `build`; go to step 4 only when it
 prints `ok`.
 
 ## 4. Make a worktree
@@ -213,9 +224,10 @@ skill cannot run, run the commands here with `-q` and keep only the summary and 
    the requirements checked against them over HTTP, the test data deleted. A failed check is fixed like a failing test.
    If the servers cannot start, go on: e2e is `BLOCKED`, with the reason. If the change touches no flow e2e can check
    (a frontend-only change, for example), it is `NOT_APPLICABLE`, with the reason.
-7. Write `verification.json` in the task folder: every requirement id from `plan.md`, and every check from this step
-   (unit tests, Studio tests, lint, migrations, review, e2e), each with a result and its evidence (the command and its
-   summary line) or reason:
+7. Write `verification.json` in the task folder, with `plan_version` set to the plan's: every requirement id from
+   `plan.md`, and every check from this step, with these ids: `unit_tests`, `lint`, `review` and `e2e` always, and
+   `studio_tests` and `migrations` when they apply. Each has a result and its evidence (the command and its summary
+   line) or reason:
    - `PASS`: ran and succeeded. `FAIL`: ran and failed.
    - `BLOCKED`: relevant but could not run. `NOT_APPLICABLE`: does not apply.
    - `NOT_RUN`: not attempted; the PR waits unless the developer waives it, recorded in `task.json` `waivers`.
@@ -241,8 +253,8 @@ Follow the Commits and Pull request text sections of the `openedx:guidelines` sk
 - Rollout steps for people.
 - **Not checked.** Never leave this out; write "nothing known" only if that is true.
 
-Then watch `gh pr checks <number> --watch`. If a check fails because of your change, fix it, rerun step 6 and push to the same
-branch, three attempts at most. Save the PR link in `task.json` and set `state` to `PR_READY`. Report the PR link, the state of its checks and what is not checked. A person reviews it, marks
+Then watch `gh pr checks <number> --watch`. If a check fails because of your change, fix it, rerun step 6, run the checker
+with `pr` again, and push to the same branch, three attempts at most. Save the PR link in `task.json` and set `state` to `PR_READY`. Report the PR link, the state of its checks and what is not checked. A person reviews it, marks
 it ready and merges.
 
 ## 8. Remember
