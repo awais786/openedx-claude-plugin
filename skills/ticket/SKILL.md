@@ -145,7 +145,10 @@ skill cannot run, run the commands here with `-q` and keep only the summary and 
 4. Run the `openedx:review` skill on the branch: the built-in `code-review`, at `high`. Fix blockers and majors that hold, and rerun the tests. Post nothing from it here.
 5. Try to break the change: what a stranger or ordinary user could learn or do, the "other ways in" from step 3, old data, and
    stock protections that no longer run, such as rate limits.
-6. Go through the requirements. Name the test or check that proves each one.
+6. Run the `openedx:e2e` skill with the worktree and the task folder: a throwaway LMS and Studio from the worktree's code,
+   the requirements checked against them over HTTP, the test data deleted. A failed check is fixed like a failing test.
+   If the servers cannot start, go on and put that under "Not checked".
+7. Go through the requirements. Name the test or check that proves each one, end-to-end checks included.
 
 If a test fails and you suspect it failed before your change, prove it on the base branch. After three failed attempts at the
 same check, stop: report what you tried and what you think is wrong.
@@ -156,7 +159,7 @@ Follow the Commits and Pull request text sections of the `openedx:guidelines` sk
 `gh pr create --draft` into `<base>`, linked to the ticket. Use the repository's PR template if it has one, and include:
 
 - What changed and why, and the design that was rejected.
-- **Proof:** each requirement with the test or check that proves it.
+- **Proof:** each requirement with the test or check that proves it, and the end-to-end results from `e2e.md`.
 - The commands you ran, with their results.
 - Existing tests you changed, and why.
 - Rollout steps for people.

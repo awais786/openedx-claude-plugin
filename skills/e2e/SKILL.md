@@ -1,0 +1,83 @@
+---
+name: e2e
+description: End-to-end check of a change on Tutor - starts a throwaway LMS and Studio from the worktree's code, runs the ticket's requirements against them over HTTP, records the results, deletes its test data and stops. Never touches the running site. Used by /openedx:ticket in step 6, or on its own.
+model: sonnet
+argument-hint: <worktree path> [task folder with the requirements]
+---
+
+# End to end
+
+The running site runs the developer's own checkout, not the worktree, so it cannot show the change. This skill starts a
+second LMS and Studio from the worktree, next to it, and checks each requirement the way a user would reach it.
+
+They share the dev site's MySQL, MongoDB and Redis, so a run writes test data there: every course it makes has the org
+`E2E`, and every user a name starting `e2e-` and an `@example.com` email. Step 5 deletes them.
+
+## 1. Plan the scenario
+
+From the requirements (the task folder's `plan.md`) and every decision made since (the PR's text, its Decisions section,
+and review replies), write one check for each requirement a user can see: what to do, and what must come back. A
+decision changed after review gets its own check. Use the server the user would use: the LMS on `:8100`, Studio on `:8101`.
+Save it as `e2e.md` in the task folder (`.tutor-agent/local/tasks/<repo>-<issue>/`).
+
+Requirements that are not visible from outside (a log line, an internal call) stay with the unit tests: list them as
+"not end to end".
+
+## 2. Start the servers
+
+With the virtualenv, `TUTOR_ROOT` and `TUTOR_PLUGINS_ROOT` from `CLAUDE.md`. `<name>` is the repository's folder, mounted
+where the tests mount it; ports 8100 and 8101 must be free (`lsof -iTCP:8100 -sTCP:LISTEN`).
+
+```bash
+tutor dev run --rm --no-deps -d --name e2e-lms -p 8100:8000 -v "<worktree>:/mnt/<name>" lms \
+  bash -c "pip install -q -e /mnt/<name> >/dev/null 2>&1; ./manage.py lms runserver 0.0.0.0:8000"
+tutor dev run --rm --no-deps -d --name e2e-cms -p 8101:8000 -v "<worktree>:/mnt/<name>" cms \
+  bash -c "pip install -q -e /mnt/<name> >/dev/null 2>&1; ./manage.py cms runserver 0.0.0.0:8000"
+```
+
+Wait for `/heartbeat` to answer 200 on both, with the site's hosts (`tutor config printvalue LMS_HOST` and `CMS_HOST`;
+`local.openedx.io` resolves to this machine): `curl http://<LMS_HOST>:8100/heartbeat`. If either is not up after two
+minutes, read `docker logs`, stop both, and report it under "Not run".
+
+## 3. Run the checks
+
+Make the users each check needs, with a password made for this run, never a fixed one:
+
+```bash
+docker cp ${CLAUDE_SKILL_DIR}/make_user.py e2e-lms:/tmp/make_user.py
+docker exec -e E2E_USER=e2e-learner -e E2E_PASSWORD="$PW" e2e-lms bash -c \
+  "cd /openedx/edx-platform && python manage.py lms shell < /tmp/make_user.py"
+```
+
+- **LMS, over HTTP, as a user:** sign in with `POST /api/user/v2/account/login_session/` (`email_or_username`,
+  `password`, with the `csrftoken` cookie from `GET /login` sent back as `X-CSRFToken` and a `Referer`), keep the cookie
+  jar, then use the pages and APIs a user's browser uses (`/courses/<id>/about`, `/api/enrollment/v1/enrollment`, ...).
+- **Studio:** its sign-in goes through the running LMS, so it cannot be used over HTTP here. Run the function Studio's view
+  calls, in the throwaway Studio (`docker exec e2e-cms ... python manage.py cms shell`), for example
+  `cms.djangoapps.contentstore.views.course.create_new_course(user, org, number, run, fields)`, which sends the same
+  events. Say in the report which steps ran this way.
+- **What the user sees:** for each check, keep the evidence: status code, the part of the page or JSON that proves it, a
+  file's checksum. Save the commands and their output in the task folder as `e2e-run.log`.
+
+Run only the scenario's steps. Change no files in the worktree, and nothing on the running site: no `tutor dev exec`, no
+`restart`, `stop`, `launch` or `config save` of its services.
+
+## 4. Report
+
+Append the results to `e2e.md`: each check passed or failed, with its evidence; then "Not end to end" and "Not run".
+A failed check is a finding for the ticket workflow, like a failing test.
+
+## 5. Clean up
+
+Always, also after a failure:
+
+```bash
+docker cp ${CLAUDE_SKILL_DIR}/cleanup.py e2e-lms:/tmp/cleanup.py
+docker exec e2e-lms bash -c "cd /openedx/edx-platform && python manage.py lms shell < /tmp/cleanup.py"
+docker stop e2e-lms e2e-cms
+```
+
+Run it in the LMS: some tables that point at users exist only there, so Studio cannot delete the users. It prints a
+`FAILED` line for any step that did not work and a `LEFT` line with what remains: report that line as it is. Every count
+must be 0 and `docker ps` must show no `e2e-` container; if not, say what is left, never that the cleanup worked.
+If the developer asked to keep the data to look at, skip the deletion and say what is left and how to delete it.
