@@ -27,7 +27,11 @@ Read the existing `CLAUDE.md` and README. Find the virtualenv, `TUTOR_ROOT` and 
 - **Tutor:** version, enabled plugins, and `OPENEDX_COMMON_VERSION`, `EDX_PLATFORM_REPOSITORY`, `EDX_PLATFORM_VERSION`,
   `MOUNTS`. For each local Tutor plugin: which hooks, patches, settings and init tasks it adds.
 - **Repositories:** each repository in the workspace and each mounted path. Purpose, main branch, remote, and whether it is a
-  worktree of another. The platform checkout may be outside the workspace.
+  worktree of another. The platform checkout may be outside the workspace: look next to it and in the mounts, and record
+  its path in the map. If there is none, ask the developer for its path. If they have none, offer to clone the release the
+  site runs, read-only research only, next to the workspace (`git clone --depth 1 --branch <EDX_PLATFORM_VERSION>
+  <EDX_PLATFORM_REPOSITORY> <path>`, both values from Tutor), and clone only after their yes. Never mount it or change what
+  the site runs.
 - **What the site runs:** in the running LMS container, the platform commit
   (`git -C /openedx/edx-platform rev-parse HEAD`) and the installed Django plugins: entry points `lms.djangoapp`,
   `cms.djangoapp`, `openedx.course_tab`, and where each is installed from (`direct_url.json`). If nothing is running, say so.

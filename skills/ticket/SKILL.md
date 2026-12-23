@@ -48,6 +48,9 @@ win over this skill. If `CLAUDE.md` has no Open edX installation map, run the `o
 
 - Release, plugins and mounts: `tutor config printvalue OPENEDX_COMMON_VERSION`, `tutor plugins list`,
   `tutor config printvalue MOUNTS`. If Tutor is not set up, say so and go on from the code.
+- Where every repository is, the platform checkout included, from the map in `CLAUDE.md`. If the platform checkout is
+  missing or its path no longer exists, ask as the `openedx:project-intelligence` skill says before research: without it
+  the research worker can only guess how Open edX behaves. Pass each path to the research worker in step 3.
 - Which repository needs the change, its base branch (what recent merged PRs target, not only the default branch), and how
   its CI runs tests and lint.
 - Code index: run the `openedx:index` skill (check). It syncs the index and reports what is indexed, missing and extra.

@@ -6,8 +6,17 @@ request. For projects that run Open edX with Tutor.
 ## Set up (once)
 
 1. Have `gh` logged in, Docker running and your Tutor environment active.
-2. Install the code index tool: `npm install -g @colbymchenry/codegraph`
-3. Install the plugin. In Claude Code, type:
+2. Have an `edx-platform` checkout at the release your site runs, for Claude to read. It never changes the site. Anywhere
+   works: the first run asks where it is, offers to clone it if you have none, and records the path in your `CLAUDE.md`.
+   You never give paths again, for it or for your own repositories:
+
+   ```bash
+   git clone --depth 1 --branch "$(tutor config printvalue EDX_PLATFORM_VERSION)" \
+     "$(tutor config printvalue EDX_PLATFORM_REPOSITORY)" ../edx-platform
+   ```
+
+3. Install the code index tool: `npm install -g @colbymchenry/codegraph`
+4. Install the plugin. In Claude Code, type:
 
    ```text
    /plugin install openedx --marketplace awais786/openedx-claude-plugin
@@ -16,8 +25,8 @@ request. For projects that run Open edX with Tutor.
    On an older Claude Code: `claude plugin marketplace add awais786/openedx-claude-plugin`, then
    `claude plugin install openedx@openedx-claude-plugin`.
 
-4. Start Claude Code from your workspace (the folder that holds your repositories): `cd <your workspace> && claude`
-5. Type `/openedx:index setup` to build the code index (see [The code index](#the-code-index)). Then start Claude Code again.
+5. Start Claude Code from your workspace (the folder that holds your repositories): `cd <your workspace> && claude`
+6. Type `/openedx:index setup` to build the code index (see [The code index](#the-code-index)). Then start Claude Code again.
 
 ## Use it: three commands
 
