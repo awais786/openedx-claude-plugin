@@ -15,6 +15,7 @@ Take an Open edX ticket to a tested draft pull request, in a project that runs O
 | `/openedx:research <question>` | Answers a question about the code, with `path:line` references | No | [Research](docs/workflows/research.md) |
 | `/openedx:review <PR link>` | Reviews a PR with the built-in `/code-review` (high), and checks it against the plugin's coding and PR guidelines | Posts only the findings you pick | [Review](docs/workflows/review.md) |
 | `/openedx:e2e <worktree>` | Starts a throwaway LMS and Studio from the worktree's code, checks the requirements against them over HTTP, deletes its test data | Test data in your dev database (`E2E` courses, `e2e-` users), deleted at the end; never your running site | [End to end](docs/workflows/e2e.md) |
+| `/openedx:dashboard` | A local page of this workspace's sessions and agents: running or idle, model, turns, tokens, last tool | No: it only reads Claude Code's session files | [Dashboard](docs/workflows/dashboard.md) |
 | `/openedx:index` | Shows whether the code index is up to date and what it covers | Only after your yes | [Code index](docs/workflows/code-index.md) |
 
 ## How it fits together
@@ -45,6 +46,7 @@ their own.
 | `review` | Skill | [`skills/review/SKILL.md`](skills/review/SKILL.md) | You, or ticket step 6 |
 | `index` | Skill | [`skills/index/SKILL.md`](skills/index/SKILL.md) | You, or ticket step 2 |
 | `project-intelligence` | Skill, hidden | [`skills/project-intelligence/SKILL.md`](skills/project-intelligence/SKILL.md) | Ticket step 2, first run |
+| `dashboard` | Skill, Haiku, plus `serve.py` | [`skills/dashboard/SKILL.md`](skills/dashboard/SKILL.md) | You |
 | `e2e` | Skill, Sonnet | [`skills/e2e/SKILL.md`](skills/e2e/SKILL.md) | You, or ticket step 6 |
 | `guidelines` | Skill, hidden | [`skills/guidelines/SKILL.md`](skills/guidelines/SKILL.md) | Ticket steps 5 and 7, and `review` |
 | `knowledge` | Skill, hidden | [`skills/knowledge/SKILL.md`](skills/knowledge/SKILL.md) | Ticket steps 2 and 8 |
