@@ -15,6 +15,7 @@ import datetime
 import glob
 import json
 import os
+import re
 import sys
 
 # USD per million tokens: input, 5-minute cache write, 1-hour cache write, cache read, output.
@@ -33,10 +34,12 @@ HAIKU_LONG_FROM = 100_000
 
 
 def _time(value):
+    """An ISO time; one without a time zone is UTC. None if it cannot be read."""
     try:
-        return datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        at = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
     except (AttributeError, ValueError):
         return None
+    return at if at.tzinfo else at.replace(tzinfo=datetime.timezone.utc)
 
 
 def _price(model, prompt):
@@ -79,6 +82,8 @@ def _add(total, message):
     if w5 is None:
         w5 = (u.get("cache_creation_input_tokens", 0) or 0) - w1
     inp, read, out = (u.get("input_tokens", 0) or 0), (u.get("cache_read_input_tokens", 0) or 0), (u.get("output_tokens", 0) or 0)
+    if not inp + read + w5 + w1 + out:
+        return  # Claude Code's own "<synthetic>" messages carry no tokens
     total["tokens"] += inp + read + w5 + w1 + out
     model = message.get("model") or "unknown"
     price = _price(model, inp + read + w5 + w1)
@@ -93,6 +98,8 @@ def _add(total, message):
 def cost(session_file, since=None):
     """Tokens and estimated USD for the session and each agent type it started."""
     since_at = _time(since) if since else None
+    if since and since_at is None:
+        raise ValueError(f"--since {since!r} is not an ISO time such as 2026-12-23T10:00:00Z")
     groups = {"main": [session_file]}
     for meta_free in sorted(glob.glob(os.path.join(session_file[: -len(".jsonl")], "subagents", "agent-*.jsonl"))):
         kind = "agent"
@@ -118,8 +125,13 @@ def cost(session_file, since=None):
 def session_path(session_id, workspace, config_dir=None):
     """Where Claude Code keeps a session's file: <config>/projects/<workspace with / and . as ->/<id>.jsonl."""
     config_dir = config_dir or os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
-    folder = os.path.abspath(workspace).replace("/", "-").replace(".", "-")
-    return os.path.join(config_dir, "projects", folder, session_id + ".jsonl")
+    folder = re.sub(r"[^A-Za-z0-9]", "-", os.path.abspath(workspace))
+    path = os.path.join(config_dir, "projects", folder, session_id + ".jsonl")
+    if not os.path.exists(path):
+        found = glob.glob(os.path.join(config_dir, "projects", "*", glob.escape(session_id) + ".jsonl"))
+        if found:
+            return found[0]
+    return path
 
 
 def main(argv):
@@ -133,7 +145,12 @@ def main(argv):
     if not path or not os.path.exists(path):
         print(f"session file not found: {path}")
         return 1
-    print(json.dumps(cost(path, a.since), indent=2))
+    try:
+        result = cost(path, a.since)
+    except ValueError as e:
+        print(e)
+        return 1
+    print(json.dumps(result, indent=2))
     return 0
 
 

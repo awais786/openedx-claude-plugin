@@ -76,6 +76,37 @@ class Cost(unittest.TestCase):
         p = task_cost.session_path("abc", "/Users/x/dev.stack/ws", config_dir="/c")
         self.assertEqual(p, "/c/projects/-Users-x-dev-stack-ws/abc.jsonl")
 
+    def test_session_path_replaces_every_other_character(self):
+        p = task_cost.session_path("abc", "/Users/x/ai_lab space", config_dir="/nowhere")
+        self.assertEqual(p, "/nowhere/projects/-Users-x-ai-lab-space/abc.jsonl")
+
+    def test_session_path_falls_back_to_any_project_folder(self):
+        with tempfile.TemporaryDirectory() as c:
+            os.makedirs(os.path.join(c, "projects", "odd-name"))
+            open(os.path.join(c, "projects", "odd-name", "abc.jsonl"), "w").close()
+            self.assertEqual(task_cost.session_path("abc", "/somewhere/else", config_dir=c),
+                             os.path.join(c, "projects", "odd-name", "abc.jsonl"))
+
+    def test_since_without_a_time_zone_is_utc(self):
+        c = task_cost.cost(self.session, since="2026-12-23T10:30:00")
+        self.assertAlmostEqual(c["main"]["usd"], 8.20, places=6)
+
+    def test_unreadable_since_is_an_error(self):
+        with self.assertRaises(ValueError):
+            task_cost.cost(self.session, since="yesterday")
+        r = subprocess.run([sys.executable, "-I", SCRIPT, self.session, "--since", "yesterday"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("--since", r.stdout + r.stderr)
+        self.assertNotIn("Traceback", r.stdout + r.stderr)
+
+    def test_synthetic_messages_with_no_tokens_keep_the_price(self):
+        with open(self.session, "a") as f:
+            f.write(line("s1", "<synthetic>", "2026-12-23T12:00:00Z"))
+        c = task_cost.cost(self.session)
+        self.assertAlmostEqual(c["main"]["usd"], 14.20, places=6)
+        self.assertEqual(c["main"]["unpriced_models"], [])
+
     def test_cli_prints_json_and_missing_session_fails_cleanly(self):
         r = subprocess.run([sys.executable, "-I", SCRIPT, self.session], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0)
