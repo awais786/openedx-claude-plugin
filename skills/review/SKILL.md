@@ -1,6 +1,7 @@
 ---
 name: review
 description: Review an Open edX pull request against its requirements, approved plan and the developer's replies, with a fresh read-only reviewer. Posts nothing without the developer's yes. Used by /openedx:ticket in step 6, or on its own.
+model: sonnet
 argument-hint: <PR link, or a branch before its PR exists>
 ---
 
@@ -35,8 +36,10 @@ Do not add your own opinions, earlier reviews or the conversation to the folder:
 Run the `openedx:review-run` skill with the Skill tool, with the folder's absolute path as its argument. Save its report
 as `findings.md` in the folder.
 
-Read the `path:line` references behind any blocker or major finding yourself, and drop or fix what does not hold. Say
-which you changed.
+Check every `path:line` in the report against the checkout in `code.txt`: the file must have that line, and it must show
+what the report says. Reviewers sometimes give line numbers from inside `diff.patch`; correct those to the file's own
+lines. Read the code behind any blocker or major finding yourself, and drop or fix what does not hold. Say which you
+changed.
 
 ## 3. Show, then stop
 
