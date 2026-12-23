@@ -13,7 +13,7 @@ Take an Open edX ticket to a tested draft pull request, in a project that runs O
 |---|---|---|---|
 | `/openedx:ticket <issue link>` | Takes the ticket to a draft pull request | A new branch and a draft PR | [Ticket workflow](docs/workflows/ticket.md) |
 | `/openedx:research <question>` | Answers a question about the code, with `path:line` references | No | [Research](docs/workflows/research.md) |
-| `/openedx:review <PR link>` | Reviews a PR with the built-in `/code-review` (high) and checks its findings | Posts only the findings you pick | [Review](docs/workflows/review.md) |
+| `/openedx:review <PR link>` | Reviews a PR with the built-in `/code-review` (high), and checks it against the plugin's coding and PR guidelines | Posts only the findings you pick | [Review](docs/workflows/review.md) |
 | `/openedx:index` | Shows whether the code index is up to date and what it covers | Only after your yes | [Code index](docs/workflows/code-index.md) |
 
 ## How it fits together
@@ -42,6 +42,7 @@ their own.
 | `review` | Skill | [`skills/review/SKILL.md`](skills/review/SKILL.md) | You, or ticket step 6 |
 | `index` | Skill | [`skills/index/SKILL.md`](skills/index/SKILL.md) | You, or ticket step 2 |
 | `project-intelligence` | Skill, hidden | [`skills/project-intelligence/SKILL.md`](skills/project-intelligence/SKILL.md) | Ticket step 2, first run |
+| `guidelines` | Skill, hidden | [`skills/guidelines/SKILL.md`](skills/guidelines/SKILL.md) | Ticket steps 5 and 7, and `review` |
 | `knowledge` | Skill, hidden | [`skills/knowledge/SKILL.md`](skills/knowledge/SKILL.md) | Ticket steps 2 and 8 |
 | `tutor-research-agent` | Agent: Read, Grep, Glob, code index | [`agents/tutor-research-agent.md`](agents/tutor-research-agent.md) | `research` |
 | `test-run` | Skill, forked, hidden | [`skills/test-run/SKILL.md`](skills/test-run/SKILL.md) | Ticket steps 5 and 6 |
