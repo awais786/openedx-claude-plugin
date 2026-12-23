@@ -15,8 +15,7 @@ the rest and stops where a person has to decide.
 | [`index`](../../skills/index/SKILL.md) | Skill | Syncs the code index in step 2 and reports what it covers ([Code index](code-index.md)) |
 | [`research`](../../skills/research/SKILL.md) → [`tutor-research-agent`](../../agents/tutor-research-agent.md) | Skill → Agent | Step 3: read-only research in a fresh context ([Research](research.md)) |
 | [`test-run`](../../skills/test-run/SKILL.md) → [`tutor-test-agent`](../../agents/tutor-test-agent.md) | Skill → Agent, Sonnet | Steps 5 and 6: runs tests, lint and migration checks in a fresh Tutor container and returns a short summary |
-| Built-in `code-review` | Skill (Claude Code) | Step 6: looks for bugs in the branch |
-| [`review`](../../skills/review/SKILL.md) → [`tutor-review-agent`](../../agents/tutor-review-agent.md) | Skill → Agent | Step 6: checks the branch against the requirements and plan ([Review](review.md)) |
+| [`review`](../../skills/review/SKILL.md) | Skill | Step 6: the built-in `code-review` at high, findings checked ([Review](review.md)) |
 
 ## Flow
 
@@ -44,7 +43,7 @@ the rest and stops where a person has to decide.
                  test-run ──► tutor-test-agent (Sonnet): runs them, returns a summary
                                        ▼
   6 Check        full suite, lint, migrations ── test-run ──► tutor-test-agent
-                 code-review (bugs) ── review ──► tutor-review-agent (against plan)
+                 review ──► built-in code-review (high)
                  try to break it, prove each requirement
                                        ▼
   7 Pull request push the new branch, open a draft PR with proof

@@ -2,16 +2,15 @@
 
 [← Back to the README](../../README.md)
 
-`/openedx:review <PR link>` checks a pull request against what was asked for, with a reviewer that never saw it being built.
-Step 6 of a ticket runs it on the branch. The built-in `/code-review` still looks for bugs; this one does not repeat it.
+`/openedx:review <PR link>` reviews a pull request with Claude Code's built-in `/code-review`, at `high`. Step 6 of a
+ticket runs it on the branch.
 
 ## Components
 
 | Component | Type | Role |
 |---|---|---|
-| [`review`](../../skills/review/SKILL.md) | Skill | Collects the review folder, starts the reviewer, checks its serious findings, asks before posting |
-| [`review-run`](../../skills/review-run/SKILL.md) | Skill, forked, hidden | The button: starts the agent in a clean context with the folder's path only |
-| [`tutor-review-agent`](../../agents/tutor-review-agent.md) | Agent, Sonnet, 60 turns | Reads the folder and the code, writes the report |
+| [`review`](../../skills/review/SKILL.md) | Skill | Runs the built-in review, checks its findings against the code, asks before posting |
+| Built-in `code-review` | Skill (Claude Code) | Reviews the change in a context of its own, with the PR's text and the project's `CLAUDE.md` rules |
 
 ## Flow
 
@@ -20,35 +19,22 @@ Step 6 of a ticket runs it on the branch. The built-in `/code-review` still look
                  │                                     │
                  └──────────────────┬──────────────────┘
                                     ▼
-   1 Collect   .tutor-agent/local/reviews/<repo>-<pr>/
-                 ticket.md   the request
-                 plan.md     the approved plan and decisions
-                 pr.md       PR text, comments, review threads
-                 diff.patch  the change
-                 code.txt    a checkout at the PR's head
+   1 Review    built-in code-review, high
+                 reads the PR text: requirements and decisions, as the ticket workflow writes them
                                     ▼
-   2 Review    review-run ──► tutor-review-agent (Read, Grep, Glob, code index)
-                 each requirement: met? proved by which test?
-                 each decision: followed?
-                 each developer reply: answered? code agrees?
-                 scope: anything extra or missing?
+   2 Check     each finding against the code; drop what does not hold
+               a finding about an approved decision names that decision
                                     ▼
-               main session checks every blocker and major finding
-                                    ▼
-   3 Show      verdict, tables, findings (blocker, major, minor)
+   3 Show      findings, most serious first
                ┌───────────────────────────────────────────────┐
                │ ► STOP: you pick findings; nothing is posted   │
-               │   until your yes, then one review comment      │
+               │   until your yes                               │
                └───────────────────────────────────────────────┘
 ```
 
-## Clean context
+## Why the built-in review alone
 
-The reviewer sees only the folder: the request, the plan, the replies and the code. It never sees the conversation that
-built the change, so it cannot share its blind spots. It cannot edit, run commands or post; it never approves or requests
-changes.
-
-## Trial
-
-example/campus-plugin#25: $0.53, 104 seconds, nothing posted. All 6 requirements and 4 decisions checked; verdict
-"ready after minor fixes". Details in [`experiments/08-review/`](../../experiments/08-review/results.md).
+On example/campus-plugin#25 both were tried. The built-in review ($1.46) found the one finding that mattered: a
+rerun of a paid course gets a free mode, so learners earn certificates for free. A separate review that checked the PR
+against its plan ($0.29) missed it, because the plan had agreed to it, and found only minor gaps. That reviewer was
+removed. Details in [`experiments/08-review/`](../../experiments/08-review/results.md).

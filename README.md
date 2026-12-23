@@ -13,7 +13,7 @@ Take an Open edX ticket to a tested draft pull request, in a project that runs O
 |---|---|---|---|
 | `/openedx:ticket <issue link>` | Takes the ticket to a draft pull request | A new branch and a draft PR | [Ticket workflow](docs/workflows/ticket.md) |
 | `/openedx:research <question>` | Answers a question about the code, with `path:line` references | No | [Research](docs/workflows/research.md) |
-| `/openedx:review <PR link>` | Checks a PR against its ticket, approved plan and the developer's replies | Posts only the findings you pick | [Review](docs/workflows/review.md) |
+| `/openedx:review <PR link>` | Reviews a PR with the built-in `/code-review` (high) and checks its findings | Posts only the findings you pick | [Review](docs/workflows/review.md) |
 | `/openedx:index` | Shows whether the code index is up to date and what it covers | Only after your yes | [Code index](docs/workflows/code-index.md) |
 
 ## How it fits together
@@ -22,15 +22,16 @@ Take an Open edX ticket to a tested draft pull request, in a project that runs O
   /openedx:ticket ─┬─ step 2 ─► /openedx:index ────────────────────────────────┐
                    │                                                           │
                    ├─ step 3 ─► /openedx:research ─► tutor-research-agent ─────┤ looks up
-                   │                                  (read-only, Sonnet)      │
-                   └─ step 6 ─► /openedx:review ───► tutor-review-agent ───────┤
-                                                      (read-only, clean        │
-                                                       context, Sonnet)        ▼
-                                                         codegraph code index (local)
+                   │                                  (read-only, Sonnet)      ▼
+                   │                                        codegraph code index (local)
+                   ├─ steps 5, 6 ─► test-run ─► tutor-test-agent (Sonnet): runs tests, lint
+                   │
+                   └─ step 6 ─► /openedx:review ─► built-in /code-review (high)
 ```
 
-The ticket workflow runs in your session, under your permission prompts. Research and review run as separate read-only
-agents with a fresh context. `/openedx:research`, `/openedx:review` and `/openedx:index` also work on their own.
+The ticket workflow writes and fixes code in your session, under your permission prompts. Research and test runs go to
+separate agents on Sonnet with a fresh context. `/openedx:research`, `/openedx:review` and `/openedx:index` also work on
+their own.
 
 ## Components
 
@@ -39,12 +40,10 @@ agents with a fresh context. `/openedx:research`, `/openedx:review` and `/opened
 | `ticket` | Skill | [`skills/ticket/SKILL.md`](skills/ticket/SKILL.md) | You only |
 | `research` | Skill, forked | [`skills/research/SKILL.md`](skills/research/SKILL.md) | You, or ticket step 3 |
 | `review` | Skill | [`skills/review/SKILL.md`](skills/review/SKILL.md) | You, or ticket step 6 |
-| `review-run` | Skill, forked, hidden | [`skills/review-run/SKILL.md`](skills/review-run/SKILL.md) | `review` |
 | `index` | Skill | [`skills/index/SKILL.md`](skills/index/SKILL.md) | You, or ticket step 2 |
 | `project-intelligence` | Skill, hidden | [`skills/project-intelligence/SKILL.md`](skills/project-intelligence/SKILL.md) | Ticket step 2, first run |
 | `knowledge` | Skill, hidden | [`skills/knowledge/SKILL.md`](skills/knowledge/SKILL.md) | Ticket steps 2 and 8 |
 | `tutor-research-agent` | Agent: Read, Grep, Glob, code index | [`agents/tutor-research-agent.md`](agents/tutor-research-agent.md) | `research` |
-| `tutor-review-agent` | Agent: Read, Grep, Glob, code index | [`agents/tutor-review-agent.md`](agents/tutor-review-agent.md) | `review-run` |
 | `test-run` | Skill, forked, hidden | [`skills/test-run/SKILL.md`](skills/test-run/SKILL.md) | Ticket steps 5 and 6 |
 | `tutor-test-agent` | Agent: Bash, Read, Grep, Glob, on Sonnet; changes no files (instructions) | [`agents/tutor-test-agent.md`](agents/tutor-test-agent.md) | `test-run` |
 | `codegraph` | MCP server | [`.mcp.json`](.mcp.json) | Claude Code, when the plugin loads |
@@ -80,14 +79,14 @@ as an agent.
 
 | Limit | Enforced by |
 |---|---|
-| The research and review agents cannot edit, run anything or post | Their tools lists, checked by Claude Code |
+| The research agent cannot edit, run anything or post | Its tools list, checked by Claude Code |
 | The test agent runs only the commands it is given and changes no files | Its instructions only (it needs Bash); your permission prompts still apply |
 | Only you can start `/openedx:ticket` | `disable-model-invocation: true` |
 | No merge, deploy, force push or running-site changes; the stops for your approval | The instructions only: keep Claude Code's permission prompts on |
 
 ## Cost
 
-About **$5 and 15 to 20 minutes a ticket** (measured on example/campus-plugin#25); a review alone about $0.50. All
+About **$5 and 15 to 20 minutes a ticket** (measured on example/campus-plugin#25); a review alone about $1.50. All
 trials and their numbers are in [`experiments/`](experiments/).
 
 ## Changing the plugin
@@ -99,7 +98,7 @@ Run your copy instead of the installed one: `claude --plugin-dir /path/to/this/f
 .claude-plugin/   plugin.json (name, version), marketplace.json (install from this repository)
 .mcp.json         starts the codegraph server
 skills/           one folder per skill, see skills/README.md
-agents/           the research and review agents
+agents/           the research and test agents
 docs/workflows/   one page per workflow: ticket, research, review, code index
 docs/history/     earlier designs, kept for the record
 experiments/      trials of the workflow and their results
