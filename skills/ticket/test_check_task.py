@@ -1,0 +1,261 @@
+"""Tests for check_task.py. Run: python3 -m unittest skills/ticket/test_check_task.py"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_task  # noqa: E402
+
+PLAN = "Plan version: 1\n\nREQ-01 the field takes several courses\nREQ-02 saving stores all\n"
+
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_task.py")
+
+
+def task(**over):
+    t = {
+        "ticket": "https://github.com/org/repo/issues/10",
+        "risk": "low",
+        "state": "READY_TO_BUILD",
+        "plan_version": 1,
+        "requirements": ["REQ-01", "REQ-02"],
+        "approvals": [],
+        "waivers": [],
+    }
+    t.update(over)
+    return t
+
+
+def high(**over):
+    approval = {"plan_version": 1, "risk": "high", "plan_sha256": check_task.sha256(PLAN),
+                "reporter_answer": "https://github.com/org/repo/issues/10#issuecomment-1", "session_approval": "approved"}
+    return task(risk="high", approvals=[approval], **over)
+
+
+def verification(*reqs, checks=None):
+    reqs = reqs or ({"id": "REQ-01", "result": "PASS", "evidence": "test_a passed"},
+                    {"id": "REQ-02", "result": "PASS", "evidence": "test_b passed"})
+    checks = checks or [{"id": "unit_tests", "result": "PASS", "evidence": "931 passed"},
+                        {"id": "lint", "result": "PASS", "evidence": "pre-commit passed"},
+                        {"id": "review", "result": "PASS", "evidence": "code-review: no blockers"},
+                        {"id": "e2e", "result": "NOT_APPLICABLE", "reason": "frontend only"}]
+    return {"plan_version": 1, "requirements": list(reqs), "checks": checks}
+
+
+def mentions(problems, text):
+    return any(text in p for p in problems)
+
+
+class Build(unittest.TestCase):
+    def test_low_risk_without_approval_may_build(self):
+        self.assertEqual(check_task.problems(task(), None, "build"), [])
+
+    def test_medium_risk_without_approval_may_build(self):
+        self.assertEqual(check_task.problems(task(risk="medium"), None, "build"), [])
+
+    def test_high_risk_with_both_approvals_may_build(self):
+        self.assertEqual(check_task.problems(high(), None, "build"), [])
+
+    def test_high_risk_without_session_approval_is_refused(self):
+        t = high()
+        t["approvals"][0]["session_approval"] = "pending"
+        self.assertTrue(mentions(check_task.problems(t, None, "build"), "not approved in the session"))
+
+    def test_high_risk_without_reporter_answer_is_refused(self):
+        t = high()
+        t["approvals"][0]["reporter_answer"] = ""
+        self.assertTrue(mentions(check_task.problems(t, None, "build"), "reporter"))
+
+    def test_approval_of_an_older_plan_version_is_refused(self):
+        p = check_task.problems(high(plan_version=2), None, "build")
+        self.assertTrue(mentions(p, "plan version 2"))
+
+    def test_critical_risk_is_always_refused(self):
+        p = check_task.problems(task(risk="critical"), None, "build")
+        self.assertTrue(mentions(p, "critical"))
+
+    def test_unknown_risk_and_state_are_refused(self):
+        p = check_task.problems(task(risk="huge", state="DONE"), None, "build")
+        self.assertTrue(mentions(p, "risk"))
+        self.assertTrue(mentions(p, "state"))
+
+    def test_skipped_stage_needs_a_reason(self):
+        p = check_task.problems(task(stages={"e2e": {"status": "skipped"}}), None, "build")
+        self.assertTrue(mentions(p, "e2e"))
+
+    def test_index_status_must_be_known(self):
+        p = check_task.problems(task(index={"status": "broken"}), None, "build")
+        self.assertTrue(mentions(p, "index"))
+        self.assertEqual(check_task.problems(task(index={"status": "ready", "files": 527}), None, "build"), [])
+
+    def test_outside_commits_are_reported_and_own_commits_are_not(self):
+        t = task(worktree={"path": "/w", "head": "aaa111", "commits": ["bbb222"]})
+        own = {"head": "bbb222", "new_commits": ["bbb222"], "dirty": False}
+        self.assertEqual(check_task.problems(t, None, "build", repo=own), [])
+        outside = {"head": "ccc333", "new_commits": ["bbb222", "ccc333"], "dirty": False}
+        p = check_task.problems(t, None, "build", repo=outside)
+        self.assertTrue(mentions(p, "ccc333"))
+        self.assertFalse(mentions(p, "bbb222"))
+
+    def test_head_that_is_not_after_the_saved_commit_is_reported(self):
+        t = task(worktree={"path": "/w", "head": "aaa111"})
+        p = check_task.problems(t, None, "build", repo={"head": "zzz999", "new_commits": None, "dirty": False})
+        self.assertTrue(mentions(p, "not after"))
+
+    def test_unreadable_worktree_is_reported(self):
+        t = task(worktree={"path": "/gone", "head": "aaa111"})
+        p = check_task.problems(t, None, "build", repo={"error": "not a git repository"})
+        self.assertTrue(mentions(p, "/gone"))
+
+    def test_wrong_types_give_messages_not_exceptions(self):
+        for over in ({"worktree": "x"}, {"stages": ["a"]}, {"approvals": ["a"]}, {"waivers": ["a"]},
+                     {"requirements": "REQ-01"}, {"worktree": {"head": 123}}):
+            p = check_task.problems(task(**over), verification(), "pr")
+            self.assertTrue(p, over)
+        v = verification()
+        v["requirements"] = {"REQ-01": "PASS"}
+        self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "requirements"))
+        v = verification({"id": ["REQ-01"], "result": "PASS", "evidence": "x"})
+        self.assertTrue(check_task.problems(task(), v, "pr"))
+
+    def test_plan_header_and_ids_must_match_task(self):
+        self.assertEqual(check_task.problems(task(), None, "build", plan=PLAN), [])
+        p = check_task.problems(task(plan_version=2), None, "build", plan=PLAN)
+        self.assertTrue(mentions(p, "plan.md"))
+        p = check_task.problems(task(), None, "build", plan=PLAN + "REQ-03 a new one\n")
+        self.assertTrue(mentions(p, "REQ-03"))
+
+    def test_plan_changed_after_approval_is_refused(self):
+        self.assertEqual(check_task.problems(high(), None, "build", plan=PLAN), [])
+        p = check_task.problems(high(), None, "build", plan=PLAN + "Use a fork instead.\n")
+        self.assertTrue(mentions(p, "changed since"))
+
+    def test_approval_given_at_a_lower_risk_does_not_count_for_high(self):
+        t = high()
+        t["approvals"][0]["risk"] = "medium"
+        self.assertTrue(mentions(check_task.problems(t, None, "build"), "risk"))
+
+
+class PullRequest(unittest.TestCase):
+    def test_all_passing_may_open_a_pr(self):
+        self.assertEqual(check_task.problems(task(), verification(), "pr"), [])
+
+    def test_missing_verification_is_refused(self):
+        self.assertTrue(mentions(check_task.problems(task(), None, "pr"), "verification.json"))
+
+    def test_failed_requirement_is_refused(self):
+        v = verification({"id": "REQ-01", "result": "FAIL", "evidence": "1 failed"},
+                         {"id": "REQ-02", "result": "PASS", "evidence": "ok"})
+        self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "REQ-01"))
+
+    def test_not_run_without_waiver_is_refused_and_with_waiver_allowed(self):
+        v = verification()
+        v["checks"][3] = {"id": "e2e", "result": "NOT_RUN"}
+        self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "e2e"))
+        waived = task(waivers=[{"check": "e2e", "reason": "developer: no Studio change"}])
+        self.assertEqual(check_task.problems(waived, v, "pr"), [])
+
+    def test_requirement_without_a_result_is_refused(self):
+        v = verification({"id": "REQ-01", "result": "PASS", "evidence": "ok"})
+        self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "REQ-02"))
+
+    def test_blocked_and_not_applicable_need_a_reason(self):
+        v = verification()
+        v["checks"][3] = {"id": "e2e", "result": "BLOCKED"}
+        v["checks"].append({"id": "migrations", "result": "NOT_APPLICABLE"})
+        p = check_task.problems(task(), v, "pr")
+        self.assertTrue(mentions(p, "e2e"))
+        self.assertTrue(mentions(p, "migrations"))
+
+    def test_blocked_with_a_reason_is_allowed(self):
+        v = verification()
+        v["checks"][3] = {"id": "e2e", "result": "BLOCKED", "reason": "servers did not start"}
+        self.assertEqual(check_task.problems(task(), v, "pr"), [])
+
+    def test_unknown_requirement_id_is_refused(self):
+        v = verification()
+        v["requirements"].append({"id": "REQ-99", "result": "PASS", "evidence": "ok"})
+        self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "REQ-99"))
+
+    def test_verification_of_an_older_plan_is_refused(self):
+        v = verification()
+        v["plan_version"] = 0
+        self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "plan version"))
+
+    def test_required_checks_must_be_present(self):
+        v = verification(checks=[{"id": "unit_tests", "result": "PASS", "evidence": "ok"}])
+        p = check_task.problems(task(), v, "pr")
+        for check in ("lint", "review", "e2e"):
+            self.assertTrue(mentions(p, check), check)
+
+    def test_uncommitted_changes_stop_the_pr(self):
+        t = task(worktree={"path": "/w", "head": "aaa111"})
+        p = check_task.problems(t, verification(), "pr", repo={"head": "aaa111", "new_commits": [], "dirty": True})
+        self.assertTrue(mentions(p, "uncommitted"))
+
+    def test_pass_needs_evidence(self):
+        v = verification({"id": "REQ-01", "result": "PASS"}, {"id": "REQ-02", "result": "PASS", "evidence": "ok"})
+        self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "REQ-01"))
+
+    def test_pr_also_needs_the_build_approval(self):
+        t = high()
+        t["approvals"] = []
+        self.assertTrue(mentions(check_task.problems(t, verification(), "pr"), "approval"))
+
+
+class CommandLine(unittest.TestCase):
+    def run_cli(self, folder, stage):
+        r = subprocess.run([sys.executable, "-I", SCRIPT, folder, stage], capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+
+    def test_broken_task_file_gives_a_clear_message(self):
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, "task.json"), "w").write("{not json")
+            code, out = self.run_cli(d, "build")
+        self.assertEqual(code, 1)
+        self.assertIn("task.json: not valid JSON", out)
+        self.assertNotIn("Traceback", out)
+
+    def test_missing_task_file_gives_a_clear_message(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, out = self.run_cli(d, "build")
+        self.assertEqual(code, 1)
+        self.assertIn("task.json: missing", out)
+
+    def test_missing_plan_is_reported(self):
+        with tempfile.TemporaryDirectory() as d:
+            json.dump(task(), open(os.path.join(d, "task.json"), "w"))
+            code, out = self.run_cli(d, "build")
+        self.assertEqual(code, 1)
+        self.assertIn("plan.md: missing", out)
+
+    def test_missing_worktree_folder_is_reported(self):
+        with tempfile.TemporaryDirectory() as d:
+            json.dump(task(worktree={"path": os.path.join(d, "gone"), "head": "aaa111"}), open(os.path.join(d, "task.json"), "w"))
+            open(os.path.join(d, "plan.md"), "w").write(PLAN)
+            code, out = self.run_cli(d, "build")
+        self.assertEqual(code, 1)
+        self.assertIn("gone", out)
+
+    def test_ok_exits_zero_and_problems_exit_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            json.dump(task(), open(os.path.join(d, "task.json"), "w"))
+            open(os.path.join(d, "plan.md"), "w").write(PLAN)
+            self.assertEqual(self.run_cli(d, "build")[0], 0)
+            code, out = self.run_cli(d, "pr")
+        self.assertEqual(code, 1)
+        self.assertIn("verification.json", out)
+
+    def test_unknown_stage_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            json.dump(task(), open(os.path.join(d, "task.json"), "w"))
+            code, out = self.run_cli(d, "deploy")
+        self.assertEqual(code, 1)
+        self.assertIn("stage", out)
+
+
+if __name__ == "__main__":
+    unittest.main()
