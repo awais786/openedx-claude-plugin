@@ -24,6 +24,7 @@ def task(**over):
         "requirements": ["REQ-01", "REQ-02"],
         "approvals": [],
         "waivers": [],
+        "worktree": {"path": "/w", "head": "aaa111"},
     }
     t.update(over)
     return t
@@ -42,7 +43,7 @@ def verification(*reqs, checks=None):
                         {"id": "lint", "result": "PASS", "evidence": "pre-commit passed"},
                         {"id": "review", "result": "PASS", "evidence": "code-review: no blockers"},
                         {"id": "e2e", "result": "PASS", "evidence": "e2e.md: 7 of 7"}]
-    return {"plan_version": 1, "requirements": list(reqs), "checks": checks}
+    return {"plan_version": 1, "head": "aaa111", "requirements": list(reqs), "checks": checks}
 
 
 def mentions(problems, text):
@@ -200,6 +201,12 @@ class PullRequest(unittest.TestCase):
         v = dict(verification(), head="bbb222")
         self.assertTrue(mentions(check_task.problems(t, v, "pr", repo=newer), "run the checks and e2e again"))
 
+    def test_a_pr_needs_a_known_commit(self):
+        for worktree in ({}, {"path": "/w"}, {"path": "/w", "head": ""}):
+            p = check_task.problems(task(worktree=worktree), verification(), "pr")
+            self.assertTrue(mentions(p, "worktree.head"), worktree)
+        self.assertEqual(check_task.problems(task(worktree={}), None, "build"), [])
+
     def test_unknown_requirement_id_is_refused(self):
         v = verification()
         v["requirements"].append({"id": "REQ-99", "result": "PASS", "evidence": "ok"})
@@ -232,6 +239,15 @@ class PullRequest(unittest.TestCase):
 
 
 class CommandLine(unittest.TestCase):
+    def repo_task(self, folder):
+        """A task whose worktree is a real repository, and results for its commit."""
+        path = os.path.join(folder, "repo")
+        git = ["git", "-C", path, "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run(["git", "init", "-q", path], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        return task(worktree={"path": path, "head": head}), dict(verification(), head=head)
+
     def run_cli(self, folder, stage):
         r = subprocess.run([sys.executable, "-I", SCRIPT, folder, stage], capture_output=True, text=True)
         return r.returncode, r.stdout + r.stderr
@@ -267,10 +283,13 @@ class CommandLine(unittest.TestCase):
 
     def test_ok_exits_zero_and_problems_exit_one(self):
         with tempfile.TemporaryDirectory() as d:
-            json.dump(task(), open(os.path.join(d, "task.json"), "w"))
+            saved, results = self.repo_task(d)
+            json.dump(saved, open(os.path.join(d, "task.json"), "w"))
             open(os.path.join(d, "plan.md"), "w").write(PLAN)
             self.assertEqual(self.run_cli(d, "build")[0], 0)
             code, out = self.run_cli(d, "pr")
+            json.dump(results, open(os.path.join(d, "verification.json"), "w"))
+            self.assertEqual(self.run_cli(d, "pr"), (0, "ok: pr may go on\n"))
         self.assertEqual(code, 1)
         self.assertIn("verification.json", out)
 

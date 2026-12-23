@@ -191,7 +191,9 @@ def _verification_problems(task, v, repo):
         out.append(f"verification.json is for plan version {v.get('plan_version')}, "
                    f"the plan is version {task.get('plan_version')}: check again")
     head = (repo or {}).get("head") or (task.get("worktree") or {}).get("head")
-    if head and v.get("head") != head:
+    if not head:
+        out.append("task.json: worktree.head is missing, so nothing shows which commit the results are for")
+    elif v.get("head") != head:
         out.append(f"verification.json is for commit {str(v.get('head'))[:12]}, the worktree is at {head[:12]}: "
                    "run the checks and e2e again")
     waived = {w.get("check") for w in task.get("waivers") or []

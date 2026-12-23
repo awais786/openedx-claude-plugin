@@ -223,6 +223,8 @@ skill cannot run, run the commands here with `-q` and keep only the summary and 
 
 ## 6. Check it
 
+Commit first, and again after every fix: the checks count only for the commit they ran on.
+
 1. Run the repository's whole test suite the way its CI does, with coverage if CI requires it. Steps 1 to 3 go to the
    `openedx:test-run` skill in one call, as in step 5.
    If the changed code also runs in Studio (plugin settings or receivers connected for the CMS) and CI only uses LMS settings,
@@ -239,7 +241,7 @@ skill cannot run, run the commands here with `-q` and keep only the summary and 
    start (`BLOCKED`), or nothing in the change can be seen in a running site (`NOT_APPLICABLE`, a README for example), ask
    the developer: the PR waits for their waiver, recorded in `task.json` `waivers`.
 7. Write `verification.json` in the task folder, with `plan_version` set to the plan's and `head` to the commit the checks
-   ran on (commit before the last run): every requirement id from `plan.md`, and every check from this step, with these ids: `unit_tests`, `lint`, `review` and `e2e` always, and
+   ran on: every requirement id from `plan.md`, and every check from this step, with these ids: `unit_tests`, `lint`, `review` and `e2e` always, and
    `studio_tests` and `migrations` when they apply. Each has a result and its evidence (the command and its summary
    line) or reason:
    - `PASS`: ran and succeeded. `FAIL`: ran and failed.
@@ -256,7 +258,7 @@ same check, stop: report what you tried and what you think is wrong.
 
 Run the checker with `pr` first. Go on only when it prints `ok`; if it lists a `FAIL`, fix the code and go back to step 6.
 
-Follow the Commits and Pull request text sections of the `openedx:guidelines` skill. Commit, push the branch, and run
+Follow the Commits and Pull request text sections of the `openedx:guidelines` skill. Push the branch, and run
 `gh pr create --draft` into `<base>`, linked to the ticket. Use the repository's PR template if it has one, and include:
 
 - What changed and why, and the design that was rejected.
