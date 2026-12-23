@@ -53,7 +53,9 @@ docker exec -e E2E_USER=e2e-learner -e E2E_PASSWORD="$PW" e2e-lms bash -c \
   `password`, with the `csrftoken` cookie from `GET /login` sent back as `X-CSRFToken` and a `Referer`), keep the cookie
   jar, then use the pages and APIs a user's browser uses (`/courses/<id>/about`, `/api/enrollment/v1/enrollment`, ...).
 - **Studio's REST API** (`/api/contentstore/...`, what the Authoring MFE calls), over HTTP: sign in a staff user
-  (`E2E_STAFF=1`) on the throwaway LMS as above, and send the same cookies to `:8101` with the header `USE-JWT-COOKIE: true`.
+  (`E2E_STAFF=1`) on the throwaway LMS as above, and send the same cookies to `:8101` with the header `USE-JWT-COOKIE: true`. A save also
+  needs Studio's own CSRF token, or it gets a 401: `GET :8101/csrf/api/v1/token` with the same cookie jar, then send its
+  `csrfToken` as `X-CSRFToken`. The LMS's token does not work.
 - **An MFE change:** build the MFE from the change (never the running site's image tag), open its bundle in a headless
   browser signed in this way, and pass its Studio and LMS calls on to `:8101` and `:8100`. After each save, reload the page
   and check what comes back. If only mocked responses are possible, say so in the report.
