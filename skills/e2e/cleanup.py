@@ -1,6 +1,6 @@
-"""Run in the LMS server's Django shell: delete what an e2e run made, then count what is left.
+"""Run in the Django shell of Studio, then of the LMS: delete what an e2e run made, then count what is left.
 
-The LMS, not Studio: some tables that point at users exist only in the LMS, so Studio cannot delete the users.
+Both, in that order: some tables that point at libraries and users are known only to Studio, others only to the LMS.
 
 Deletes only the org E2E_ORG (default "E2E"), its courses and libraries and the rows that point at them, and users whose username
 starts with "e2e-" and whose email ends with "@example.com". Prints "DELETED ...", "FAILED ..." for any step that did
@@ -8,12 +8,13 @@ not work, and "LEFT ..." with the counts afterwards: all of them must be 0.
 """
 
 import os
+from functools import partial
 
 from common.djangoapps.course_action_state.models import CourseRerunState
 from common.djangoapps.course_modes.models import CourseMode
 from common.djangoapps.student.models import CourseAccessRole, CourseAccessRoleHistory, CourseEnrollment
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import connection
 from django.db.models import Q
 from milestones.models import CourseContentMilestone, CourseMilestone, Milestone, UserMilestone
 from openedx.core.djangoapps.content.course_overviews.models import CourseOverview
@@ -24,6 +25,7 @@ from xmodule.modulestore.django import modulestore
 
 org = os.environ.get("E2E_ORG", "E2E")
 store = modulestore()
+studio = settings.ROOT_URLCONF.startswith("cms.")
 # Prerequisites are milestones, and deleting a course leaves them. A milestone's namespace is the prerequisite: a test
 # course or its subsection, or a real course that a test course requires. Never one that a real course requires too.
 prefix = f"course-v1:{org}+"
@@ -37,8 +39,29 @@ milestones = Milestone.objects.filter(
 )
 course_milestones = CourseMilestone.objects.filter(Q(course_id__startswith=prefix) | Q(milestone__in=milestones))
 content_milestones = CourseContentMilestone.objects.filter(Q(course_id__startswith=prefix) | Q(milestone__in=milestones))
-libraries = ContentLibrary.objects.filter(org__short_name=org)
 users = get_user_model().objects.filter(username__startswith="e2e-", email__endswith="@example.com")
+
+
+# MySQL compares names without regard to case, so a filter on "E2E" also finds a real "e2e". These compare exactly.
+def libraries():
+    return [x.library_key for x in ContentLibrary.objects.filter(org__short_name=org) if x.library_key.org == org]
+
+
+def old_libraries():
+    return [key for key in store.get_library_keys() if key.org == org]
+
+
+def organizations():
+    return [x.pk for x in Organization.objects.filter(short_name=org) if x.short_name == org]
+
+
+def overviews():
+    return [x.id for x in CourseOverview.objects.filter(org=org) if x.id.org == org]
+
+
+def course_ids(model):
+    """The test courses that rows of this table point at, also when the course and its overview are gone."""
+    return [key for key in model.objects.values_list("course_id", flat=True).distinct() if key and key.org == org]
 
 
 def step(name, action):
@@ -48,53 +71,53 @@ def step(name, action):
         print("FAILED", name, type(error).__name__, str(error)[:200])
 
 
-def delete_course_creators():
-    """Studio's record of who may create courses points at users, and the LMS has the table but not its model."""
-    ids = list(users.values_list("pk", flat=True))
-    if not ids:
-        return 0
-    with connection.cursor() as cursor:
-        marks = ", ".join(["%s"] * len(ids))
-        return cursor.execute(f"DELETE FROM course_creators_coursecreator WHERE user_id IN ({marks})", ids)
-
-
 for course in [c for c in store.get_course_summaries() if c.id.org == org]:
     step(f"course {course.id}", lambda key=course.id: store.delete_course(key, None) or 1)
-for key in [k for k in store.get_library_keys() if k.org == org]:
-    step(f"old library {key}", lambda key=key: store.delete_course(key, None) or 1)
-for key in [library.library_key for library in libraries]:
-    step(f"library {key}", lambda key=key: delete_library(key) or 1)
-step("learners' milestones", lambda: UserMilestone.objects.filter(milestone__in=milestones).delete()[0])
-step("course milestones", lambda: course_milestones.delete()[0])
-step("content milestones", lambda: content_milestones.delete()[0])
-step("milestones", lambda: milestones.delete()[0])
-step("course modes", lambda: CourseMode.objects.filter(course__org=org).delete()[0])
-step("enrollments", lambda: CourseEnrollment.objects.filter(course__org=org).delete()[0])
-step("course overviews", lambda: CourseOverview.objects.filter(org=org).delete()[0])
-step("rerun records", lambda: sum(r.delete()[0] for r in CourseRerunState.objects.all() if r.course_key.org == org))
-step("course roles", lambda: CourseAccessRole.objects.filter(user__in=users).delete()[0])
-step("course role history", lambda: CourseAccessRoleHistory.objects.filter(user__in=users).delete()[0])
-step("organization courses", lambda: OrganizationCourse.objects.filter(organization__short_name=org).delete()[0])
-step("organization", lambda: Organization.objects.filter(short_name=org).delete()[0])
-step("course creators", delete_course_creators)
-step("users", lambda: f"{users.count()} (with {users.delete()[0]} rows that point at them)")
+if studio:
+    from cms.djangoapps.course_creators.models import CourseCreator
 
-print(
-    "LEFT",
-    "courses",
-    len([c for c in store.get_course_summaries() if c.id.org == org]),
-    "libraries",
-    libraries.all().count() + len([k for k in store.get_library_keys() if k.org == org]),
-    "overviews",
-    CourseOverview.objects.filter(org=org).count(),
-    "modes",
-    CourseMode.objects.filter(course__org=org).count(),
-    "rerun_records",
-    len([r for r in CourseRerunState.objects.all() if r.course_key.org == org]),
-    "milestones",
-    milestones.count() + course_milestones.count() + content_milestones.count(),
-    "organizations",
-    Organization.objects.filter(short_name=org).count(),
-    "users",
-    get_user_model().objects.filter(username__startswith="e2e-").count(),
-)
+    creator_orgs = CourseCreator.organizations.through.objects
+    for key in old_libraries():
+        step(f"old library {key}", lambda key=key: store.delete_course(key, None) or 1)
+    for key in libraries():
+        step(f"library {key}", lambda key=key: delete_library(key) or 1)
+    step("course creators", lambda: CourseCreator.objects.filter(user__in=users).delete()[0])
+    step("course creators' organization", lambda: creator_orgs.filter(organization_id__in=organizations()).delete()[0])
+    print("LEFT in Studio: libraries", len(libraries()) + len(old_libraries()))
+else:
+    step("learners' milestones", lambda: UserMilestone.objects.filter(milestone__in=milestones).delete()[0])
+    step("course milestones", lambda: course_milestones.delete()[0])
+    step("content milestones", lambda: content_milestones.delete()[0])
+    step("milestones", lambda: milestones.delete()[0])
+    enrolled = partial(course_ids, CourseEnrollment)
+    step("course modes", lambda: CourseMode.objects.filter(course_id__in=course_ids(CourseMode)).delete()[0])
+    step("enrollments", lambda: CourseEnrollment.objects.filter(course_id__in=enrolled()).delete()[0])
+    step("course overviews", lambda: CourseOverview.objects.filter(id__in=overviews()).delete()[0])
+    step("rerun records", lambda: sum(r.delete()[0] for r in CourseRerunState.objects.all() if r.course_key.org == org))
+    step("course roles", lambda: CourseAccessRole.objects.filter(user__in=users).delete()[0])
+    step("course role history", lambda: CourseAccessRoleHistory.objects.filter(user__in=users).delete()[0])
+    step("organization courses", lambda: OrganizationCourse.objects.filter(organization_id__in=organizations()).delete()[0])
+    step("organization", lambda: Organization.objects.filter(pk__in=organizations()).delete()[0])
+    step("users", lambda: f"{users.count()} (with {users.delete()[0]} rows that point at them)")
+
+    print(
+        "LEFT",
+        "courses",
+        len([c for c in store.get_course_summaries() if c.id.org == org]),
+        "libraries",
+        len(libraries()) + len(old_libraries()),
+        "overviews",
+        len(overviews()),
+        "modes",
+        len(course_ids(CourseMode)),
+        "enrollments",
+        len(enrolled()),
+        "rerun_records",
+        len([r for r in CourseRerunState.objects.all() if r.course_key.org == org]),
+        "milestones",
+        milestones.count() + course_milestones.count() + content_milestones.count(),
+        "organizations",
+        len(organizations()),
+        "users",
+        get_user_model().objects.filter(username__startswith="e2e-").count(),
+    )

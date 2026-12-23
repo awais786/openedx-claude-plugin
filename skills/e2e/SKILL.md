@@ -38,7 +38,8 @@ tutor dev run --rm --no-deps -d --name e2e-cms -p 8101:8000 -v "<worktree>:/mnt/
 Two kinds of change are mounted differently:
 
 - **The platform** (`edx-platform` or `openedx-platform`): `-v "<worktree>:/openedx/edx-platform"`, without the
-  `pip install`. At `/mnt/` nothing would import it.
+  `pip install`. At `/mnt/` nothing would import it. This covers Python and the APIs only: the mount hides the files built
+  into the image, so a change to JavaScript, Sass or the entry points is `BLOCKED`, with that reason.
 - **An MFE, or a Tutor plugin with nothing that runs in the containers:** no `-v` and no `pip install`.
 
 Then prove that the servers run the change: compare the checksum of a changed file in the worktree with the file Python
@@ -106,7 +107,9 @@ E2E_DIST=<built bundle> E2E_MFE=authoring E2E_USER=e2e-author E2E_PASSWORD="$PW"
   node ${CLAUDE_SKILL_DIR}/browser.cjs <task folder>/e2e-checks.cjs
 ```
 
-The bundle is the folder with the MFE's `index.html`. Set `LMS_HOST`, `CMS_HOST` and `MFE_HOST` when the site does not
+The bundle is the folder with the MFE's `index.html`. `E2E_MFE` is the first part of its path; give `/` for an MFE that
+Tutor serves from the shared site bundle. `save` returns the worst status of the saves it saw. To upload a file, use
+`setInputFiles({ name, mimeType, buffer })`: a file from disk would arrive empty, so the check fails. Set `LMS_HOST`, `CMS_HOST` and `MFE_HOST` when the site does not
 use `local.openedx.io`, and `E2E_SHOW=1` when the developer wants to watch. It needs Chrome and the `playwright` package;
 if one is missing, ask, do not install it. It passes only when it exits 0 and prints `E2E RESULT` with no failures. Look at
 the screenshots, and read "calls refused or failed": explain each one in the report. Where you can, run the same checks on
@@ -125,12 +128,13 @@ A failed check is a finding for the ticket workflow, like a failing test.
 Always, also after a failure:
 
 ```bash
-docker cp ${CLAUDE_SKILL_DIR}/cleanup.py e2e-lms:/tmp/cleanup.py
+for s in cms lms; do docker cp ${CLAUDE_SKILL_DIR}/cleanup.py e2e-$s:/tmp/cleanup.py; done
+docker exec e2e-cms bash -c "cd /openedx/edx-platform && python manage.py cms shell < /tmp/cleanup.py"
 docker exec e2e-lms bash -c "cd /openedx/edx-platform && python manage.py lms shell < /tmp/cleanup.py"
 docker stop e2e-lms e2e-cms
 ```
 
-Run it in the LMS: some tables that point at users exist only there, so Studio cannot delete the users. It prints a
-`FAILED` line for any step that did not work and a `LEFT` line with what remains: report that line as it is. Every count
+Run it in Studio first, then in the LMS: each knows tables that the other does not. It prints a `FAILED` line for any
+step that did not work and, from each server, a `LEFT` line with what remains: report those lines as they are. Every count
 must be 0 and `docker ps` must show no `e2e-` container; if not, say what is left, never that the cleanup worked.
 If the developer asked to keep the data to look at, skip the deletion and say what is left and how to delete it.
