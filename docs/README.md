@@ -1,9 +1,22 @@
 # Docs
 
-Design notes and plans. The plugin itself is in `skills/` and `agents/`; nothing here is loaded by Claude Code.
+Nothing here is loaded by Claude Code: the plugin itself is in `skills/` and `agents/`.
 
-| File | What it is | Status |
-|---|---|---|
-| [`team-workflow.md`](team-workflow.md) | The team workflow: six steps, risk levels, what "better than the plain CLI" means, and the open decisions | Current |
-| [`superpowers/specs/2026-12-20-robust-ticket-agent-design.md`](superpowers/specs/2026-12-20-robust-ticket-agent-design.md) | Design for a more robust `/openedx:ticket` | History: replaced by `team-workflow.md` |
-| [`superpowers/plans/2026-12-20-robust-ticket-agent.md`](superpowers/plans/2026-12-20-robust-ticket-agent.md) | Plan for that design: the guard hook, better steps | History: not followed. The plugin has no hooks; limits come from the research agent's tools list and permission prompts |
+## Workflows
+
+| Page | What it covers |
+|---|---|
+| [`workflows/ticket.md`](workflows/ticket.md) | `/openedx:ticket`: the eight steps, where it stops for you, its notes, cost |
+| [`workflows/research.md`](workflows/research.md) | `/openedx:research` and the read-only research agent |
+| [`workflows/review.md`](workflows/review.md) | `/openedx:review`: the clean review folder and the review agent |
+| [`workflows/code-index.md`](workflows/code-index.md) | The codegraph index: why, how to run it, upkeep, limits |
+
+## History
+
+Earlier designs, kept for the record. They are not followed.
+
+| File | What it was |
+|---|---|
+| [`history/team-workflow.md`](history/team-workflow.md) | The first six-step team workflow, before the plugin's eight steps |
+| [`history/2026-12-20-robust-ticket-agent-design.md`](history/2026-12-20-robust-ticket-agent-design.md) | A design for a more robust `/openedx:ticket` |
+| [`history/2026-12-20-robust-ticket-agent.md`](history/2026-12-20-robust-ticket-agent.md) | Its plan, with a guard hook; the plugin has no hooks |
