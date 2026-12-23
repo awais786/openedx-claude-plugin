@@ -11,6 +11,7 @@ ticket runs it on the branch.
 |---|---|---|
 | [`review`](../../skills/review/SKILL.md) | Skill | Runs the built-in review, checks its findings against the code, asks before posting |
 | Built-in `code-review` | Skill (Claude Code) | Reviews the change in a context of its own, with the PR's text and the project's `CLAUDE.md` rules |
+| [`guidelines`](../../skills/guidelines/SKILL.md) | Skill, hidden | The plugin's coding and PR guidelines; the review checks the PR against them, since the built-in review does not read plugin files |
 
 ## Flow
 
@@ -22,10 +23,11 @@ ticket runs it on the branch.
    1 Review    built-in code-review, high
                  reads the PR text: requirements and decisions, as the ticket workflow writes them
                                     ▼
-   2 Check     each finding against the code; drop what does not hold
+   2 Guidelines  code, commits and PR text against the plugin's guidelines
+   3 Check     each finding against the code; drop what does not hold
                a finding about an approved decision names that decision
                                     ▼
-   3 Show      findings, most serious first
+   4 Show      findings, most serious first
                ┌───────────────────────────────────────────────┐
                │ ► STOP: you pick findings; nothing is posted   │
                │   until your yes                               │

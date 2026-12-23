@@ -107,6 +107,8 @@ Follow the repository's own branch naming. If the branch already exists, show wh
 
 ## 5. Write the test, then the change
 
+Read the `openedx:guidelines` skill first, and follow its Code and Tests sections.
+
 Write the tests for the requirements and run them: they must fail because the behaviour is missing, not because of an
 import or setup error. Then make the smallest change that passes them. Match the code around it.
 
@@ -150,8 +152,8 @@ same check, stop: report what you tried and what you think is wrong.
 
 ## 7. Open the draft pull request
 
-Commit in the style of `git log`, push the branch, and run `gh pr create --draft` into `<base>`, linked to the ticket. Use the
-repository's PR template if it has one, and include:
+Follow the Commits and Pull request text sections of the `openedx:guidelines` skill. Commit, push the branch, and run
+`gh pr create --draft` into `<base>`, linked to the ticket. Use the repository's PR template if it has one, and include:
 
 - What changed and why, and the design that was rejected.
 - **Proof:** each requirement with the test or check that proves it.

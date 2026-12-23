@@ -12,8 +12,11 @@ the one finding that mattered (paid-course reruns got a free mode) where a plan-
 1. Run the built-in `code-review` skill with the Skill tool, with `high` and the PR link (or the branch) as its argument.
    It reviews in a context of its own and reads the PR's text, where the ticket workflow writes the requirements and the
    decisions, and the project's `CLAUDE.md` rules.
-2. Check each finding it reports against the code: drop what does not hold, and say which you dropped. When a finding is
+2. Check the change against the `openedx:guidelines` skill yourself: the code, the commits (`gh pr view <link> --json
+   commits`) and the PR text. Add each place it breaks a guideline as a finding, as that skill's last section says. The
+   built-in review does not read plugin files, so this is the only check of them.
+3. Check each finding against the code: drop what does not hold, and say which you dropped. When a finding is
    about something the approved plan agreed to, name that decision, so the developer can decide again.
-3. Show the findings, most serious first, and ask which to fix, post or drop. Post nothing until the developer says yes.
+4. Show the findings, most serious first, each marked with where it came from (code review or guidelines), and ask which to fix, post or drop. Post nothing until the developer says yes.
    After the yes, post only those findings: run `code-review` again with `--comment`, or one comment with
    `gh pr review <link> --comment --body-file <file>`. Never approve or request changes.
