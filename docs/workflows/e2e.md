@@ -38,8 +38,9 @@ LMS and Studio from the worktree, next to your site, and leaves your site alone.
 - **Studio's older pages:** their sign-in goes through your running LMS, so those actions run as the function the view
   calls, with the same events. Studio's REST API is used over HTTP, signed in through the throwaway LMS. The report says
   which steps ran which way.
-- **MFEs:** your site's MFEs talk to your running site. A changed MFE is built from the change and opened in a headless
-  browser, with its calls passed on to the throwaway servers.
+- **MFEs:** your site's MFEs talk to your running site. A changed MFE is built from the change and opened in Chrome by
+  `skills/e2e/browser.cjs`, signed in, with its calls passed on to the throwaway servers and to no other host. Each ticket
+  adds only its own checks. Ask to watch it, and the window is shown. It needs Chrome and the `playwright` package.
 - **Test data:** written to your dev database while it runs, and deleted at the end.
 
 ## First run, example/campus-plugin#25

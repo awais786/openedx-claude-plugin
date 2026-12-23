@@ -56,15 +56,47 @@ docker exec -e E2E_USER=e2e-learner -e E2E_PASSWORD="$PW" e2e-lms bash -c \
   (`E2E_STAFF=1`) on the throwaway LMS as above, and send the same cookies to `:8101` with the header `USE-JWT-COOKIE: true`. A save also
   needs Studio's own CSRF token, or it gets a 401: `GET :8101/csrf/api/v1/token` with the same cookie jar, then send its
   `csrfToken` as `X-CSRFToken`. The LMS's token does not work.
-- **An MFE change:** build the MFE from the change (never the running site's image tag), open its bundle in a headless
-  browser signed in this way, and pass its Studio and LMS calls on to `:8101` and `:8100`. After each save, reload the page
-  and check what comes back. If only mocked responses are possible, say so in the report.
+- **An MFE change:** build the MFE from the change (never under the running site's image tag), and run it in Chrome with
+  `browser.cjs`, below. It signs in and sends the page's LMS and Studio calls to `:8100` and `:8101`.
 - **Studio's older pages:** their sign-in goes through the running LMS, so they cannot be used here. Run the function the view
   calls, in the throwaway Studio (`docker exec e2e-cms ... python manage.py cms shell`), for example
   `cms.djangoapps.contentstore.views.course.create_new_course(user, org, number, run, fields)`, which sends the same
   events. Say in the report which steps ran this way.
 - **What the user sees:** for each check, keep the evidence: status code, the part of the page or JSON that proves it, a
   file's checksum. Save the commands and their output in the task folder as `e2e-run.log`.
+
+### A changed MFE in the browser
+
+Write the ticket's checks as `e2e-checks.cjs` in the task folder, one `check` for each requirement. Set the
+starting state first, so a second run gives the same result. After a save, open the page again and compare what comes back:
+
+```js
+const assert = require('node:assert');
+module.exports = async ({ page, open, save, alter, check }) => {
+  await check('a saved title is kept', async () => {
+    await open('/course/course-v1:E2E+T+r1/settings/details');
+    await page.getByLabel('Course title').fill('New');
+    const status = await save(() => page.getByRole('button', { name: 'Save changes' }).click());
+    assert.equal(status, 200);
+    await open('/course/course-v1:E2E+T+r1/settings/details');
+    assert.equal(await page.getByLabel('Course title').inputValue(), 'New');
+    return { status };  // the evidence
+  });
+};
+```
+
+`alter((body, path) => newBody)` changes what the page sends until the next `open`, to see how it shows a refused save.
+
+```bash
+E2E_DIST=<built bundle> E2E_MFE=authoring E2E_USER=e2e-author E2E_PASSWORD="$PW" \
+  node ${CLAUDE_SKILL_DIR}/browser.cjs <task folder>/e2e-checks.cjs
+```
+
+The bundle is the folder with the MFE's `index.html`. Set `LMS_HOST`, `CMS_HOST` and `MFE_HOST` when the site does not
+use `local.openedx.io`, and `E2E_SHOW=1` when the developer wants to watch. It needs Chrome and the `playwright` package;
+if one is missing, ask, do not install it. It passes only when it exits 0 and prints `E2E RESULT` with no failures. Look at
+the screenshots, and read "calls refused or failed": explain each one in the report. Where you can, run the same checks on
+the page without the change: they must fail there.
 
 Run only the scenario's steps. Change no files in the worktree, and nothing on the running site: no `tutor dev exec`, no
 `restart`, `stop`, `launch` or `config save` of its services.
