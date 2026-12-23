@@ -1,6 +1,7 @@
 ---
 name: index
 description: Check, set up or repair the codegraph code index of a Tutor workspace, and report what it covers. Used by /openedx:ticket in step 2, or on its own when repositories are added, moved or removed.
+model: haiku
 argument-hint: "[check | setup | rebuild] (default: check)"
 ---
 
