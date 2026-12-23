@@ -51,6 +51,14 @@ each agent it started, tokens and an estimated dollar figure, into `cost.<name>`
 
     python3 "${CLAUDE_SKILL_DIR}/task_cost.py" --session ${CLAUDE_SESSION_ID} --workspace <workspace root> --since <started_at>
 
+Show the developer where the ticket is: when a stage starts and when it ends, after saving `task.json`, print the ladder
+and repeat its line in your message:
+
+    python3 "${CLAUDE_SKILL_DIR}/ladder.py" <task folder>
+
+At the start of a run, also on resume, add `${CLAUDE_SESSION_ID}` to `sessions` in `task.json`, a list of session ids:
+the status line uses it to show this ticket in this session.
+
 The dollar figure is an estimate at API list prices (see the script); on a subscription it is not a bill. If the script
 cannot find the session file, write the stage's cost as unknown and go on. The checker reads both JSON files and says whether the next step may start:
 

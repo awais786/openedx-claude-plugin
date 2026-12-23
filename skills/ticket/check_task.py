@@ -20,6 +20,7 @@ task.json
                    commits the ones this run made
     index          optional, the /openedx:index report: {"status": "ready" | "missing" | "none", "files": N,
                    "synced_at": "<time>", "missing": [...]}
+    sessions       optional [session id], the Claude Code sessions that worked on the ticket (ladder.py)
     cost           optional {"<stage>": <task_cost.py output for that stage>}
 
 verification.json

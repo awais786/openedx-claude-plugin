@@ -41,7 +41,7 @@ their own.
 
 | Component | Type | File | Started by |
 |---|---|---|---|
-| `ticket` | Skill, plus `check_task.py` and `task_cost.py` | [`skills/ticket/SKILL.md`](skills/ticket/SKILL.md) | You only |
+| `ticket` | Skill, plus `check_task.py`, `task_cost.py` and `ladder.py` | [`skills/ticket/SKILL.md`](skills/ticket/SKILL.md) | You only |
 | `research` | Skill, forked | [`skills/research/SKILL.md`](skills/research/SKILL.md) | You, or ticket step 3 |
 | `review` | Skill | [`skills/review/SKILL.md`](skills/review/SKILL.md) | You, or ticket step 6 |
 | `index` | Skill | [`skills/index/SKILL.md`](skills/index/SKILL.md) | You, or ticket step 2 |

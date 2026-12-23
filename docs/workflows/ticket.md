@@ -90,6 +90,20 @@ reads new ticket comments, and goes on from the first stage that is not done, wi
 
 `/openedx:review` reads the plan from the folder too.
 
+## See where a ticket is
+
+`skills/ticket/ladder.py` turns `task.json` into one line:
+
+    #10  ✔ define → ✔ learn → ✔ research → ✔ plan → ✔ worktree → ▶ build → ○ check → ○ pr → ○ remember
+
+`✔` done, `–` skipped, `▶` now, `⏸` waiting for people, `○` to do. Claude prints it when a stage starts and ends. To keep it
+at the bottom of the terminal, add this to `~/.claude/settings.json`, with the path of your clone of this repository (the
+installed plugin's folder changes with each version):
+
+    "statusLine": {"type": "command", "command": "python3 \"<clone>/skills/ticket/ladder.py\""}
+
+It shows the ticket the session runs, otherwise the newest unfinished ticket of the workspace, otherwise nothing.
+
 ## Cost
 
 Each step's cost is saved in `task.json` under `cost`: the main session and each agent, tokens and an estimate in dollars
