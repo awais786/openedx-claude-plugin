@@ -10,8 +10,9 @@ disable-model-invocation: true
 Ticket: $ARGUMENTS
 
 If that is empty, ask for the ticket and stop. Work through the steps in order and keep them as a task list. The risk
-level from step 1 decides where you stop: high risk stops for approval of the design in step 3, low risk goes straight to a
-draft pull request. Otherwise stop only where a step says to.
+level from step 1 decides where you stop: low risk goes straight to a draft pull request; high risk, or a question only
+the ticket's reporter can answer, stops in step 3 with a comment on the ticket for the reporter. Otherwise stop only where
+a step says to.
 
 Rules for the whole run:
 
@@ -88,11 +89,22 @@ Then show:
 
 Keep the plan short enough to read in a minute or two.
 
-**High risk: stop and ask the developer to approve the plan**, with the `AskUserQuestion` tool: first the open questions, your
-recommended answer first in each, then the plan itself: Approve, Change or Stop. If the tool is not available, ask in text,
-under a heading of its own. After a change, show the new plan and ask again. Write no code before they approve.
+**Low risk, no open question:** show the plan and go on.
 
-**Low risk:** show the plan and go on, unless a question is open.
+**High risk, or a question about what to build:** the people who decide are on the ticket, so ask there.
+
+1. Write a comment for the ticket, under 300 words, that starts by tagging its reporter (`@<login>` from the issue's
+   author): what you found, with the `path:line` it rests on; each question, numbered, with its options and your
+   recommendation; and what you have not checked. No secrets, no learner data, nothing from config files.
+2. Show it to the developer and ask, with the `AskUserQuestion` tool: Post it, Change it, or Skip (decide here instead).
+   Post it only after the yes: `gh issue comment <url> --body-file <file>`. Keep the text in the task notes as `ask.md`.
+3. Stop, with the comment's link. When the developer runs this skill again on the ticket, read the new comments first
+   (`gh issue view <url> --comments`). If the reporter answered every question, show the plan with the answers and go
+   on; a high-risk plan still needs the developer's approval in this session before any code. If not, say what is still
+   open and stop again.
+
+If the developer chooses Skip, ask them the questions and the plan approval here, with the `AskUserQuestion` tool:
+your recommended answer first, then Approve, Change or Stop. Write no code before they approve.
 
 ## 4. Make a worktree
 

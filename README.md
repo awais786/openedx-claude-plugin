@@ -2,7 +2,7 @@
 
 Take an Open edX ticket to a tested draft pull request, in a project that runs Open edX with Tutor.
 
-**Understand → Research → Plan (you approve) → Build → Check → Review → End to end → Pull request**
+**Understand → Research → Plan (low risk goes on; high risk asks the reporter on the ticket) → Build → Check → Review → End to end → Pull request**
 
 > [!TIP]
 > Need only one thing? Install, then type `/openedx:ticket <issue link>`. The rest of this page is for when you want to know more.

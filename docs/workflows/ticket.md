@@ -35,7 +35,7 @@ the rest and stops where a person has to decide.
                  main session checks the key lines, writes the plan
                                        ▼
                ┌───────────────────────────────────────────┐
-               │ ► STOP if high risk: approve, change, stop │
+               │ ► STOP if high risk: comment on the ticket │
                └───────────────────────┬───────────────────┘
                                        ▼
   4 Branch       new worktree in <workspace>/.worktrees/
@@ -55,8 +55,11 @@ the rest and stops where a person has to decide.
 ## Where it stops for you
 
 - **Step 1:** a gap in the ticket that changes the work, or work that looks already done.
-- **Step 3:** high risk (login, permissions, payments, certificates, grades, learner data, database, settings): you approve,
-  change or stop the plan. Low risk goes on.
+- **Step 3:** high risk (login, permissions, payments, certificates, grades, learner data, database, settings), or a
+  question only the reporter can answer: Claude writes a comment for the ticket that tags its reporter, with the findings,
+  the questions and its recommendations. You see it first and choose Post, Change or Skip (decide yourself). After
+  posting it stops; run `/openedx:ticket` again once the reporter has answered, and it reads the reply and goes on, with
+  your approval of the plan before any code. Low risk goes on.
 - **Steps 5 and 6:** a check that fails three times.
 - **Step 8:** before saving a lesson.
 - **Every push and command:** Claude Code's own permission prompts, if you keep them on.
