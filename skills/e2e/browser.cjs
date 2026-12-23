@@ -2,6 +2,7 @@
 //
 //   E2E_DIST=<built bundle> E2E_MFE=authoring E2E_USER=e2e-author E2E_PASSWORD=... node browser.cjs <checks.cjs>
 //
+// E2E_MFE is the MFE's first path part, or / for a bundle served from the root of the host.
 // Optional: E2E_SHOW=1 (a window you can watch, slowed down), E2E_OUT (folder for screenshots, default: next to the
 // checks), LMS_HOST, CMS_HOST, MFE_HOST, E2E_PLAYWRIGHT (path of the playwright package).
 //
@@ -12,6 +13,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+// The addresses of the MFE host that Tutor's web server passes on to the LMS: where an MFE reads its settings.
+const SETTINGS = ['/api/mfe_config/', '/api/frontend_site_config/'];
+const NOT_SAVES = /^\/(event|segmentio\/event|login_refresh)\/?$/;
+
 function settings(env) {
   for (const name of ['E2E_DIST', 'E2E_MFE', 'E2E_USER', 'E2E_PASSWORD']) {
     if (!env[name]) throw new Error(`${name} is not set`);
@@ -21,7 +26,7 @@ function settings(env) {
   const cms = env.CMS_HOST || `studio.${lms}`;
   return {
     dist: path.resolve(env.E2E_DIST),
-    mfe: env.E2E_MFE,
+    root: env.E2E_MFE === '/' ? '' : `/${env.E2E_MFE}`,
     user: env.E2E_USER,
     password: env.E2E_PASSWORD,
     show: env.E2E_SHOW === '1',
@@ -35,18 +40,23 @@ function settings(env) {
 }
 
 function destination(url, s) {
-  // Tutor's web server passes this one address of the MFE host on to the LMS.
-  if (url.origin === s.app && url.pathname.startsWith('/api/mfe_config/')) return s.lms + url.pathname + url.search;
+  if (url.origin === s.app && SETTINGS.some((p) => url.pathname.startsWith(p))) return s.lms + url.pathname + url.search;
   const base = { [s.lmsHost]: s.lms, [s.cmsHost]: s.cms }[url.hostname];
   return base ? base + url.pathname + url.search : null;
 }
 
 function bundleFile(pathname, s) {
-  const root = `/${s.mfe}`;
-  if (pathname !== root && !pathname.startsWith(`${root}/`)) return null;
-  const file = path.join(s.dist, pathname.slice(root.length));
+  if (pathname !== s.root && !pathname.startsWith(`${s.root}/`)) return null;
+  const file = path.join(s.dist, pathname.slice(s.root.length));
   const inside = file.startsWith(s.dist + path.sep);
   return inside && fs.existsSync(file) && fs.statSync(file).isFile() ? file : path.join(s.dist, 'index.html');
+}
+
+// Chrome leaves the bytes of a file from disk out of the request it shows, so the server would get an empty file.
+function emptyUpload(contentType, data) {
+  const boundary = /^multipart\/form-data;.*boundary=([^;]+)/i.exec(contentType || '');
+  if (!boundary) return false;
+  return data.toString('latin1').split(`--${boundary[1]}`).some((part) => /filename="[^"]+"/.test(part) && part.endsWith('\r\n\r\n\r\n'));
 }
 
 function playwright(env) {
@@ -66,17 +76,22 @@ async function main(env, checksFile) {
   const out = path.resolve(s.out || path.join(path.dirname(checksFile), 'e2e-screenshots'));
   fs.mkdirSync(out, { recursive: true });
 
-  const browser = await playwright(env).chromium.launch({ channel: 'chrome', headless: !s.show, slowMo: s.show ? 350 : 0 });
+  const browser = await playwright(env).chromium.launch({ channel: 'chrome', headless: !s.show, slowMo: s.show ? 350 : 0,
+    // Chrome itself can reach no address at all: every answer comes from the handler below.
+    args: ['--host-resolver-rules=MAP * ~NOTFOUND'] });
   const failedCalls = new Set();
   const notCalled = new Set();
   const pageErrors = new Set();
+  const runnerErrors = [];
+  const started = [];
   const results = [];
   let change = null;
   try {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
     context.setDefaultTimeout(15000);
 
-    await context.request.get(`${s.lms}/login`);
+    // It redirects to the running site's sign-in page: only its cookie is needed.
+    await context.request.get(`${s.lms}/login`, { maxRedirects: 0 });
     const csrf = (await context.cookies(s.lms)).find((c) => c.name === 'csrftoken');
     const login = await context.request.post(`${s.lms}/api/user/v2/account/login_session/`, {
       form: { email_or_username: s.user, password: s.password },
@@ -106,25 +121,48 @@ async function main(env, checksFile) {
         notCalled.add(url.host);
         return route.fulfill({ status: 200, headers: cors, body: '' });
       }
-      const options = { method: request.method(), headers: { referer: `${new URL(target).origin}/` }, maxRedirects: 0 };
-      for (const name of ['accept', 'content-type', 'use-jwt-cookie', 'x-csrftoken', 'x-requested-with']) {
-        if (sent[name]) options.headers[name] = sent[name];
-      }
-      let data = request.postDataBuffer();
-      if (data && change && (sent['content-type'] || '').includes('json')) {
-        data = Buffer.from(JSON.stringify(change(JSON.parse(data.toString()), url.pathname)));
-      }
-      if (data) options.data = data;
       try {
-        const answer = await context.request.fetch(target, options);
+        const options = { method: request.method(), headers: { referer: `${new URL(target).origin}/` }, maxRedirects: 0 };
+        for (const name of ['accept', 'content-type', 'use-jwt-cookie', 'x-csrftoken', 'x-requested-with']) {
+          if (sent[name]) options.headers[name] = sent[name];
+        }
+        let data = request.postDataBuffer();
+        if (data && emptyUpload(sent['content-type'], data)) {
+          throw new Error('Chrome does not hand over files from disk: use setInputFiles({ name, mimeType, buffer })');
+        }
+        if (data && change && (sent['content-type'] || '').includes('json')) {
+          const body = JSON.parse(data.toString());
+          const edited = change(body, url.pathname);
+          data = Buffer.from(JSON.stringify(edited === undefined ? body : edited));
+        }
+        if (data) options.data = data;
+
+        // Chrome would follow a redirect itself, past this handler and to the running site, so it never gets one.
+        let at = url;
+        let answer = await context.request.fetch(target, options);
+        for (let hop = 0; answer.status() >= 300 && answer.status() < 400 && answer.headers().location; hop += 1) {
+          at = new URL(answer.headers().location, at);
+          if (request.isNavigationRequest()) {
+            const next = JSON.stringify(at.href).replaceAll('<', '\\u003c');
+            return await route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${next})</script>` });
+          }
+          const nextTarget = destination(at, s);
+          if (!nextTarget || hop === 10) {
+            notCalled.add(at.host);
+            return await route.abort();
+          }
+          answer = await context.request.fetch(nextTarget, { headers: options.headers, maxRedirects: 0 });
+        }
+
         if (answer.status() >= 400) failedCalls.add(`${answer.status()} ${request.method()} ${url.pathname}`);
         let body = await answer.body();
         // Chrome raises the page's http calls to https, so the settings must name https too.
-        if (url.pathname.includes('/mfe_config/')) body = body.toString().replaceAll('http://', 'https://');
+        if (SETTINGS.some((p) => url.pathname.startsWith(p))) body = body.toString().replaceAll('http://', 'https://');
         const headers = { ...cors, 'content-type': answer.headers()['content-type'] || 'text/plain' };
-        if (answer.headers().location) headers.location = answer.headers().location;
         return await route.fulfill({ status: answer.status(), headers, body });
       } catch (error) {
+        // A page that is left while it waits for an answer is no mistake; anything else fails the check.
+        if (!/closed|disposed/i.test(error.message)) runnerErrors.push(`${request.method()} ${url.pathname}: ${error.message}`);
         failedCalls.add(`no answer ${request.method()} ${url.pathname}`);
         return route.abort().catch(() => {});
       }
@@ -143,37 +181,54 @@ async function main(env, checksFile) {
       await page.waitForTimeout(1200);
     };
 
+    const runCheck = async (name, run) => {
+      await banner(name, '#0b3d91');
+      let error = null;
+      let evidence;
+      try { evidence = await run(); } catch (e) { error = e; }
+      if (runnerErrors.length) error = new Error(runnerErrors.splice(0).join(' | '));
+      results.push(!error);
+      const detail = error ? String(error.message).slice(0, 400) : evidence;
+      console.log('E2E', error ? 'FAIL' : 'PASS', name, JSON.stringify(detail ?? ''));
+      await banner(`${error ? 'FAIL' : 'PASS'} ${name}`, error ? '#b00020' : '#1b7f3b');
+      const file = `${String(results.length).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}.png`;
+      await page.screenshot({ path: path.join(out, file) }).catch(() => console.log('E2E no screenshot of', name));
+    };
+
     await checks({
       page,
       // Opens a page of the MFE, such as '/course/<id>/settings/details'. Call it again to reload.
       open: async (where) => {
-        await page.goto(`${s.app}/${s.mfe}${where}`, { waitUntil: 'commit' });
+        await page.goto(`${s.app}${s.root}${where}`, { waitUntil: 'commit' });
         change = null;
         await page.waitForLoadState();
       },
-      // Does something that saves, and returns the status of the last answer: some pages send a refused save again.
+      // Does something that saves, and returns the worst status of its saves. Some pages send a refused save again: only
+      // the last answer to the same method and address counts. Tracking and sign-in calls are not saves.
       save: async (action) => {
-        const isSave = (r) => !['GET', 'HEAD', 'OPTIONS'].includes(r.method()) && destination(new URL(r.url()), s) !== null;
-        let waiting = 0;
-        let status = null;
+        const isSave = (r) => !['GET', 'HEAD', 'OPTIONS'].includes(r.method())
+          && destination(new URL(r.url()), s) !== null && !NOT_SAVES.test(new URL(r.url()).pathname);
+        const waiting = new Set();
+        const statuses = new Map();
         let quietSince = Date.now();
-        const sent = (r) => { if (isSave(r)) waiting += 1; };
+        const sent = (r) => { if (isSave(r)) waiting.add(r); };
         const ended = async (r) => {
-          if (!isSave(r)) return;
+          if (!waiting.has(r)) return;
           const answer = await r.response();
-          status = answer ? answer.status() : 'no answer';
-          waiting -= 1;
+          statuses.set(`${r.method()} ${r.url()}`, answer ? answer.status() : 'no answer');
+          waiting.delete(r);
           quietSince = Date.now();
         };
         page.on('request', sent).on('requestfinished', ended).on('requestfailed', ended);
         try {
           await action();
           const deadline = Date.now() + 15000;
-          while (status === null || waiting > 0 || Date.now() - quietSince < 700) {
-            if (Date.now() > deadline) throw new Error(status === null ? 'the page sent no save' : 'a save got no answer');
+          while (statuses.size === 0 || waiting.size > 0 || Date.now() - quietSince < 700) {
+            if (Date.now() > deadline) throw new Error(waiting.size ? 'a save got no answer' : 'the page sent no save');
             await page.waitForTimeout(100);
           }
-          return status;
+          const all = [...statuses.values()];
+          return all.includes('no answer') ? 'no answer' : Math.max(...all);
         } finally {
           page.off('request', sent).off('requestfinished', ended).off('requestfailed', ended);
         }
@@ -181,19 +236,9 @@ async function main(env, checksFile) {
       // Until the next open(), passes every JSON body the page sends through edit(body, path), to send what it would not.
       alter: (edit) => { change = edit; },
       // One check: it passes when run() does not throw; what run() returns is the evidence.
-      check: async (name, run) => {
-        await banner(name, '#0b3d91');
-        let error = null;
-        let evidence;
-        try { evidence = await run(); } catch (e) { error = e; }
-        results.push(!error);
-        const detail = error ? String(error.message).slice(0, 400) : evidence;
-        console.log('E2E', error ? 'FAIL' : 'PASS', name, JSON.stringify(detail ?? ''));
-        await banner(`${error ? 'FAIL' : 'PASS'} ${name}`, error ? '#b00020' : '#1b7f3b');
-        const file = `${String(results.length).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}.png`;
-        await page.screenshot({ path: path.join(out, file) }).catch(() => console.log('E2E no screenshot of', name));
-      },
+      check: (name, run) => { const one = runCheck(name, run); started.push(one); return one; },
     });
+    await Promise.all(started); // also the checks a ticket forgot to await
     if (s.show) await page.waitForTimeout(4000);
   } finally {
     await browser.close();
@@ -201,12 +246,13 @@ async function main(env, checksFile) {
     console.log('E2E errors in the page:', [...pageErrors].join(' | ') || 'none');
     console.log('E2E hosts not called:', [...notCalled].join(', ') || 'none');
   }
+  if (runnerErrors.length) console.log('E2E errors outside a check:', runnerErrors.join(' | '));
   const failed = results.filter((ok) => !ok).length;
   console.log(`E2E RESULT ${results.length - failed} passed, ${failed} failed; screenshots in ${out}`);
-  return results.length > 0 && failed === 0 ? 0 : 1;
+  return results.length > 0 && failed === 0 && runnerErrors.length === 0 ? 0 : 1;
 }
 
-module.exports = { settings, destination, bundleFile };
+module.exports = { settings, destination, bundleFile, emptyUpload, playwright };
 
 if (require.main === module) {
   main(process.env, process.argv[2]).then(
