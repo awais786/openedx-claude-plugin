@@ -42,7 +42,8 @@ another session, knows where the work is:
 The stages, with the `state` each one sets when it starts, are always named:
 
     define (UNDERSTANDING)   learn (PROJECT_ANALYSIS)   research (RESEARCHING)   plan (PLANNING, or AWAITING_APPROVAL)
-    worktree (READY_TO_BUILD)   build (IMPLEMENTING)   check (VERIFYING)   pr (PR_READY)   remember
+    worktree (READY_TO_BUILD)   build (IMPLEMENTING)   check (VERIFYING)   e2e (VERIFYING)
+    pr (PR_READY)   remember
 
 Update `task.json` at the end of every step: its `state`, the stage as done or skipped (with the reason), and after each
 of your own commits, add it to `worktree.commits` and set `worktree.head` to it. When a stage starts, write its
@@ -50,6 +51,14 @@ of your own commits, add it to `worktree.commits` and set `worktree.head` to it.
 each agent it started, tokens and an estimated dollar figure, into `cost.<name>`:
 
     python3 "${CLAUDE_SKILL_DIR}/task_cost.py" --session ${CLAUDE_SESSION_ID} --workspace <workspace root> --since <started_at>
+
+Show the developer where the ticket is: when a stage starts and when it ends, after saving `task.json`, print the ladder
+and repeat its line in your message:
+
+    python3 "${CLAUDE_SKILL_DIR}/ladder.py" <task folder>
+
+At the start of a run, also on resume, add `${CLAUDE_SESSION_ID}` to `sessions` in `task.json`, a list of session ids:
+the status line uses it to show this ticket in this session.
 
 The dollar figure is an estimate at API list prices (see the script); on a subscription it is not a bill. If the script
 cannot find the session file, write the stage's cost as unknown and go on. The checker reads both JSON files and says whether the next step may start:
@@ -63,6 +72,9 @@ developer, never add them to `worktree.commits` yourself. Never edit the files o
 `AWAITING_APPROVAL`, approval problems are expected: read the ticket's new comments before asking anyone.
 
 ## 1. Define the work
+
+If the task folder has no `task.json`, create it now with `ticket`, `state` `UNDERSTANDING`, `plan_version` 0, `stages` and
+`sessions`. If it has one, an earlier run made it: step 2 resumes it.
 
 For a GitHub URL: `gh issue view <url> --comments`. Look for an open PR or a branch that already covers it. Then show, in a few
 lines:
@@ -105,8 +117,8 @@ win over this skill. If `CLAUDE.md` has no Open edX installation map, run the `o
   repository was pulled or changed since `synced_at`.
 - What the team already knows: if `CLAUDE.md` names a `.tutor-agent/` folder, follow "Use it" in
   the `openedx:knowledge` skill. Name the entries you used in the plan.
-- The task folder (above). If it has no `task.json`, create one with `state` `PROJECT_ANALYSIS`, the risk and the
-  requirement ids from step 1, and `plan_version` 0. If it has one, **resume**:
+- The task folder (above). If this run created `task.json`, set `state` `PROJECT_ANALYSIS`, the risk and the requirement ids
+  from step 1. If an earlier run did, **resume**:
   1. Read `task.json` and run the checker with `build`, to see the state and anything wrong. Before the plan exists, a
      missing `plan.md` is expected.
   2. If `worktree.path` exists, compare its HEAD with `worktree.head` and look at `git status`. Changes made outside the
@@ -220,17 +232,20 @@ skill cannot run, run the commands here with `-q` and keep only the summary and 
 4. Run the `openedx:review` skill on the branch: the built-in `code-review`, at `high`. Fix blockers and majors that hold, and rerun the tests. Post nothing from it here.
 5. Try to break the change: what a stranger or ordinary user could learn or do, the "other ways in" from step 3, old data, and
    stock protections that no longer run, such as rate limits.
-6. Run the `openedx:e2e` skill with the worktree and the task folder: a throwaway LMS and Studio from the worktree's code,
-   the requirements checked against them over HTTP, the test data deleted. A failed check is fixed like a failing test.
-   If the servers cannot start, go on: e2e is `BLOCKED`, with the reason. If the change touches no flow e2e can check
-   (a frontend-only change, for example), it is `NOT_APPLICABLE`, with the reason.
-7. Write `verification.json` in the task folder, with `plan_version` set to the plan's: every requirement id from
-   `plan.md`, and every check from this step, with these ids: `unit_tests`, `lint`, `review` and `e2e` always, and
+6. End `check` and start the `e2e` stage. It is required for every ticket, frontend changes included, and runs last, on the
+   final code: run the `openedx:e2e` skill with the worktree and the task folder: a throwaway LMS and Studio from the
+   worktree's code, the requirements checked against them, the test data deleted. A failed check is fixed like a failing
+   test. When code changes after `check` or `e2e`, set both stages back to pending and run them again. If the servers cannot
+   start (`BLOCKED`), or nothing in the change can be seen in a running site (`NOT_APPLICABLE`, a README for example), ask
+   the developer: the PR waits for their waiver, recorded in `task.json` `waivers`.
+7. Write `verification.json` in the task folder, with `plan_version` set to the plan's and `head` to the commit the checks
+   ran on (commit before the last run): every requirement id from `plan.md`, and every check from this step, with these ids: `unit_tests`, `lint`, `review` and `e2e` always, and
    `studio_tests` and `migrations` when they apply. Each has a result and its evidence (the command and its summary
    line) or reason:
    - `PASS`: ran and succeeded. `FAIL`: ran and failed.
    - `BLOCKED`: relevant but could not run. `NOT_APPLICABLE`: does not apply.
-   - `NOT_RUN`: not attempted; the PR waits unless the developer waives it, recorded in `task.json` `waivers`.
+   - `NOT_RUN`: not attempted; the PR waits unless the developer waives it, recorded in `task.json` `waivers`
+     with the `plan_version` it was given for. A new plan needs a new waiver.
 
    A result comes only from a command you ran on the final code.
 

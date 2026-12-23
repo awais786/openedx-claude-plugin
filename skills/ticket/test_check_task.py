@@ -41,7 +41,7 @@ def verification(*reqs, checks=None):
     checks = checks or [{"id": "unit_tests", "result": "PASS", "evidence": "931 passed"},
                         {"id": "lint", "result": "PASS", "evidence": "pre-commit passed"},
                         {"id": "review", "result": "PASS", "evidence": "code-review: no blockers"},
-                        {"id": "e2e", "result": "NOT_APPLICABLE", "reason": "frontend only"}]
+                        {"id": "e2e", "result": "PASS", "evidence": "e2e.md: 7 of 7"}]
     return {"plan_version": 1, "requirements": list(reqs), "checks": checks}
 
 
@@ -155,7 +155,7 @@ class PullRequest(unittest.TestCase):
         v = verification()
         v["checks"][3] = {"id": "e2e", "result": "NOT_RUN"}
         self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "e2e"))
-        waived = task(waivers=[{"check": "e2e", "reason": "developer: no Studio change"}])
+        waived = task(waivers=[{"check": "e2e", "plan_version": 1, "reason": "developer: no Studio change"}])
         self.assertEqual(check_task.problems(waived, v, "pr"), [])
 
     def test_requirement_without_a_result_is_refused(self):
@@ -172,8 +172,33 @@ class PullRequest(unittest.TestCase):
 
     def test_blocked_with_a_reason_is_allowed(self):
         v = verification()
-        v["checks"][3] = {"id": "e2e", "result": "BLOCKED", "reason": "servers did not start"}
+        v["checks"].append({"id": "studio_tests", "result": "BLOCKED", "reason": "MongoDB is down"})
         self.assertEqual(check_task.problems(task(), v, "pr"), [])
+
+    def test_e2e_must_pass_unless_the_developer_waives_it(self):
+        waived = task(waivers=[{"check": "e2e", "plan_version": 1, "reason": "developer: README only"}])
+        for result in ("BLOCKED", "NOT_APPLICABLE"):
+            v = verification()
+            v["checks"][3] = {"id": "e2e", "result": result, "reason": "frontend only"}
+            self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "e2e"), result)
+            self.assertEqual(check_task.problems(waived, v, "pr"), [], result)
+
+    def test_a_waiver_for_another_plan_version_does_not_count(self):
+        v = verification()
+        v["checks"][3] = {"id": "e2e", "result": "NOT_RUN"}
+        for waiver in ({"plan_version": 0}, {}):
+            t = task(waivers=[{"check": "e2e", "reason": "developer: README only", **waiver}])
+            self.assertTrue(mentions(check_task.problems(t, v, "pr"), "e2e"), waiver)
+
+    def test_results_must_be_for_the_current_commit(self):
+        t = task(worktree={"path": "/w", "head": "bbb222", "commits": ["aaa111", "bbb222"]})
+        repo = {"head": "bbb222", "new_commits": [], "dirty": False}
+        for tested, ok in (("bbb222", True), ("aaa111", False), (None, False)):
+            v = dict(verification(), head=tested)
+            self.assertEqual(not mentions(check_task.problems(t, v, "pr", repo=repo), "run the checks and e2e again"), ok, tested)
+        newer = {"head": "ccc333", "new_commits": ["ccc333"], "dirty": False}
+        v = dict(verification(), head="bbb222")
+        self.assertTrue(mentions(check_task.problems(t, v, "pr", repo=newer), "run the checks and e2e again"))
 
     def test_unknown_requirement_id_is_refused(self):
         v = verification()

@@ -41,7 +41,7 @@ their own.
 
 | Component | Type | File | Started by |
 |---|---|---|---|
-| `ticket` | Skill, plus `check_task.py` and `task_cost.py` | [`skills/ticket/SKILL.md`](skills/ticket/SKILL.md) | You only |
+| `ticket` | Skill, plus `check_task.py`, `task_cost.py` and `ladder.py` | [`skills/ticket/SKILL.md`](skills/ticket/SKILL.md) | You only |
 | `research` | Skill, forked | [`skills/research/SKILL.md`](skills/research/SKILL.md) | You, or ticket step 3 |
 | `review` | Skill | [`skills/review/SKILL.md`](skills/review/SKILL.md) | You, or ticket step 6 |
 | `index` | Skill | [`skills/index/SKILL.md`](skills/index/SKILL.md) | You, or ticket step 2 |
@@ -93,7 +93,7 @@ as an agent.
 | The test agent runs only the commands it is given and changes no files | Its instructions only (it needs Bash); your permission prompts still apply |
 | Only you can start `/openedx:ticket` | `disable-model-invocation: true` |
 | No merge, deploy, force push or running-site changes; the stops for your approval | The instructions only: keep Claude Code's permission prompts on |
-| No code before a high-risk plan is approved for its current version; no PR with a failed or unrun check | `check_task.py`, which the instructions run before steps 4 and 7 |
+| No code before a high-risk plan is approved for its current version; no PR with a failed or unrun check, or without a passed end-to-end run unless you waive it | `check_task.py`, which the instructions run before steps 4 and 7 |
 
 ## Cost
 

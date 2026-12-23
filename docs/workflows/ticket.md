@@ -47,6 +47,8 @@ the rest and stops where a person has to decide.
                  review ──► built-in code-review (high)
                  try to break it, prove each requirement
                                        ▼
+    End to end   e2e ──► throwaway LMS and Studio: required, on the final code
+                                       ▼
   7 Pull request push the new branch, open a draft PR with proof
                                        ▼
   8 Remember     ► suggest a lesson; saved only after your yes
@@ -64,6 +66,7 @@ the rest and stops where a person has to decide.
   your approval of the plan before any code. Your approval is saved for that plan version only: a changed plan asks again.
 - **Before step 4 and step 7:** `check_task.py` must print `ok` (see below).
 - **Steps 5 and 6:** a check that fails three times.
+- **Before the pull request:** end to end could not run, or does not apply. Only your waiver lets the ticket go on.
 - **Step 8:** before saving a lesson.
 - **Every push and command:** Claude Code's own permission prompts, if you keep them on.
 
@@ -77,7 +80,7 @@ It never merges, deploys, force-pushes, or touches the running site or your own 
 |---|---|
 | `task.json` | Where the ticket is: state, risk, plan version, requirement ids, stages done or skipped (with the reason), approvals, waivers, the worktree's branch and commit, the code index report, and each step's cost |
 | `plan.md` | The plan from step 3, starting with `Plan version: N` |
-| `verification.json` | A result for every requirement and check: `PASS`, `FAIL`, `BLOCKED`, `NOT_APPLICABLE` or `NOT_RUN`, with the evidence or the reason |
+| `verification.json` | A result for every requirement and check: `PASS`, `FAIL`, `BLOCKED`, `NOT_APPLICABLE` or `NOT_RUN`, with the evidence or the reason, and the commit they are for: a newer commit needs a new run |
 | `ask.md`, `e2e.md` | The ticket comment and the end-to-end report |
 
 **Resume:** run `/openedx:ticket` on the same ticket again. It reads `task.json`, checks that the worktree has not moved,
@@ -89,6 +92,20 @@ reads new ticket comments, and goes on from the first stage that is not done, wi
   without a reason, or `PASS` without evidence. `BLOCKED` is allowed, but the PR names it and never says "fully verified".
 
 `/openedx:review` reads the plan from the folder too.
+
+## See where a ticket is
+
+`skills/ticket/ladder.py` turns `task.json` into one line:
+
+    #10  ✔ define → ✔ learn → ✔ research → ✔ plan → ✔ worktree → ▶ build → ○ check → ○ e2e → ○ pr → ○ remember
+
+`✔` done, `–` skipped, `▶` now, `⏸` waiting for people, `○` to do. Claude prints it when a stage starts and ends. To keep it
+at the bottom of the terminal, add this to `~/.claude/settings.json`, with the path of your clone of this repository (the
+installed plugin's folder changes with each version):
+
+    "statusLine": {"type": "command", "command": "python3 \"<clone>/skills/ticket/ladder.py\""}
+
+It shows the ticket the session runs, otherwise the newest unfinished ticket of the workspace, otherwise nothing.
 
 ## Cost
 
