@@ -77,6 +77,9 @@ as an agent.
    On an older Claude Code: `claude plugin marketplace add awais786/openedx-claude-plugin`, then
    `claude plugin install openedx@openedx-claude-plugin`.
 
+   To get a newer version later: `claude plugin marketplace update openedx-claude-plugin`, then
+   `claude plugin update openedx@openedx-claude-plugin`, and restart Claude Code.
+
 5. Start Claude Code from your workspace, the folder that holds your repositories: `cd <your workspace> && claude`
 6. Build the code index: `/openedx:index setup`, then start Claude Code again.
 
