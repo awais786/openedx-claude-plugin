@@ -45,6 +45,8 @@ agents with a fresh context. `/openedx:research`, `/openedx:review` and `/opened
 | `knowledge` | Skill, hidden | [`skills/knowledge/SKILL.md`](skills/knowledge/SKILL.md) | Ticket steps 2 and 8 |
 | `tutor-research-agent` | Agent: Read, Grep, Glob, code index | [`agents/tutor-research-agent.md`](agents/tutor-research-agent.md) | `research` |
 | `tutor-review-agent` | Agent: Read, Grep, Glob, code index | [`agents/tutor-review-agent.md`](agents/tutor-review-agent.md) | `review-run` |
+| `test-run` | Skill, forked, hidden | [`skills/test-run/SKILL.md`](skills/test-run/SKILL.md) | Ticket steps 5 and 6 |
+| `tutor-test-agent` | Agent: Bash, Read, Grep, Glob, on Sonnet; changes no files (instructions) | [`agents/tutor-test-agent.md`](agents/tutor-test-agent.md) | `test-run` |
 | `codegraph` | MCP server | [`.mcp.json`](.mcp.json) | Claude Code, when the plugin loads |
 
 Each skill is described in [`skills/README.md`](skills/README.md). There is no README in `agents/`: Claude Code would load it
@@ -79,6 +81,7 @@ as an agent.
 | Limit | Enforced by |
 |---|---|
 | The research and review agents cannot edit, run anything or post | Their tools lists, checked by Claude Code |
+| The test agent runs only the commands it is given and changes no files | Its instructions only (it needs Bash); your permission prompts still apply |
 | Only you can start `/openedx:ticket` | `disable-model-invocation: true` |
 | No merge, deploy, force push or running-site changes; the stops for your approval | The instructions only: keep Claude Code's permission prompts on |
 
