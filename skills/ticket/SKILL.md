@@ -125,9 +125,17 @@ For a plugin with no test command of its own, this one works with the platform's
 - Tutor plugins: run `pytest` on the host. MFEs: `npm ci`, then the test and lint scripts in `package.json`.
 - If tests cannot run, say what is missing and ask. Do not go on as if they had passed.
 
+**Run them through the test agent.** Run every test, lint and migration command with the `openedx:test-run` skill, not in
+this session: it runs them on Sonnet and returns a short summary, so the long output never fills this conversation. Pass
+the worktree path, the environment from `CLAUDE.md` (virtualenv, `TUTOR_ROOT`, `TUTOR_PLUGINS_ROOT`) and the exact
+commands. Check first that each tool the commands need exists; if `pre-commit` is missing, give
+`uvx pre-commit run ...` instead, and never ask the agent to install anything. Send independent commands in one call. Read its Failures section, fix the code here, and run it again. If the
+skill cannot run, run the commands here with `-q` and keep only the summary and the failures.
+
 ## 6. Check it
 
-1. Run the repository's whole test suite the way its CI does, with coverage if CI requires it.
+1. Run the repository's whole test suite the way its CI does, with coverage if CI requires it. Steps 1 to 3 go to the
+   `openedx:test-run` skill in one call, as in step 5.
    If the changed code also runs in Studio (plugin settings or receivers connected for the CMS) and CI only uses LMS settings,
    also run the tests that cover the change with `--ds=cms.envs.test` in the `cms` service, and report them separately.
 2. Run its lint (`pre-commit run --files <changed files>` where it is configured).
