@@ -55,23 +55,46 @@ the rest and stops where a person has to decide.
 ## Where it stops for you
 
 - **Step 1:** a gap in the ticket that changes the work, or work that looks already done.
-- **Step 3:** high risk (login, permissions, payments, certificates, grades, learner data, database, settings), or a
+- **Step 1:** the risk level: low (docs, tests, isolated fixes) and medium (normal application changes) go on; high is
+  below; critical (a destructive or irreversible production operation) gets a written proposal and never runs.
+- **Step 3:** high risk (login, permissions, payments, certificates, grades, learner data, migration code, settings), or a
   question only the reporter can answer: Claude writes a comment for the ticket that tags its reporter, with the findings,
   the questions and its recommendations. You see it first and choose Post, Change or Skip (decide yourself). After
   posting it stops; run `/openedx:ticket` again once the reporter has answered, and it reads the reply and goes on, with
-  your approval of the plan before any code. Low risk goes on.
+  your approval of the plan before any code. Your approval is saved for that plan version only: a changed plan asks again.
+- **Before step 4 and step 7:** `check_task.py` must print `ok` (see below).
 - **Steps 5 and 6:** a check that fails three times.
 - **Step 8:** before saving a lesson.
 - **Every push and command:** Claude Code's own permission prompts, if you keep them on.
 
 It never merges, deploys, force-pushes, or touches the running site or your own checkout.
 
-## Notes it keeps
+## The task folder
 
-`.tutor-agent/local/tasks/<repository>-<issue>/` holds the plan, decisions and progress. A later run continues from it,
-and `/openedx:review` reads the plan from it.
+`.tutor-agent/local/tasks/<repository>-<issue>/` in the workspace root holds:
+
+| File | What it is |
+|---|---|
+| `task.json` | Where the ticket is: state, risk, plan version, requirement ids, stages done or skipped (with the reason), approvals, waivers, the worktree's branch and commit, the code index report, and each step's cost |
+| `plan.md` | The plan from step 3, starting with `Plan version: N` |
+| `verification.json` | A result for every requirement and check: `PASS`, `FAIL`, `BLOCKED`, `NOT_APPLICABLE` or `NOT_RUN`, with the evidence or the reason |
+| `ask.md`, `e2e.md` | The ticket comment and the end-to-end report |
+
+**Resume:** run `/openedx:ticket` on the same ticket again. It reads `task.json`, checks that the worktree has not moved,
+reads new ticket comments, and goes on from the first stage that is not done, without redoing finished research or code.
+
+**The checker,** `skills/ticket/check_task.py`, stops the run when the files say it must:
+- before step 4: a high-risk plan without the reporter's answer and your approval for its current version, or critical risk;
+- before step 7: a `FAIL`, a `NOT_RUN` you have not waived, a requirement with no result, `BLOCKED` or `NOT_APPLICABLE`
+  without a reason, or `PASS` without evidence. `BLOCKED` is allowed, but the PR names it and never says "fully verified".
+
+`/openedx:review` reads the plan from the folder too.
 
 ## Cost
+
+Each step's cost is saved in `task.json` under `cost`: the main session and each agent, tokens and an estimate in dollars
+at API list prices (`skills/ticket/task_cost.py`; on a subscription it is not a bill). Run it yourself for any session:
+`python3 skills/ticket/task_cost.py --session <id> --workspace <folder>`.
 
 Measured on tutor-contrib-campus #9 (example/campus-plugin#25): planning $1.60, then building, tests, review and PR text
 $3.51, 13 minutes. **About $5 a ticket.** Most of the cost is code Claude reads: keep tickets small and start a new session
