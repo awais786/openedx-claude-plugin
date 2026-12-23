@@ -35,6 +35,15 @@ tutor dev run --rm --no-deps -d --name e2e-cms -p 8101:8000 -v "<worktree>:/mnt/
   bash -c "pip install -q -e /mnt/<name> >/dev/null 2>&1; ./manage.py cms runserver 0.0.0.0:8000"
 ```
 
+Two kinds of change are mounted differently:
+
+- **The platform** (`edx-platform` or `openedx-platform`): `-v "<worktree>:/openedx/edx-platform"`, without the
+  `pip install`. At `/mnt/` nothing would import it.
+- **An MFE, or a Tutor plugin with nothing that runs in the containers:** no `-v` and no `pip install`.
+
+Then prove that the servers run the change: compare the checksum of a changed file in the worktree with the file Python
+imports in the container (`docker exec e2e-lms python -c "import <module>; print(<module>.__file__)"`). If they differ, stop.
+
 Wait for `/heartbeat` to answer 200 on both, with the site's hosts (`tutor config printvalue LMS_HOST` and `CMS_HOST`;
 `local.openedx.io` resolves to this machine): `curl http://<LMS_HOST>:8100/heartbeat`. If either is not up after two
 minutes, read `docker logs`, stop both, and report it under "Not run".
@@ -49,11 +58,16 @@ docker exec -e E2E_USER=e2e-learner -e E2E_PASSWORD="$PW" e2e-lms bash -c \
   "cd /openedx/edx-platform && python manage.py lms shell < /tmp/make_user.py"
 ```
 
+`E2E_STAFF=1` makes a superuser: use it for setup only. A superuser passes every permission check, so a check about what
+course authors, staff or learners can do runs as a user without it, with only the role the requirement names. For a course
+role, in the Studio shell: `CourseInstructorRole(course_key).add_users(user)` or `CourseStaffRole`, from
+`common.djangoapps.student.roles`.
+
 - **LMS, over HTTP, as a user:** sign in with `POST /api/user/v2/account/login_session/` (`email_or_username`,
   `password`, with the `csrftoken` cookie from `GET /login` sent back as `X-CSRFToken` and a `Referer`), keep the cookie
   jar, then use the pages and APIs a user's browser uses (`/courses/<id>/about`, `/api/enrollment/v1/enrollment`, ...).
-- **Studio's REST API** (`/api/contentstore/...`, what the Authoring MFE calls), over HTTP: sign in a staff user
-  (`E2E_STAFF=1`) on the throwaway LMS as above, and send the same cookies to `:8101` with the header `USE-JWT-COOKIE: true`. A save also
+- **Studio's REST API** (`/api/contentstore/...`, what the Authoring MFE calls), over HTTP: sign in the user
+  on the throwaway LMS as above, and send the same cookies to `:8101` with the header `USE-JWT-COOKIE: true`. A save also
   needs Studio's own CSRF token, or it gets a 401: `GET :8101/csrf/api/v1/token` with the same cookie jar, then send its
   `csrfToken` as `X-CSRFToken`. The LMS's token does not work.
 - **An MFE change:** build the MFE from the change (never under the running site's image tag), and run it in Chrome with

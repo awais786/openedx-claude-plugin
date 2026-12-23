@@ -2,7 +2,7 @@
 
 The LMS, not Studio: some tables that point at users exist only in the LMS, so Studio cannot delete the users.
 
-Deletes only courses whose org is E2E_ORG (default "E2E") and the rows that point at them, and users whose username
+Deletes only the org E2E_ORG (default "E2E"), its courses and libraries and the rows that point at them, and users whose username
 starts with "e2e-" and whose email ends with "@example.com". Prints "DELETED ...", "FAILED ..." for any step that did
 not work, and "LEFT ..." with the counts afterwards: all of them must be 0.
 """
@@ -16,6 +16,9 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q
 from milestones.models import CourseContentMilestone, CourseMilestone, Milestone, UserMilestone
 from openedx.core.djangoapps.content.course_overviews.models import CourseOverview
+from openedx.core.djangoapps.content_libraries.api import delete_library
+from openedx.core.djangoapps.content_libraries.models import ContentLibrary
+from organizations.models import Organization, OrganizationCourse
 from xmodule.modulestore.django import modulestore
 
 org = os.environ.get("E2E_ORG", "E2E")
@@ -33,6 +36,7 @@ milestones = Milestone.objects.filter(
 )
 course_milestones = CourseMilestone.objects.filter(Q(course_id__startswith=prefix) | Q(milestone__in=milestones))
 content_milestones = CourseContentMilestone.objects.filter(Q(course_id__startswith=prefix) | Q(milestone__in=milestones))
+libraries = ContentLibrary.objects.filter(org__short_name=org)
 users = get_user_model().objects.filter(username__startswith="e2e-", email__endswith="@example.com")
 
 
@@ -45,6 +49,10 @@ def step(name, action):
 
 for course in [c for c in store.get_course_summaries() if c.id.org == org]:
     step(f"course {course.id}", lambda key=course.id: store.delete_course(key, None) or 1)
+for key in [k for k in store.get_library_keys() if k.org == org]:
+    step(f"old library {key}", lambda key=key: store.delete_course(key, None) or 1)
+for key in [library.library_key for library in libraries]:
+    step(f"library {key}", lambda key=key: delete_library(key) or 1)
 step("learners' milestones", lambda: UserMilestone.objects.filter(milestone__in=milestones).delete()[0])
 step("course milestones", lambda: course_milestones.delete()[0])
 step("content milestones", lambda: content_milestones.delete()[0])
@@ -55,12 +63,16 @@ step("course overviews", lambda: CourseOverview.objects.filter(org=org).delete()
 step("rerun records", lambda: sum(r.delete()[0] for r in CourseRerunState.objects.all() if r.course_key.org == org))
 step("course roles", lambda: CourseAccessRole.objects.filter(user__in=users).delete()[0])
 step("course role history", lambda: CourseAccessRoleHistory.objects.filter(user__in=users).delete()[0])
+step("organization courses", lambda: OrganizationCourse.objects.filter(organization__short_name=org).delete()[0])
+step("organization", lambda: Organization.objects.filter(short_name=org).delete()[0])
 step("users", lambda: f"{users.count()} (with {users.delete()[0]} rows that point at them)")
 
 print(
     "LEFT",
     "courses",
     len([c for c in store.get_course_summaries() if c.id.org == org]),
+    "libraries",
+    libraries.all().count() + len([k for k in store.get_library_keys() if k.org == org]),
     "overviews",
     CourseOverview.objects.filter(org=org).count(),
     "modes",
@@ -69,6 +81,8 @@ print(
     len([r for r in CourseRerunState.objects.all() if r.course_key.org == org]),
     "milestones",
     milestones.count() + course_milestones.count() + content_milestones.count(),
+    "organizations",
+    Organization.objects.filter(short_name=org).count(),
     "users",
     get_user_model().objects.filter(username__startswith="e2e-").count(),
 )
