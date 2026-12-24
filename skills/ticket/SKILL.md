@@ -1,6 +1,6 @@
 ---
 name: ticket
-description: Take one Open edX ticket from a request to a tested draft pull request with proof, in a Tutor-based project.
+description: Take one ticket from a request to a tested draft pull request with proof, for an Open edX project on Tutor, or a documentation change in any repository.
 argument-hint: <GitHub issue URL, or the ticket text>
 disable-model-invocation: true
 ---
@@ -79,8 +79,10 @@ If the task folder has a `task.json`, an earlier run made it: resume it, as step
 and start `define`.
 
 **Choose the profile.** A profile holds what is particular to one type of project; this workflow holds the rest. Read the
-"Detect" section of each file in `${CLAUDE_SKILL_DIR}/profiles/` (not its README), read the one that fits in full, and save its
+"Detect" section of each file in `${CLAUDE_SKILL_DIR}/profiles/` (not its README or `other-peoples-projects.md`), read the one that fits in full, and save its
 name as `profile`; on resume, read the saved one, or choose it now if there is none. If none fits, set `state` to `BLOCKED`, say which types are supported, and stop.
+
+Then do what the profile's Contribution section says for this step.
 
 For a GitHub URL: `gh issue view <url> --comments`. Look for an open PR or a branch that already covers it. Then show, in a few
 lines:
