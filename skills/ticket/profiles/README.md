@@ -1,7 +1,7 @@
 # Project profiles
 
 A profile tells a workflow what is particular to one type of project: one Markdown file of instructions, saved as `profile` in
-`task.json`. `/openedx:ticket` always uses `openedx.md`; `/openedx:contribute` chooses the one that fits. A profile never repeats the
+`task.json`. `/openedx:ticket` always uses `openedx.md`; `/openedx:opensource` chooses one of the others. A profile never repeats the
 workflow: stages, approvals, contribution rules, the checker, review and evidence are not its business.
 
 | Profile | For |

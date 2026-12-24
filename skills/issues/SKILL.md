@@ -1,6 +1,6 @@
 ---
 name: issues
-description: Read-only look through the open issues of an open source project, to choose one worth working on. Says whether outside pull requests get merged there, drops spam and issues someone already covers, and recommends up to three. Used by /openedx:contribute, or on its own.
+description: Read-only look through the open issues of an open source project, to choose one worth working on. Says whether outside pull requests get merged there, drops spam and issues someone already covers, and recommends up to three. Used by /openedx:opensource, or on its own, also for Open edX repositories.
 argument-hint: <owner/repo, or the folder of its checkout>
 ---
 
@@ -48,4 +48,5 @@ Show:
 4. Which project profile fits, or that none does yet: read "Detect" in
    `${CLAUDE_SKILL_DIR}/../ticket/profiles/`.
 
-End with the command for the recommended one: `/openedx:contribute <issue link>`. Do not start it.
+End with the command for the recommended one: `/openedx:opensource <issue link>`, or
+`/openedx:ticket <issue link>` when the project is Open edX. Do not start it.

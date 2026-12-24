@@ -1,6 +1,6 @@
 ---
-name: contribute
-description: Contribute to an open source project that is not yours - choose an issue, check the project's rules, prove the setup, plan, fix in isolation, and open a draft pull request from your fork. For your team's own Open edX work, use /openedx:ticket.
+name: opensource
+description: Contribute to an open source project that is not Open edX - choose an issue, check the project's rules, prove the setup, plan, fix in isolation, and open a draft pull request from your fork. For anything in Open edX, use /openedx:ticket.
 argument-hint: <issue link, or owner/repo to choose an issue first>
 disable-model-invocation: true
 ---
@@ -9,8 +9,11 @@ disable-model-invocation: true
 
 Contribute to: $ARGUMENTS
 
-If that is empty, ask for the project and stop. Three things differ from your own project: the code is a stranger's, the rules are
-the maintainers', and everything you publish is public and in the developer's name.
+If that is empty, ask for the project and stop. If the project is Open edX (the platform, an MFE, an XBlock, Tutor or
+one of their plugins), stop and name `/openedx:ticket <issue link>`.
+
+Three things differ from your own project: the code is a stranger's, the rules are the maintainers', and everything you publish is
+public and in the developer's name.
 
 **You stop for the developer four times, and otherwise only when blocked:** to choose the issue, before a download, for the plan, and
 before anything becomes public. Use `AskUserQuestion`, your recommendation first. If it gets no answer, save what is open and stop.
@@ -28,12 +31,13 @@ before anything becomes public. Use `AskUserQuestion`, your recommendation first
 ## The shared parts
 
 This workflow and `/openedx:ticket` use the same scripts, task folder and checks. Read "The task folder" and steps 4 to 6 in
-`${CLAUDE_SKILL_DIR}/../ticket/SKILL.md` before step 4. In that file and in the profiles, `${CLAUDE_SKILL_DIR}` means `${CLAUDE_SKILL_DIR}/../ticket`.
+`${CLAUDE_SKILL_DIR}/../ticket/SKILL.md` before step 4. Read as files, that page and the
+profiles still show the name CLAUDE_SKILL_DIR where a path belongs: there it stands for `${CLAUDE_SKILL_DIR}/../ticket`.
 Where it differs from this page, this page wins. The stages have the same names:
 
     python3 "${CLAUDE_SKILL_DIR}/../ticket/stage.py" <task folder> --done <stage> --start <next stage> --session ${CLAUDE_SESSION_ID}
 
-Set `workflow` to `contribute` in `task.json` when you create it: the checker then asks for the plan's approval at every risk, and
+Set `fork` to `true` in `task.json` when you create it: the checker then asks for the plan's approval at every risk, and
 for the developer's approval of the exact commit before a push. When the run ends or waits, show `ladder.py <task folder> --final`.
 
 If the task folder exists, resume: "On resume" in step 2 of the ticket workflow.
@@ -57,7 +61,8 @@ Stop, with `state` `BLOCKED`, when it is fixed, when someone is on it, or when t
 that is not written down is unknown: never a yes or a no. Only the developer signs a CLA or DCO.
 
 Then write the requirements (`REQ-01`...) and the risk, as in the ticket workflow. Choose the profile: read "Detect" in each file of
-`${CLAUDE_SKILL_DIR}/../ticket/profiles/` except the README, and read the one that fits in full. If none fits, say so and stop.
+`${CLAUDE_SKILL_DIR}/../ticket/profiles/` except the README and
+`openedx.md`, and read the one that fits in full. If none fits, say so and stop.
 
 ## 2. Prove the setup (`learn`)
 
@@ -82,8 +87,7 @@ Then write the requirements (`REQ-01`...) and the risk, as in the ticket workflo
 As in the ticket workflow, with the profile's commands, and:
 
 - Branch from the project's default branch, or the one its rules name.
-- From `openedx:guidelines` follow Tests, Commits and Pull request text; the project's own style comes first. Skip its Code section
-  unless the profile is Open edX.
+- From `openedx:guidelines` follow Tests, Commits and Pull request text; the project's own style comes first. Skip its Code section.
 - The end-to-end check must fail on the unchanged code and pass on yours.
 
 ## 7. Publish (`pr`)
