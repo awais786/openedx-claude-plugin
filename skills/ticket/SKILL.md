@@ -9,9 +9,18 @@ disable-model-invocation: true
 
 Ticket: $ARGUMENTS
 
-If that is empty, ask for the ticket and stop. Work through the steps in order. The risk level from step 1 decides where you
-stop: low and medium go straight to a draft pull request; high risk, or a question only the ticket's reporter can answer,
-stops in step 3; critical never runs the critical operation. Otherwise stop only where a step says to.
+If that is empty, ask for the ticket and stop. Work through the steps in order, to a draft pull request, without asking whether
+to go on. **Stop for a person only when:**
+
+- **You are blocked:** something a check needs is missing or down, a command was refused, or a check failed three times.
+- **It is really unclear:** the answer would change what you build, and neither the code, the ticket nor the team's notes give it.
+- **The work needs approval:** high risk, critical, or a ticket from outside the project (steps 1 and 3).
+- **Someone else's work is in the way:** commits or changes made outside the run, or a branch or PR that already covers the ticket.
+
+For anything smaller, take the option you would recommend, go on, and list it under "Assumptions" in the plan and the PR.
+When you do stop, ask everything open in one go. If nobody can answer in this session (`AskUserQuestion` is not there or gets no
+answer), do not answer for them: write the questions to `ask.md`, set `state` to `AWAITING_APPROVAL` or `BLOCKED`, and end the run.
+A later run goes on from there.
 
 Rules for the whole run:
 
@@ -92,7 +101,7 @@ A ticket whose `author_association` is not `OWNER`, `MEMBER`, `COLLABORATOR` or 
 risk, the developer approves the plan before any code (step 3).
 
 Ask now only if a gap changes the work, it looks already done (fully or partly), or it conflicts with an earlier decision.
-Look in the code first: do not ask what it can answer. If a later step turns up such a problem, ask then.
+Look in the code first: do not ask what it can answer. For a smaller gap, choose and note the assumption.
 
 ## 2. Learn this project
 
@@ -106,7 +115,8 @@ Look in the code first: do not ask what it can answer. If a later step turns up 
 4. Go on from the first stage that is not done. Do not redo finished research or code; say which stages you skip, and why.
 
 Read the project's `CLAUDE.md` and README: they give the environment variables Tutor needs, and any team rules, which win over
-this skill. If `CLAUDE.md` has no Open edX installation map, run the `openedx:project-intelligence` skill. Then find out:
+this skill. If `CLAUDE.md` has no Open edX installation map, run the `openedx:project-intelligence` skill, but do
+not ask about writing the map now: keep it as `map.md` in the task folder, use it, and offer it at the end. Then find out:
 
 - **Release, plugins and mounts:** `tutor config printvalue OPENEDX_COMMON_VERSION`, `tutor plugins list`,
   `tutor config printvalue MOUNTS`. If Tutor is not set up, say so and go on from the code.
@@ -138,8 +148,9 @@ requirements by id, and says:
 - **Other ways in:** every other view, API, task, admin page or form that reaches the same code, and what your change does
   there. Include what a stranger or an ordinary signed-in user could do with it.
 - **Tests** for each requirement.
+- **Assumptions** you made where the ticket is silent.
 - **Rollout:** migrations, settings, secrets, image rebuild, restart, and what happens to existing data.
-- **Questions** only the developer can answer, each with your recommendation.
+- **Questions** that block the work, each with your recommendation.
 
 Save `plan_version` and `requirements` to match. A material change (another approach, repository, requirement or risk) raises N,
 and an earlier approval no longer counts. Show the plan. What happens next:
@@ -254,7 +265,7 @@ and for the checks `unit_tests`, `lint`, `review` and `e2e` always, `studio_test
 | `FAIL` | Ran and failed | Waits for a fix; cannot be waived |
 | `BLOCKED` | Relevant but could not run | Needs a waiver |
 | `NOT_RUN` | Not attempted | Needs a waiver |
-| `NOT_APPLICABLE` | Does not apply | Needs a waiver for a requirement, `unit_tests`, `lint`, `review` and `e2e` |
+| `NOT_APPLICABLE` | Does not apply | Needs a waiver for a requirement, `unit_tests`, `lint`, `review` and `e2e`; not for `unit_tests` and `e2e` when only `.md` and `.rst` files change, which the checker looks at itself |
 
 Ask the developer for all waivers in one question, with the reason for each, and save them in `waivers` with the `plan_version`: a
 new plan needs new waivers.
@@ -269,7 +280,7 @@ Go on only when `stage.py --done e2e --start pr` starts it. If it lists a `FAIL`
 Follow the Commits and Pull request text sections of the `openedx:guidelines` skill. Push the branch, and run
 `gh pr create --draft` into `<base>`, linked to the ticket. Use the repository's PR template if it has one, and include:
 
-- What changed and why, and the design that was rejected.
+- What changed and why, the design that was rejected, and the assumptions from the plan.
 - **Proof:** a table built from `verification.json`: each requirement and check with its result and evidence, and the
   end-to-end results from `e2e.md`. Name every result that is not `PASS`, its reason and its waiver; a PR with one is never
   described as fully verified.
@@ -283,8 +294,9 @@ branch, three attempts at most. Save the link as `pr`, and end the stage: that s
 
 ## 8. Remember
 
-If this ticket taught something worth keeping, show the proposed entry ("Add to it" in the `openedx:knowledge` skill) and ask.
-Write it only after a yes. Most tickets add nothing: save the stage as skipped, with that reason.
+Most tickets teach nothing new: save the stage as skipped, with that reason. Otherwise write the proposed entry ("Add to it" in
+the `openedx:knowledge` skill) to `lesson.md` in the task folder, and end the stage. Do not wait for an answer.
 
-End with the PR link, the state of its checks, what is not checked, and the final ladder. A person reviews the PR, marks it
-ready and merges.
+End with the PR link, the state of its checks, what is not checked, the assumptions, and any offer: the lesson, or the project
+map from step 2. Write those to the team's notes or `CLAUDE.md` only after a yes, now or later. Last, the final ladder. A person
+reviews the PR, marks it ready and merges.

@@ -2,8 +2,8 @@
 
 [← Back to the README](../../README.md)
 
-`/openedx:ticket <issue link>` takes one Open edX ticket to a tested draft pull request. You approve the plan; Claude does
-the rest and stops where a person has to decide.
+`/openedx:ticket <issue link>` takes one Open edX ticket to a tested draft pull request. It works on
+its own, and stops only when it is blocked, the ticket is really unclear, or the work needs your approval.
 
 ## Components
 
@@ -49,27 +49,39 @@ the rest and stops where a person has to decide.
                                        ▼
   7 Pull request push the new branch, open a draft PR with proof
                                        ▼
-  8 Remember     ► suggest a lesson; saved only after your yes
+  8 Remember     offers a lesson at the end; saved only after your yes
 ```
 
 ## Where it stops for you
 
-- **Step 1:** a gap in the ticket that changes the work, or work that looks already done.
-- **Step 1:** the risk level: low (docs, tests, isolated fixes) and medium (normal application changes) go on; high is
-  below; critical (a destructive or irreversible production operation) gets a written proposal and never runs.
-- **Step 3:** high risk (login, permissions, payments, certificates, grades, learner data, migration code, settings), or a
-  question only the reporter can answer: Claude writes a comment for the ticket that tags its reporter, with the findings,
-  the questions and its recommendations. You see it first and choose Post, Change or Skip (decide yourself). After
-  posting it stops; run `/openedx:ticket` again once the reporter has answered, and it reads the reply and goes on, with
-  your approval of the plan before any code. Your approval is saved for that plan version only: a changed plan asks again.
-- **Before step 4 and step 7:** `check_task.py` must print `ok` (see below).
-- **Steps 5 and 6:** a check that fails three times.
-- **Step 3:** a ticket written by someone outside the project (not an owner, member or collaborator): you approve the plan
-  before any code, at any risk level.
-- **Before the pull request:** tests, lint, review, end to end or a requirement could not run, or does not apply. Only your
-  waiver lets the ticket go on; you are asked once for all of them.
-- **Step 8:** before saving a lesson.
-- **Every push and command:** Claude Code's own permission prompts, if you keep them on.
+It goes from the ticket to a draft pull request without asking whether to go on. It stops only when:
+
+- **It is blocked:** tests or the end-to-end servers cannot run, a command was refused, or a check failed three times. A check
+  that could not run needs your waiver; you are asked once for all of them. A change to `.md` and `.rst` files only needs no
+  waiver for unit tests and end to end.
+- **The ticket is really unclear:** the answer changes what gets built, and the code and notes do not give it. Smaller gaps
+  become assumptions, listed in the plan and the PR.
+- **The work needs approval:**
+  - **high risk** (login, permissions, payments, certificates, grades, learner data, migration code, settings): Claude writes a
+    comment for the ticket that tags its reporter, and you choose Post, Change or Skip (decide yourself). Run
+    `/openedx:ticket` again once the reporter has answered; it still needs your approval of the plan before any code. An
+    approval holds for that plan version only;
+  - **critical** (a destructive or irreversible production operation): you get a written proposal, and it never runs;
+  - **a ticket from outside the project** (not an owner, member or collaborator): you approve the plan, at any risk.
+- **Someone else's work is in the way:** commits it did not make, or a branch or PR that already covers the ticket.
+
+`check_task.py` must also print `ok` before steps 4 and 7 (see below). A lesson or a project map is offered at the end, and saved
+only after your yes.
+
+## Leave it running
+
+Claude Code's permission prompts are separate from these stops. In
+[auto mode](https://code.claude.com/docs/en/permission-modes) Claude Code reviews each action itself instead of asking you:
+
+    claude --permission-mode auto
+
+Then start `/openedx:ticket <issue link>`. When nobody answers a question, the run saves it in the ticket's task folder and
+ends; start the same ticket again to answer it. Nobody has measured a whole unattended run yet: watch the first few.
 
 It never merges, deploys, force-pushes, or touches the running site or your own checkout.
 
