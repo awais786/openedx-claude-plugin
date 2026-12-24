@@ -45,8 +45,7 @@ Show:
    recommendation first. If none is worth the developer's
    time, say that instead: small and free is not a reason by itself.
 3. **Dropped:** the counts by reason.
-4. Which project profile fits, or that none does yet: read "Detect" in
-   `${CLAUDE_SKILL_DIR}/../ticket/profiles/`.
+4. **How it could be reproduced:** the language, and whether it needs an account, a service or a special machine.
 
 End with the command for the recommended one: `/openedx:opensource <issue link>`, or
 `/openedx:ticket <issue link>` when the project is Open edX. Do not start it.

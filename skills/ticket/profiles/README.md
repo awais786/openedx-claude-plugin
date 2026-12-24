@@ -1,14 +1,12 @@
 # Project profiles
 
-A profile tells a workflow what is particular to one type of project: one Markdown file of instructions, saved as `profile` in
-`task.json`. `/openedx:ticket` always uses `openedx.md`; `/openedx:opensource` chooses one of the others. A profile never repeats the
-workflow: stages, approvals, contribution rules, the checker, review and evidence are not its business.
+`openedx.md` holds what is particular to Open edX on Tutor, for `/openedx:ticket`. The workflow itself has no Tutor commands: stages,
+approvals, the checker, review and evidence are not a profile's business. `/openedx:opensource` has no profile: it learns each project at
+run time and keeps its own notes in the workspace.
 
 | Profile | For |
 |---|---|
 | [`openedx.md`](openedx.md) | Open edX on Tutor |
-| [`python.md`](python.md) | Python libraries, command-line tools and small servers |
-| [`docs.md`](docs.md) | A ticket that changes only text, in any repository |
 
 ## The contract
 
