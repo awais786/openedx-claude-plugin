@@ -1,5 +1,5 @@
 {
-  "description": "A ticket's branch is pushed, or its pull request opened, only when skills/ticket/check_task.py says ok",
+  "description": "A ticket's branch is pushed, or its pull request opened, only when skills/openedx/check_task.py says ok",
   "hooks": {
     "PreToolUse": [
       {
@@ -7,16 +7,8 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(git *)",
             "command": "python3",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/skills/ticket/pr_guard.py"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(gh *)",
-            "command": "python3",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/skills/ticket/pr_guard.py"],
+            "args": ["${CLAUDE_PLUGIN_ROOT}/skills/openedx/pr_guard.py"],
             "timeout": 30
           }
         ]

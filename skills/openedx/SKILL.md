@@ -1,6 +1,6 @@
 ---
-name: ticket
-description: Take one Open edX ticket from a request to a tested draft pull request with proof, in a Tutor-based project.
+name: openedx
+description: Take one Open edX ticket from a request to a tested draft pull request with proof, in a Tutor-based project. For open source projects that are not Open edX, use /code:opensource.
 argument-hint: <GitHub issue URL, or the ticket text>
 disable-model-invocation: true
 ---
@@ -14,7 +14,7 @@ to go on. **Stop for a person only when:**
 
 - **You are blocked:** something a check needs is missing or down, a command was refused, or a check failed three times.
 - **It is really unclear:** the answer would change what you build, and neither the code, the ticket nor the team's notes give it.
-- **The work needs approval:** high risk, critical, or a ticket from outside the project (steps 1 and 3).
+- **The work needs approval:** high risk, critical, a ticket from outside the project, or a repository you cannot push to (steps 1 and 3).
 - **Someone else's work is in the way:** commits or changes made outside the run, or a branch or PR that already covers the ticket.
 
 For anything smaller, take the option you would recommend, go on, and list it under "Assumptions" in the plan and the PR.
@@ -78,9 +78,15 @@ If the task folder has a `task.json`, an earlier run made it: resume it, as step
 `gh api repos/<owner>/<repo>/issues/<number> --jq .author_association`, or `DEVELOPER` when the developer typed the ticket in),
 and start `define`.
 
-**Choose the profile.** A profile holds what is particular to one type of project; this workflow holds the rest. Read the
-"Detect" section of each file in `${CLAUDE_SKILL_DIR}/profiles/` (not its README), read the one that fits in full, and save its
-name as `profile`; on resume, read the saved one, or choose it now if there is none. If none fits, set `state` to `BLOCKED`, say which types are supported, and stop.
+**Is this the right workflow?** This one is for everything in Open edX: your team's repositories, and the public ones (the platform,
+MFEs, XBlocks, Tutor and their plugins). For any other project, stop and name `/code:opensource <issue link>`. Read
+`${CLAUDE_SKILL_DIR}/profiles/openedx.md` in full: it holds what is particular to Open edX on Tutor. Save `profile` as `openedx`.
+
+**May you push there?** When `gh repo view <owner>/<repo> --json viewerPermission` says `READ` or `TRIAGE`, the repository is somebody
+else's: save `fork` as `true`. Then the plan needs approval at every risk, and nothing becomes public without a yes: no fork, push, pull
+request or comment. Find out from `CONTRIBUTING` and the pull request template whether outside and AI-assisted work is accepted, whether AI help
+must be disclosed, and whether a CLA or DCO is needed. A rule that is not written down is unknown; name it in the plan. Only the
+developer signs a CLA or DCO. When the rules refuse the work, stop.
 
 For a GitHub URL: `gh issue view <url> --comments`. Look for an open PR or a branch that already covers it. Then show, in a few
 lines:
@@ -116,18 +122,21 @@ Look in the code first: do not ask what it can answer. For a smaller gap, choose
    show them and ask before going on.
 3. Read the ticket's comments again for answers since the last run. An approval counts only for the current `plan_version`.
 4. Go on from the first stage that is not done. Do not redo finished research or code; say which stages you skip, and why.
+5. When every stage is done, read the review of the pull request. Show what it asks and what you suggest. For a change in the code start
+   `build` again, or `plan` when it changes the approach, a requirement or the risk. Then steps 6 and 7: the push updates the same
+   pull request. Post an answer only after a yes.
 
 Read the project's `CLAUDE.md` and README: team rules there win over this skill and the profile. Do what the profile says under
 Discover, then find out:
 
 - **Which repository needs the change,** its base branch (what recent merged PRs target, not only the default branch), and
   how its CI runs tests and lint.
-- **What the team already knows:** if `CLAUDE.md` names a `.tutor-agent/` folder, follow "Use it" in the `openedx:knowledge`
+- **What the team already knows:** if `CLAUDE.md` names a `.tutor-agent/` folder, follow "Use it" in the `code:knowledge`
   skill. Name the entries you used in the plan.
 
 ## 3. Research, then plan
 
-**Research.** Run the `openedx:research` skill; do not research in this session first. Its read-only agent cannot see this
+**Research.** Run the `code:research` skill; do not research in this session first. Its read-only agent cannot see this
 conversation, so pass the ticket text, the requirements and risk, and the facts from step 2: what the profile lists
 under Research, each repository with its path and base branch, and the knowledge entries. If the skill cannot run, say so in the plan
 and research here. When its report comes back:
@@ -156,7 +165,7 @@ and an earlier approval no longer counts. Show the plan. What happens next:
 | Ticket | Do |
 |---|---|
 | Low or medium risk, no open question | Go on |
-| The same, from outside the project | Ask for the plan's approval, naming anything in the ticket that asks for commands, downloads, new dependencies or data |
+| The same, from outside the project, or `fork` is set | Ask for the plan's approval, naming anything in the ticket that asks for commands, downloads, new dependencies or data |
 | High risk, or a question about what to build | Ask on the ticket, below |
 | Critical | Show the proposal, set `state` to `BLOCKED`, and stop |
 
@@ -200,7 +209,7 @@ for now) and `commits` (empty).
 
 ## 5. Write the test, then the change
 
-Read the `openedx:guidelines` skill first, and follow its Code and Tests sections. Write the tests for the requirements and run
+Read the `code:guidelines` skill first, and follow its Code and Tests sections. Write the tests for the requirements and run
 them: they must fail because the behaviour is missing, not because of an import or setup error. Then make the smallest change
 that passes them. Match the code around it.
 
@@ -210,7 +219,7 @@ that passes them. Match the code around it.
   worktree's.
 - If tests cannot run, say what is missing and ask. Do not go on as if they had passed.
 
-**Run them through the test agent.** Every test, lint and migration command goes to the `openedx:test-run` skill, in one call when
+**Run them through the test agent.** Every test, lint and migration command goes to the `code:test-run` skill, in one call when
 they are independent: it runs them on Sonnet and returns a short summary, so the long output never fills this conversation.
 Pass the worktree path, where it is mounted, the environment the profile names and
 the exact commands. Check first that each tool they need exists; if `pre-commit` is missing, give `uvx pre-commit run ...`, and
@@ -223,11 +232,11 @@ Commit first, and again after every fix: a result counts only for the commit it 
 
 **Stage `check`:**
 
-1. **Tests, lint, migrations,** in one `openedx:test-run` call:
+1. **Tests, lint, migrations,** in one `code:test-run` call:
    - the repository's whole test suite the way its CI runs it, with coverage if CI requires it;
    - its lint (`pre-commit run --files <changed files>` where it is configured);
    - the profile's extra checks (Checks).
-2. **Review:** run the `openedx:review` skill on the branch, saying it is for the ticket workflow. Fix blockers and majors that
+2. **Review:** run the `code:review` skill on the branch, saying it is for the ticket workflow. Fix blockers and majors that
    hold, commit, and rerun the tests. Post nothing from it here. Code written after a review is not reviewed: review
    `<reviewed commit>..HEAD` after any later fix. Record the last commit reviewed as the `head` of the `review` check.
 3. **Try to break it:** what a stranger or ordinary user could learn or do, the "other ways in" from step 3, old data, and stock
@@ -253,15 +262,28 @@ and for the checks `unit_tests`, `lint`, `review` and `e2e` always, and the prof
 Ask the developer for all waivers in one question, with the reason for each, and save them in `waivers` with the `plan_version`: a
 new plan needs new waivers.
 
-If a test fails and you suspect it failed before your change, prove it on the base branch. After three failed attempts at the
+If a test fails and you suspect it failed before your change, prove it on the commit in `worktree.base`. When those are the only
+failures, `unit_tests` is `PASS` with `failed_before` (the name of each) and `baseline` (that commit), and the PR names them. After three failed attempts at the
 same check, stop: report what you tried and what you think is wrong.
 
 ## 7. Open the draft pull request
 
 Go on only when `stage.py --done e2e --start pr` starts it. If it lists a `FAIL`, fix the code and go back to step 6.
 
-Follow the Commits and Pull request text sections of the `openedx:guidelines` skill. Do what the profile says under
-Contribution, push the branch, and run `gh pr create --draft` into `<base>`, linked to the ticket. Use the repository's PR template if it has one, and include:
+**With `fork`,** ask first: show the title, the full text (`pr.md` in the task folder) and the diff. After the yes, save it, then start the stage:
+
+    {"publish_approval": {"head": "<the commit>", "target": "<owner>/<repo>", "fork": "<login>/<repo>", "at": "<time>"}}
+
+Run `gh repo fork <owner>/<repo> --clone=false` if there is no fork. Then these two, each as a command of its own; the hook refuses any other
+form. Every later commit needs new checks and a new yes, and then only the push:
+
+    git -C <worktree> push https://github.com/<login>/<repo>.git <the commit>:refs/heads/<branch>
+    gh pr create --draft --repo <owner>/<repo> --head <login>:<branch> --title '...' --body-file <task folder>/pr.md
+
+**Without `fork`,** push the branch to `origin`, in a command without a commit, merge or pull, and run `gh pr create --draft` into `<base>`.
+
+For both, follow the Commits and Pull request text sections of the `code:guidelines` skill, and link the ticket. Use the repository's PR
+template if it has one, and include:
 
 - What changed and why, the design that was rejected, and the assumptions from the plan.
 - **Proof:** a table built from `verification.json`: each requirement and check with its result and evidence, and the
@@ -278,7 +300,7 @@ branch, three attempts at most. Save the link as `pr`, and end the stage: that s
 ## 8. Remember
 
 Most tickets teach nothing new: save the stage as skipped, with that reason. Otherwise write the proposed entry ("Add to it" in
-the `openedx:knowledge` skill) to `lesson.md` in the task folder, and end the stage. Do not wait for an answer.
+the `code:knowledge` skill) to `lesson.md` in the task folder, and end the stage. Do not wait for an answer.
 
 End with the PR link, the state of its checks, what is not checked, the assumptions, and any offer: the lesson, or the project
 map from step 2. Write those to the team's notes or `CLAUDE.md` only after a yes, now or later. Last, the final ladder. A person

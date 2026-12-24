@@ -1,8 +1,8 @@
 # Project profiles
 
-A profile tells the ticket workflow what is particular to one type of project. It is one Markdown file of instructions, chosen in
-step 1 and saved as `profile` in `task.json`. It configures the workflow and never repeats it: stages, approvals, the checker,
-review and evidence are the same for every project.
+`openedx.md` holds what is particular to Open edX on Tutor, for `/code:openedx`. The workflow itself has no Tutor commands: stages,
+approvals, the checker, review and evidence are not a profile's business. `/code:opensource` has no profile: it learns each project at
+run time and keeps its own notes in the workspace.
 
 | Profile | For |
 |---|---|
@@ -22,6 +22,3 @@ Every profile has these sections, in this order. `test_profiles.py` checks that.
 | Commands | How to run tests and lint against the worktree | 5, 6 |
 | Checks | Extra checks, when they apply, and their ids in `verification.json` | 6 |
 | End to end | How a user reaches the change: a browser, HTTP, a command, or a script that uses the library | 6 |
-| Contribution | Where the branch goes, what the project asks of contributors, and whether to ask before the pull request | 1, 7 |
-
-A rule about contributions that the project does not state is **unknown**: say so, and never read it as a yes or a no.

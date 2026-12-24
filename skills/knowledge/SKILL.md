@@ -11,7 +11,7 @@ Two places. The project's `CLAUDE.md` names the shared one and loads its `map.md
 **Shared**, `.tutor-agent/` in a Git repository the team uses:
 
 - `project/map.md`: what the installation looks like now: where changes go, traps, test commands. Under 60 lines, nothing that
-  differs between machines. Can be generated again with `openedx:project-intelligence`.
+  differs between machines. Can be generated again with `code:project-intelligence`.
 - `memory/INDEX.md`: one line per entry: title, type, status, components.
 - `memory/entries/<slug>.md`: what people and agents learned. Kept across tasks and releases. One fact each, under 15 lines of
   text, with this header:

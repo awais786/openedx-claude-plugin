@@ -2,7 +2,7 @@
 
 [← Back to the README](../../README.md)
 
-`/openedx:review <PR link>` reviews a pull request with Claude Code's built-in `/code-review`, at `high`. Step 6 of a
+`/code:review <PR link>` reviews a pull request with Claude Code's built-in `/code-review`, at `high`. Step 6 of a
 ticket runs it on the branch.
 
 ## Components
@@ -16,7 +16,7 @@ ticket runs it on the branch.
 ## Flow
 
 ```
-   /openedx:review <PR link>      or      step 6 of /openedx:ticket (branch)
+   /code:review <PR link>      or      step 6 of /code:openedx (branch)
                  │                                     │
                  └──────────────────┬──────────────────┘
                                     ▼

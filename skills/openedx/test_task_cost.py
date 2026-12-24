@@ -1,4 +1,4 @@
-"""Tests for task_cost.py. Run: python3 -m unittest skills/ticket/test_task_cost.py"""
+"""Tests for task_cost.py. Run: python3 -m unittest skills/openedx/test_task_cost.py"""
 
 import json
 import os
@@ -36,7 +36,7 @@ class Cost(unittest.TestCase):
         os.makedirs(sub)
         with open(os.path.join(sub, "agent-a1.jsonl"), "w") as f:
             f.write(line("r1", "claude-sonnet-5-5", "2026-12-23T11:30:00Z", inp=1_000_000, out=1_000_000))
-        json.dump({"agentType": "openedx:tutor-research-agent"}, open(os.path.join(sub, "agent-a1.meta.json"), "w"))
+        json.dump({"agentType": "code:tutor-research-agent"}, open(os.path.join(sub, "agent-a1.meta.json"), "w"))
 
     def tearDown(self):
         self.dir.cleanup()
@@ -50,12 +50,12 @@ class Cost(unittest.TestCase):
     def test_agents_are_grouped_by_type(self):
         c = task_cost.cost(self.session)
         # 1M input x $2 + 1M output x $10 on Sonnet 5.5
-        self.assertAlmostEqual(c["openedx:tutor-research-agent"]["usd"], 12.0, places=6)
+        self.assertAlmostEqual(c["code:tutor-research-agent"]["usd"], 12.0, places=6)
 
     def test_since_counts_only_later_messages(self):
         c = task_cost.cost(self.session, since="2026-12-23T10:30:00Z")
         self.assertAlmostEqual(c["main"]["usd"], 8.20, places=6)
-        self.assertIn("openedx:tutor-research-agent", c)
+        self.assertIn("code:tutor-research-agent", c)
 
     def test_unknown_model_keeps_tokens_and_has_no_price(self):
         with open(self.session, "a") as f:
