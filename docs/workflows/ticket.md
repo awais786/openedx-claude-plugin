@@ -12,7 +12,7 @@ the rest and stops where a person has to decide.
 | [`ticket`](../../skills/ticket/SKILL.md) | Skill, started by you only | Runs the eight steps below in the main session, under your permission prompts |
 | [`project-intelligence`](../../skills/project-intelligence/SKILL.md) | Skill, hidden | First run only: maps the installation, its repositories and the platform checkout into `CLAUDE.md` |
 | [`knowledge`](../../skills/knowledge/SKILL.md) | Skill, hidden | Reads the team notes in `.tutor-agent/` in step 2; saves a lesson in step 8 after your yes |
-| [`index`](../../skills/index/SKILL.md) | Skill | Syncs the code index in step 2 and reports what it covers ([Code index](code-index.md)) |
+| [`index`](../../skills/index/SKILL.md) | Skill | Optional: syncs the code index in step 2, if there is one, and reports what it covers ([Code index](code-index.md)) |
 | [`research`](../../skills/research/SKILL.md) → [`tutor-research-agent`](../../agents/tutor-research-agent.md) | Skill → Agent | Step 3: read-only research in a fresh context ([Research](research.md)) |
 | [`test-run`](../../skills/test-run/SKILL.md) → [`tutor-test-agent`](../../agents/tutor-test-agent.md) | Skill → Agent, Sonnet | Steps 5 and 6: runs tests, lint and migration checks in a fresh Tutor container and returns a short summary |
 | [`e2e`](../../skills/e2e/SKILL.md) | Skill, Sonnet | Step 6: the requirements against a throwaway LMS and Studio from the worktree ([End to end](e2e.md)) |
@@ -29,7 +29,7 @@ the rest and stops where a person has to decide.
                                        ▼
   2 Learn        CLAUDE.md map ── project-intelligence (first run)
                  team notes ───── knowledge
-                 code index ───── index (sync + report)
+                 code index ───── index (sync + report), if there is one
                                        ▼
   3 Research     research ──► tutor-research-agent (read-only, Sonnet)
                  main session checks the key lines, writes the plan
@@ -97,7 +97,8 @@ reads new ticket comments, and goes on from the first stage that is not done, wi
   A waived result is named in the PR, which then never says "fully verified".
 
 **The hook,** `skills/ticket/pr_guard.py`, runs the second check before a `git push` or `gh pr create` from a ticket's
-worktree, and blocks the command when something is missing. It catches a skipped step. It does not prove the results: Claude
+worktree, and blocks the command when something is missing, or when the ticket's `task.json` is damaged. That file is
+written only by `skills/ticket/save_task.py`, so a crash cannot cut it off. It catches a skipped step. It does not prove the results: Claude
 writes them, so read the evidence in the PR.
 
 ## See where a ticket is
