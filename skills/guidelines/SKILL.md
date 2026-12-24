@@ -1,14 +1,14 @@
 ---
 name: guidelines
-description: The plugin's coding and pull-request guidelines for Open edX work - where code goes, Studio and LMS, settings, event receivers, tests, commits and PR text. Read before writing code (ticket step 5), before opening a PR (step 7), and when reviewing one.
+description: The plugin's coding and pull-request guidelines, for both workflows - tests, commits and PR text for any project, and for Open edX where code goes, Studio and LMS, settings and event receivers. Read before writing code (step 5), before opening a PR (step 7), and when reviewing one.
 user-invocable: false
 ---
 
 # Guidelines
 
-Defaults for any Open edX project. The project's own `CLAUDE.md`, contributing guide and PR template win wherever they
+Defaults for every project. The project's own `CLAUDE.md`, contributing guide and PR template win wherever they
 say otherwise, and so do the conventions its recent merged PRs show (`git log`, `gh pr list --state merged`).
-For a project that is not Open edX, skip the Code section.
+The Code section is for Open edX only: for a project that is not Open edX, skip it.
 
 ## Code
 
@@ -42,7 +42,8 @@ For a project that is not Open edX, skip the Code section.
 - Commits split by function, each saying what it adds: the code (`feat(<area>):` or `fix(<area>):`, one per piece), then
   its tests (`test(<area>):`), then docs (`docs:`). No rename, move or tidy-up commits: code lands in its final form.
 - **No attribution lines** in commits or PR text (`Co-Authored-By`, "Generated with", "Made with"), unless the developer
-  asks for one.
+  asks for one. Disclosing AI help is something else: one plain sentence in the PR text, when the project's rules ask for it or
+  the developer chooses it.
 
 ## Pull request text
 

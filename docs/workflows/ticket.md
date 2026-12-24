@@ -2,7 +2,7 @@
 
 [← Back to the README](../../README.md)
 
-`/code:openedx <issue link>` takes one Open edX ticket to a tested draft pull request. It works on
+`/code:openedx <issue link>` takes one Open edX ticket to a tested draft pull request. You can also type the ticket's text. It works on
 its own, and stops only when it is blocked, the ticket is really unclear, or the work needs your approval.
 
 ## Components
@@ -10,7 +10,7 @@ its own, and stops only when it is blocked, the ticket is really unclear, or the
 | Component | Type | Role |
 |---|---|---|
 | [`openedx`](../../skills/openedx/SKILL.md) | Skill, started by you only | Runs the eight steps below in the main session, under your permission prompts |
-| [`project-intelligence`](../../skills/project-intelligence/SKILL.md) | Skill, hidden | First run only: maps the installation, its repositories and the platform checkout into `CLAUDE.md` |
+| [`project-intelligence`](../../skills/project-intelligence/SKILL.md) | Skill, hidden | When `CLAUDE.md` has no map: maps the installation, its repositories and the platform checkout. The map goes into `CLAUDE.md` only after your yes, at the end ([Project knowledge](../project-knowledge.md)) |
 | [`knowledge`](../../skills/knowledge/SKILL.md) | Skill, hidden | Reads the team notes in `.tutor-agent/` in step 2; saves a lesson in step 8 after your yes |
 | [`research`](../../skills/research/SKILL.md) → [`tutor-research-agent`](../../agents/tutor-research-agent.md) | Skill → Agent | Step 3: read-only research in a fresh context ([Research](research.md)) |
 | [`test-run`](../../skills/test-run/SKILL.md) → [`tutor-test-agent`](../../agents/tutor-test-agent.md) | Skill → Agent, Sonnet | Steps 5 and 6: runs tests, lint and migration checks in a fresh Tutor container and returns a short summary |
@@ -34,11 +34,13 @@ its own, and stops only when it is blocked, the ticket is really unclear, or the
                                        ▼
                ┌───────────────────────────────────────────┐
                │ ► STOP if high risk: comment on the ticket │
+               │ ► STOP if the ticket is from outside, or   │
+               │   you cannot push: you approve the plan    │
                └───────────────────────┬───────────────────┘
                                        ▼
   4 Branch       new worktree in <workspace>/.worktrees/
                                        ▼
-  5 Build        failing tests first, then the code (Opus, your session)
+  5 Build        failing tests first, then the code (your session, its model)
                  test-run ──► tutor-test-agent (Sonnet): runs them, returns a summary
                                        ▼
   6 Check        full suite, lint, migrations ── test-run ──► tutor-test-agent
@@ -47,7 +49,8 @@ its own, and stops only when it is blocked, the ticket is really unclear, or the
                                        ▼
     End to end   e2e ──► throwaway LMS and Studio: required, on the final code
                                        ▼
-  7 Pull request push the new branch, open a draft PR with proof
+  7 Pull request ► STOP if you cannot push: you approve the exact commit
+                 push the new branch, open a draft PR with proof
                                        ▼
   8 Remember     offers a lesson at the end; saved only after your yes
 ```
@@ -96,6 +99,9 @@ It never merges, deploys, force-pushes, or touches the running site or your own 
 | `plan.md` | The plan from step 3, starting with `Plan version: N` |
 | `verification.json` | A result for every requirement and check: `PASS`, `FAIL`, `BLOCKED`, `NOT_APPLICABLE` or `NOT_RUN`, with the evidence or the reason, and the commit they are for: a newer commit needs a new run |
 | `ask.md`, `e2e.md` | The ticket comment and the end-to-end report |
+| `e2e-run.log`, `e2e-checks.cjs` | The end-to-end commands and their output, and the browser checks when an MFE changed |
+| `map.md`, `lesson.md` | The installation map and the lesson, until you say yes or no to saving them |
+| `pr.md` | The pull request's text, when it needs your yes |
 
 **Resume:** run `/code:openedx` on the same ticket again. It reads `task.json`, checks that the worktree has not moved,
 reads new ticket comments, and goes on from the first stage that is not done, without redoing finished research or code. When the
@@ -114,11 +120,22 @@ branch, and blocks the command when something is missing, or when the ticket's `
 written only by `skills/openedx/save_task.py`, so a crash cannot cut it off. It catches a skipped step. It does not prove the results: Claude
 writes them, so read the evidence in the PR.
 
+## Clean up
+
+The run does not remove its worktree. Once the pull request is merged or closed, ask Claude to remove it, or do it yourself:
+
+    git -C <repository> worktree remove <workspace>/.worktrees/<repository>-<issue>
+
+Until then keep the worktree and the task folder: resuming needs both, and without the task folder the hook does not check a push. Keep
+`.worktrees/` and `.tutor-agent/local/` out of Git.
+
 ## See where a ticket is
 
 `skills/openedx/ladder.py` turns `task.json` into one line:
 
     #10  ✔ define → ✔ learn → ✔ research → ✔ plan → ✔ worktree → ▶ build → ○ check → ○ e2e → ○ pr → ○ remember
+
+The ladder has ten stages for the eight steps: `research` and `plan` are both step 3, `check` and `e2e` both step 6.
 
 `✔` done, `–` skipped, `▶` now, `⏸` waiting for people, `○` to do. One script, `skills/openedx/stage.py`, ends a stage and starts
 the next: it saves the times, the state and the cost, runs the checker before the worktree and the pull request, and prints
@@ -149,7 +166,7 @@ Each step's cost is saved in `task.json` under `cost`: the main session and each
 at API list prices (`skills/openedx/task_cost.py`; on a subscription it is not a bill). Run it yourself for any session:
 `python3 skills/openedx/task_cost.py --session <id> --workspace <folder>`.
 
-Measured on tutor-contrib-campus #9 (example/campus-plugin#25): planning $1.60, then building, tests, review and PR text
+Measured on tutor-contrib-campus #9 (example/campus-plugin#25, a private repository): planning $1.60, then building, tests, review and PR text
 $3.51, 13 minutes. **About $5 a ticket** then. That run came before the
 built-in review at `high` ($1.46) and the end-to-end step ($0.33), so expect about $7; the whole current workflow has not been
 measured. Most of the cost is code Claude reads: keep tickets small and start a new session

@@ -6,7 +6,9 @@
 before the pull request.
 
 The running site runs your own checkout, not the ticket's worktree, so it cannot show the change. This starts a second
-LMS and Studio from the worktree, next to your site, and leaves your site alone.
+LMS and Studio from the worktree, next to your site, and leaves your site's code and services alone.
+
+**Your dev site's MySQL, MongoDB and Redis must be running:** the throwaway servers use them, and do not start them.
 
 ## Components
 
@@ -51,6 +53,8 @@ LMS and Studio from the worktree, next to your site, and leaves your site alone.
 - **Releases:** used on Verawood (Tutor 22). The cleanup skips tables that older releases do not have, but has not been run there.
 
 ## First run, example/campus-plugin#25
+
+That repository is private.
 
 $0.32 on Sonnet, 165 s: six checks passed (honor mode, learner enrolls as honor over HTTP, pencils image by checksum,
 own image kept, existing modes kept, free rerun). Its cleanup left the two test users and a rerun record, because it

@@ -171,7 +171,7 @@ There is no end to end stage: go to step 7 with `--done check --start pr`, after
 
 1. Write the pull request's text in `pr.md`: the project's template and title style, the issue it fixes, the cause, the change, how it
    was tested, and what was not checked. Short, and in the project's language. Disclose AI help when the rules ask for it; when they
-   say nothing, recommend it and let the developer decide.
+   say nothing, recommend it and let the developer decide. One plain sentence, not an attribution line.
 2. **Show the title, the full text and the diff, and ask:** may I fork <project>, push this commit and open the draft pull request?
 3. After the yes, save it, and only then start the stage:
 
