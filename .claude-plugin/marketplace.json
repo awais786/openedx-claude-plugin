@@ -1,5 +1,5 @@
 {
-  "name": "openedx-claude-plugin",
+  "name": "code-agent",
   "description": "Plugin for Claude Code: take an Open edX ticket, or an issue of an open source project, to a tested draft pull request.",
   "owner": { "name": "Awais Qureshi" },
   "plugins": [

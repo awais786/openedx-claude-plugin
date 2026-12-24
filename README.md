@@ -73,17 +73,17 @@ as an agent.
 3. Install the plugin. In Claude Code:
 
    ```text
-   /plugin install code --marketplace awais786/openedx-claude-plugin
+   /plugin install code --marketplace awais786/code-agent
    ```
 
-   On an older Claude Code: `claude plugin marketplace add awais786/openedx-claude-plugin`, then
-   `claude plugin install code@openedx-claude-plugin`.
+   On an older Claude Code: `claude plugin marketplace add awais786/code-agent`, then
+   `claude plugin install code@code-agent`.
 
-   Before version 0.11 the plugin was called `openedx`, and its main command `/openedx:ticket`. Remove that one first:
-   `claude plugin uninstall openedx@openedx-claude-plugin`.
+   Before version 0.11 this was `openedx@openedx-claude-plugin`, with the command `/openedx:ticket`. Remove it first:
+   `claude plugin uninstall openedx@openedx-claude-plugin`, then `claude plugin marketplace remove openedx-claude-plugin`.
 
-   To get a newer version later: `claude plugin marketplace update openedx-claude-plugin`, then
-   `claude plugin update code@openedx-claude-plugin`, and restart Claude Code.
+   To get a newer version later: `claude plugin marketplace update code-agent`, then
+   `claude plugin update code@code-agent`, and restart Claude Code.
 
 4. Start Claude Code from your workspace, the folder that holds your repositories: `cd <your workspace> && claude`
 5. For tickets that change an MFE: Google Chrome, and the `playwright` package (`npm install -g playwright`, then set
