@@ -34,7 +34,8 @@ verification.json
     checks         [{"id": "unit_tests", "result": RESULT, "evidence": "...", "reason": "..."}], REQUIRED_CHECKS at least.
                    A passed review also has "head", the commit it reviewed
     A requirement or required check that is not PASS needs a waiver. Another check needs one when it is BLOCKED or NOT_RUN.
-    A FAIL cannot be waived.
+    A FAIL cannot be waived. When the commits change only .md and .rst files, unit_tests and e2e may be NOT_APPLICABLE
+    without a waiver: this script looks at the files itself.
 """
 
 import hashlib
@@ -51,6 +52,7 @@ RISKS = {"low", "medium", "high", "critical"}
 RESULTS = {"PASS", "FAIL", "NOT_APPLICABLE", "BLOCKED", "NOT_RUN"}
 STAGES = {"build", "pr"}
 REQUIRED_CHECKS = ("unit_tests", "lint", "review", "e2e")
+NOT_FOR_DOCS = ("unit_tests", "e2e")
 STOPPED = {"AWAITING_APPROVAL", "BLOCKED", "FAILED", "CANCELLED"}
 FINISHED_FOR_PR = ("build", "check", "e2e")
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR", "DEVELOPER"}
@@ -187,7 +189,7 @@ def _task_problems(task, plan, repo, stage):
     return out
 
 
-def _result_problems(kind, entry, waived):
+def _result_problems(kind, entry, waived, docs_only=False):
     rid, result = entry.get("id"), entry.get("result")
     if not isinstance(rid, str):
         return [f"verification.json: a {kind} has no text id"]
@@ -196,6 +198,8 @@ def _result_problems(kind, entry, waived):
     if result == "FAIL":
         return [f"{kind} {rid} FAILED"]
     required = kind == "requirement" or rid in REQUIRED_CHECKS
+    if docs_only and kind == "check" and rid in NOT_FOR_DOCS and result == "NOT_APPLICABLE":
+        required = False
     if rid not in waived and (result in ("BLOCKED", "NOT_RUN") or (required and result != "PASS")):
         return [f"{kind} {rid} is {result}: it must pass before a PR, or the developer waives it"]
     if result in ("BLOCKED", "NOT_APPLICABLE") and not entry.get("reason"):
@@ -236,7 +240,7 @@ def _verification_problems(task, v, repo):
     for r in v.get("requirements") or []:
         out += _result_problems("requirement", r, waived)
     for c in v.get("checks") or []:
-        out += _result_problems("check", c, waived)
+        out += _result_problems("check", c, waived, bool((repo or {}).get("docs_only")))
         if c.get("id") == "review" and c.get("result") == "PASS" and head and c.get("head") != head:
             out.append(f"check review is for commit {str(c.get('head'))[:12]}, the worktree is at {head[:12]}: "
                        "review the changes made since")
@@ -246,7 +250,7 @@ def _verification_problems(task, v, repo):
 def problems(task, verification, stage, plan=None, repo=None):
     """Everything that stops `stage` ("build" or "pr"); an empty list means go on.
     `plan` is the text of plan.md; `repo` is {"head", "new_commits" (None if HEAD is not after the saved head),
-    "all_commits" (since worktree.base, optional), "base_error", "dirty"} or {"error"} for the worktree. Either left out is not checked."""
+    "all_commits" (since worktree.base, optional), "base_error", "dirty", "docs_only"} or {"error"} for the worktree. Either left out is not checked."""
     if stage not in STAGES:
         return [f"unknown stage {stage!r}: use build or pr"]
     out = _task_problems(task, plan, repo, stage)
@@ -292,15 +296,19 @@ def _repo(task):
         new = None
         if _git(path, "merge-base", "--is-ancestor", saved, head)[0] == 0:
             new = _git(path, "rev-list", "--reverse", f"{saved}..{head}")[1].split()
-        every, base = None, wt.get("base")
+        every, base, docs_only = None, wt.get("base"), False
         if isinstance(base, str) and base and _git(path, "merge-base", "--is-ancestor", base, head)[0] == 0:
             # First parents only: merging the base branch brings in its commits, which are nobody's work here.
             every = _git(path, "rev-list", "--first-parent", "--reverse", f"{base}..{head}")[1].split()
+            # Without renames, code that became a document still shows as removed code.
+            code, names = _git(path, "diff", "--no-renames", "--name-only", "-z", base, head)
+            files = [name for name in names.split("\0") if name]
+            docs_only = code == 0 and bool(files) and all(name.lower().endswith((".md", ".rst")) for name in files)
         dirty = bool(_git(path, "status", "--porcelain")[1])
     except OSError as e:
         return {"error": f"git did not run: {e}"}
     return {"head": head, "new_commits": new, "all_commits": every, "base_error": bool(base) and every is None,
-            "dirty": dirty}
+            "dirty": dirty, "docs_only": docs_only}
 
 
 def check(folder, stage):

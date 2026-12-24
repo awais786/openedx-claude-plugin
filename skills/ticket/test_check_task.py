@@ -400,5 +400,61 @@ class CommandLine(unittest.TestCase):
         self.assertIn("stage", out)
 
 
+class DocsOnly(unittest.TestCase):
+    """unit_tests and e2e need no waiver when the commits change nothing but documents."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.repo = temp.name
+        self.git("init", "-q")
+        self.base = self.commit({"app.py": "x = 1\n" * 20, "README.md": "a\n"})
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    def commit(self, files):
+        for name, text in files.items():
+            with open(os.path.join(self.repo, name), "w") as f:
+                f.write(text)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "c")
+        return self.git("rev-parse", "HEAD")
+
+    def docs_only(self):
+        head = self.git("rev-parse", "HEAD")
+        return check_task._repo({"worktree": {"path": self.repo, "base": self.base, "head": head}})["docs_only"]
+
+    def test_only_documents(self):
+        self.commit({"README.md": "b\n", "guide.rst": "g\n"})
+        self.assertTrue(self.docs_only())
+
+    def test_code_requirements_and_renamed_code_are_not_documents(self):
+        for files in ({"README.md": "c\n", "app.py": "x = 2\n"}, {"requirements.txt": "django\n"}):
+            self.git("reset", "-q", "--hard", self.base)
+            self.commit(files)
+            self.assertFalse(self.docs_only(), files)
+        self.git("reset", "-q", "--hard", self.base)
+        self.git("mv", "app.py", "app.md")
+        self.git("commit", "-qm", "c")
+        self.assertFalse(self.docs_only())
+
+    def test_no_change_is_not_a_document_change(self):
+        self.assertFalse(self.docs_only())
+
+    def test_what_needs_no_waiver(self):
+        def left(cid, result, docs_only):
+            entry = {"id": cid, "result": result, "reason": "only a README"}
+            return check_task._result_problems("check", entry, set(), docs_only)
+        for cid in ("unit_tests", "e2e"):
+            self.assertEqual(left(cid, "NOT_APPLICABLE", True), [])
+            self.assertTrue(left(cid, "NOT_APPLICABLE", False))
+            self.assertTrue(left(cid, "NOT_RUN", True))
+            self.assertTrue(left(cid, "FAIL", True))
+        self.assertTrue(left("review", "NOT_APPLICABLE", True))
+        self.assertTrue(check_task._result_problems("requirement", {"id": "REQ-01", "result": "NOT_APPLICABLE", "reason": "x"},
+                                                    set(), True))
+
 if __name__ == "__main__":
     unittest.main()
