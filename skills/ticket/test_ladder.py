@@ -39,6 +39,34 @@ class Line(unittest.TestCase):
         self.assertIn("▶ define", ladder.ladder({"stages": {"define": "done"}}, color=False))
 
 
+class Final(unittest.TestCase):
+    def test_one_line_per_stage_with_time_cost_reason_and_total(self):
+        at = {"status": "done", "started_at": "2026-12-24T10:00:00Z", "finished_at": "2026-12-24T10:04:00Z"}
+        text = ladder.final(task(
+            stages={**{name: at for name in ladder.STAGES}, "e2e": {"status": "skipped", "reason": "a README"}},
+            cost={name: {"main": {"usd": 0.25}, "agent": {"usd": 0.25}} for name in ladder.STAGES if name != "e2e"},
+            pr="https://github.com/o/r/pull/2"))
+        self.assertEqual(len(text.splitlines()), 13)
+        self.assertRegex(text, r"^Ticket #10\n✔ define +4 min  \$0.50\n")
+        self.assertRegex(text, r"– e2e +skipped: a README")
+        self.assertIn("Total: $4.50", text)
+        self.assertTrue(text.endswith("pull/2"))
+
+    def test_waiting_and_unknown_costs_are_said(self):
+        text = ladder.final(task(state="AWAITING_APPROVAL", stages={"define": DONE}))
+        self.assertTrue(text.startswith("Ticket #10 (waiting for approval)\n✔ define"), text)
+        self.assertIn("cost unknown", text)
+        self.assertIn("⏸ learn", text)
+        self.assertTrue(text.endswith("Total: unknown"))
+        some = ladder.final(task(stages={"define": DONE, "learn": DONE}, cost={"define": {"main": {"usd": 1}}}))
+        self.assertIn("Total: at least $1.00", some)
+
+    def test_odd_task_json_does_not_break_it(self):
+        for odd in ({}, {"ticket": "typed", "state": "BLOCKED"}, {"stages": ["x"], "cost": [1]},
+                    {"stages": {"define": {"status": "done", "started_at": 1}}, "cost": {"define": {"main": 3}}}):
+            self.assertIn("define", ladder.final(odd))
+
+
 class Find(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
