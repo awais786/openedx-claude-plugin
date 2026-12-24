@@ -54,11 +54,11 @@ def mentions(problems, text):
 
 def contribution(**over):
     approval = {"plan_version": 1, "risk": "low", "plan_sha256": check_task.sha256(PLAN), "session_approval": "approved"}
-    given = {"workflow": "contribute", "approvals": [approval], "publish_approval": {"head": "aaa111", "target": "org/repo"}}
+    given = {"fork": True, "approvals": [approval], "publish_approval": {"head": "aaa111", "target": "org/repo"}}
     return task(**{**given, **over})
 
 
-class Contribute(unittest.TestCase):
+class Fork(unittest.TestCase):
     """Someone else's project: the plan and the exact commit are approved by the developer."""
 
     def test_approved_plan_and_commit_may_be_published(self):
@@ -84,8 +84,8 @@ class Contribute(unittest.TestCase):
     def test_a_ticket_of_the_team_needs_no_approval_to_publish(self):
         self.assertEqual(check_task.problems(task(), verification(), "pr"), [])
 
-    def test_a_misspelt_workflow_is_refused(self):
-        self.assertTrue(mentions(check_task.problems(task(workflow="contrib"), None, "build"), "workflow"))
+    def test_fork_must_be_true_or_false(self):
+        self.assertTrue(mentions(check_task.problems(task(fork="yes"), None, "build"), "fork must be"))
 
 
 class Build(unittest.TestCase):
