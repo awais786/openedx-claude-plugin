@@ -1,6 +1,6 @@
 ---
 name: e2e
-description: End-to-end check of a change on Tutor - starts a throwaway LMS and Studio from the worktree's code, runs the ticket's requirements against them over HTTP, records the results, deletes its test data and stops. Never touches the running site. Used by /openedx:ticket in step 6, or on its own.
+description: End-to-end check of a change on Tutor - starts a throwaway LMS and Studio from the worktree's code, runs the ticket's requirements against them over HTTP, records the results, deletes its test data and stops. Leaves the running site's code and services alone, but shares its databases. Used by /openedx:ticket in step 6, or on its own.
 model: sonnet
 argument-hint: <worktree path> [task folder with the requirements]
 ---
@@ -10,7 +10,7 @@ argument-hint: <worktree path> [task folder with the requirements]
 The running site runs the developer's own checkout, not the worktree, so it cannot show the change. This skill starts a
 second LMS and Studio from the worktree, next to it, and checks each requirement the way a user would reach it.
 
-They share the dev site's MySQL, MongoDB and Redis, so a run writes test data there: every course it makes has the org
+They share the dev site's MySQL, MongoDB and Redis (its cache too), so a run writes test data there: every course it makes has the org
 `E2E`, and every user a name starting `e2e-` and an `@example.com` email. Step 5 deletes them.
 
 ## 1. Plan the scenario
@@ -23,10 +23,18 @@ Save it as `e2e.md` in the task folder (`.tutor-agent/local/tasks/<repo>-<issue>
 Requirements that are not visible from outside (a log line, an internal call) stay with the unit tests: list them as
 "not end to end".
 
+**A change with a migration:** never run it; the database is the running site's. The servers would fail on the missing table
+or column, so do not start them: report the run as `BLOCKED`, with that reason. The unit tests, which make their own
+database, cover it, and the ticket workflow asks the developer for a waiver.
+
 ## 2. Start the servers
 
 With the virtualenv, `TUTOR_ROOT` and `TUTOR_PLUGINS_ROOT` from `CLAUDE.md`. `<name>` is the repository's folder, mounted
-where the tests mount it; ports 8100 and 8101 must be free (`lsof -iTCP:8100 -sTCP:LISTEN`).
+where the tests mount it.
+
+One run at a time. First check `docker ps -a --filter name=e2e-` and the ports (`lsof -nP -iTCP:8100 -iTCP:8101 -sTCP:LISTEN`).
+If either shows anything, another run is going on or was cut off: start nothing, skip step 5 (it would delete that run's
+data and stop its servers), and ask the developer.
 
 ```bash
 tutor dev run --rm --no-deps -d --name e2e-lms -p 8100:8000 -v "<worktree>:/mnt/<name>" lms \
@@ -64,6 +72,12 @@ course authors, staff or learners can do runs as a user without it, with only th
 role, in the Studio shell: `CourseInstructorRole(course_key).add_users(user)` or `CourseStaffRole`, from
 `common.djangoapps.student.roles`.
 
+Give every course a run of its own, `r` and the time (`date -u +r%m%d%H%M%S`): a row left by an earlier run with the same
+course key could make a check pass on broken code.
+
+The servers write links with the running site's ports. Before following a link or address from an answer, change `:8000` to
+`:8100` and `:8001` to `:8101`; otherwise the check reads the running site, not the change.
+
 - **LMS, over HTTP, as a user:** sign in with `POST /api/user/v2/account/login_session/` (`email_or_username`,
   `password`, with the `csrftoken` cookie from `GET /login` sent back as `X-CSRFToken` and a `Referer`), keep the cookie
   jar, then use the pages and APIs a user's browser uses (`/courses/<id>/about`, `/api/enrollment/v1/enrollment`, ...).
@@ -78,7 +92,8 @@ role, in the Studio shell: `CourseInstructorRole(course_key).add_users(user)` or
   `cms.djangoapps.contentstore.views.course.create_new_course(user, org, number, run, fields)`, which sends the same
   events. Say in the report which steps ran this way.
 - **What the user sees:** for each check, keep the evidence: status code, the part of the page or JSON that proves it, a
-  file's checksum. Save the commands and their output in the task folder as `e2e-run.log`.
+  file's checksum. Save the commands and their output in the task folder as `e2e-run.log`, with passwords, cookies,
+  tokens and other people's names and emails replaced by `***`.
 
 ### A changed MFE in the browser
 
@@ -89,11 +104,11 @@ starting state first, so a second run gives the same result. After a save, open 
 const assert = require('node:assert');
 module.exports = async ({ page, open, save, alter, check }) => {
   await check('a saved title is kept', async () => {
-    await open('/course/course-v1:E2E+T+r1/settings/details');
+    await open('/course/course-v1:E2E+T+<run>/settings/details');
     await page.getByLabel('Course title').fill('New');
     const status = await save(() => page.getByRole('button', { name: 'Save changes' }).click());
     assert.equal(status, 200);
-    await open('/course/course-v1:E2E+T+r1/settings/details');
+    await open('/course/course-v1:E2E+T+<run>/settings/details');
     assert.equal(await page.getByLabel('Course title').inputValue(), 'New');
     return { status };  // the evidence
   });
@@ -125,7 +140,7 @@ A failed check is a finding for the ticket workflow, like a failing test.
 
 ## 5. Clean up
 
-Always, also after a failure:
+Always, also after a failure, when this run started the servers:
 
 ```bash
 for s in cms lms; do docker cp ${CLAUDE_SKILL_DIR}/cleanup.py e2e-$s:/tmp/cleanup.py; done
