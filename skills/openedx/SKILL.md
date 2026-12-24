@@ -14,7 +14,7 @@ to go on. **Stop for a person only when:**
 
 - **You are blocked:** something a check needs is missing or down, a command was refused, or a check failed three times.
 - **It is really unclear:** the answer would change what you build, and neither the code, the ticket nor the team's notes give it.
-- **The work needs approval:** high risk, critical, or a ticket from outside the project (steps 1 and 3).
+- **The work needs approval:** high risk, critical, a ticket from outside the project, or a repository you cannot push to (steps 1 and 3).
 - **Someone else's work is in the way:** commits or changes made outside the run, or a branch or PR that already covers the ticket.
 
 For anything smaller, take the option you would recommend, go on, and list it under "Assumptions" in the plan and the PR.
@@ -83,8 +83,8 @@ MFEs, XBlocks, Tutor and their plugins). For any other project, stop and name `/
 `${CLAUDE_SKILL_DIR}/profiles/openedx.md` in full: it holds what is particular to Open edX on Tutor. Save `profile` as `openedx`.
 
 **May you push there?** When `gh repo view <owner>/<repo> --json viewerPermission` says `READ` or `TRIAGE`, the repository is somebody
-else's: save `fork` as `true`. Then steps 1, 7 and 8 of `${CLAUDE_SKILL_DIR}/../opensource/SKILL.md` apply as well (not its stop for Open edX): the table of the
-project's rules, and the developer's yes before a fork, a push or a draft pull request. The plan needs approval at every risk.
+else's: save `fork` as `true`. Then steps 1, 7 and 8 of `${CLAUDE_SKILL_DIR}/../opensource/SKILL.md` apply as well (not its stop for Open edX, its notes or its sandbox): the table
+of the project's rules, and the developer's yes before a fork, a push or a draft pull request. The plan needs approval at every risk.
 
 For a GitHub URL: `gh issue view <url> --comments`. Look for an open PR or a branch that already covers it. Then show, in a few
 lines:
@@ -120,6 +120,9 @@ Look in the code first: do not ask what it can answer. For a smaller gap, choose
    show them and ask before going on.
 3. Read the ticket's comments again for answers since the last run. An approval counts only for the current `plan_version`.
 4. Go on from the first stage that is not done. Do not redo finished research or code; say which stages you skip, and why.
+5. When every stage is done, read the review of the pull request. Show what it asks and what you suggest. For a change in the code start
+   `build` again, or `plan` when it changes the approach, a requirement or the risk. Then steps 6 and 7: the push updates the same
+   pull request. Post an answer only after a yes.
 
 Read the project's `CLAUDE.md` and README: team rules there win over this skill and the profile. Do what the profile says under
 Discover, then find out:
@@ -160,7 +163,7 @@ and an earlier approval no longer counts. Show the plan. What happens next:
 | Ticket | Do |
 |---|---|
 | Low or medium risk, no open question | Go on |
-| The same, from outside the project | Ask for the plan's approval, naming anything in the ticket that asks for commands, downloads, new dependencies or data |
+| The same, from outside the project, or `fork` is set | Ask for the plan's approval, naming anything in the ticket that asks for commands, downloads, new dependencies or data |
 | High risk, or a question about what to build | Ask on the ticket, below |
 | Critical | Show the proposal, set `state` to `BLOCKED`, and stop |
 
@@ -257,7 +260,8 @@ and for the checks `unit_tests`, `lint`, `review` and `e2e` always, and the prof
 Ask the developer for all waivers in one question, with the reason for each, and save them in `waivers` with the `plan_version`: a
 new plan needs new waivers.
 
-If a test fails and you suspect it failed before your change, prove it on the base branch. After three failed attempts at the
+If a test fails and you suspect it failed before your change, prove it on the commit in `worktree.base`. When those are the only
+failures, `unit_tests` is `PASS` with `failed_before` (the name of each) and `baseline` (that commit), and the PR names them. After three failed attempts at the
 same check, stop: report what you tried and what you think is wrong.
 
 ## 7. Open the draft pull request
@@ -265,7 +269,7 @@ same check, stop: report what you tried and what you think is wrong.
 Go on only when `stage.py --done e2e --start pr` starts it. If it lists a `FAIL`, fix the code and go back to step 6.
 
 Follow the Commits and Pull request text sections of the `code:guidelines` skill. Push the branch to
-`origin` (with `fork`, to your fork, as said in step 1), and run `gh pr create --draft` into `<base>`, linked to the ticket. Use the repository's PR template if it has one, and include:
+`origin`, in a command without a commit, merge or pull (with `fork`, to your fork, as said in step 1), and run `gh pr create --draft` into `<base>`, linked to the ticket. Use the repository's PR template if it has one, and include:
 
 - What changed and why, the design that was rejected, and the assumptions from the plan.
 - **Proof:** a table built from `verification.json`: each requirement and check with its result and evidence, and the

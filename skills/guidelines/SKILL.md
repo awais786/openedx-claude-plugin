@@ -8,6 +8,7 @@ user-invocable: false
 
 Defaults for any Open edX project. The project's own `CLAUDE.md`, contributing guide and PR template win wherever they
 say otherwise, and so do the conventions its recent merged PRs show (`git log`, `gh pr list --state merged`).
+For a project that is not Open edX, skip the Code section.
 
 ## Code
 
@@ -27,13 +28,13 @@ say otherwise, and so do the conventions its recent merged PRs show (`git log`, 
    gives the same result.
 8. **Data.** A model change has its migration in the same PR and is checked with `makemigrations --check`. Learner data
    never goes into logs, fixtures or test output.
+9. **Plugin tests** run in the Tutor `openedx-dev` image, against the worktree, not on the host.
 
 ## Tests
 
 - Tests come before the code they cover, and each fails without the change.
 - Each requirement has a test that proves it, named in the PR.
 - Coverage meets the repository's CI gate.
-- Plugin tests run in the Tutor `openedx-dev` image, against the worktree, not on the host.
 
 ## Commits
 
