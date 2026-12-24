@@ -27,7 +27,12 @@ import check_task  # noqa: E402
 TASKS = os.path.join(".tutor-agent", "local", "tasks", "*", "")
 GIT_OPTIONS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source"}
 SHELLS = {"sh", "bash", "zsh", "dash", "eval"}
-MAKES_COMMITS = {"commit", "merge", "rebase", "pull", "cherry-pick", "revert", "am", "reset", "commit-tree", "update-ref"}
+MAKES_COMMITS = {"commit", "merge", "rebase", "pull", "cherry-pick", "revert", "am", "reset", "commit-tree", "update-ref",
+                 "checkout", "switch"}
+READERS = {"echo", "printf", "grep", "rg"}  # their words are text, unless a shell reads the output
+# <<'EOF' ... EOF: text that the shell does not expand, such as a commit message.
+TEXT = re.compile(r"""<<-?[ \t]*(['"])([\w-]+)\1[^\n]*\n(?:.*?\n)??[ \t]*\2[ \t]*(?=\n|\)|$)""", re.S)
+RUNS_ITS_INPUT = re.compile(r"(?<![.\w-])(?:sh|bash|zsh|dash|xargs|ssh)\b")
 EVERYTHING = {"--all", "--branches", "--mirror"}
 
 
@@ -45,6 +50,59 @@ def parts(command):
     except ValueError:
         return None
     return [p for p in out if p]
+
+
+def _without_text(command):
+    """The command without the bodies of its quoted here-documents, except those that a shell runs."""
+    def body(found):
+        start, end = command.rfind("\n", 0, found.start()) + 1, command.index("\n", found.start())
+        return found.group() if RUNS_ITS_INPUT.search(command[start:end]) else command[found.start():end]
+    return TEXT.sub(body, command)
+
+
+def _live(command):
+    """The places where the shell would put something else, as (position, character): `$` and backticks outside single quotes."""
+    quote, i = "", 0
+    while i < len(command):
+        char = command[i]
+        if char == "\\" and quote != "'":
+            i += 1
+        elif char in "$`" and quote != "'":
+            yield i, char
+        elif char in "'\"" and quote in ("", char):
+            quote = "" if quote else char
+        i += 1
+
+
+def _substitutions(command):
+    """What is inside each $(...) and `...`, also between double quotes."""
+    out, end = [], -1
+    for i, char in _live(command):
+        if i <= end or (char == "$" and command[i + 1:i + 2] != "("):
+            continue
+        end = i + 1
+        if char == "`":
+            while end < len(command) and command[end] != "`":
+                end += 2 if command[end] == "\\" else 1
+            out.append(command[i + 1:end])
+        else:
+            depth, end = 1, i + 2
+            while end < len(command) and depth:
+                depth += {"(": 1, ")": -1}.get(command[end], 0)
+                end += 1
+            out.append(command[i + 2:end - (not depth)])
+    return out
+
+
+def commands(command):
+    """Every simple command, also those inside `bash -c`, $(...) and backticks. Text that cannot be split properly, for a quote
+    that is never closed, is split roughly, so that nothing in it is missed."""
+    command = _without_text(command)
+    out = parts(command)
+    if out is None:
+        out = [[w.strip("'\"") for w in piece.split()] for piece in re.split(r"[;&|()\n]+", command) if piece.strip()]
+    inner = [w for words in out for i, name in enumerate(words) if os.path.basename(name) in SHELLS for w in words[i + 1:] if " " in w]
+    return out + [words for text in inner + _substitutions(command) for words in commands(text)]
 
 
 def _git_command(rest):
@@ -75,8 +133,6 @@ def _publishes(words):
                 return True
             if "api" in rest and _api_publishes(rest[rest.index("api") + 1:]):
                 return True
-        elif name in SHELLS and any(publishes(w) for w in rest if " " in w):
-            return True
     return False
 
 
@@ -84,22 +140,12 @@ def makes_commits(command):
     """Does the same command also change what HEAD is? Then the check, which runs first, looks at the wrong commit."""
     return any(os.path.basename(word) == "git" and _git_command(words[i + 1:])[:1] and
                _git_command(words[i + 1:])[0] in MAKES_COMMITS
-               for words in parts(command) or [] for i, word in enumerate(words))
+               for words in commands(command) for i, word in enumerate(words))
 
 
 def _expands(command):
-    """Would the shell put something else in its place? `$` and backticks count, except inside single quotes."""
-    quote, i = "", 0
-    while i < len(command):
-        char = command[i]
-        if char == "\\" and quote != "'":
-            i += 1
-        elif char in "$`" and quote != "'":
-            return True
-        elif char in "'\"" and quote in ("", char):
-            quote = "" if quote else char
-        i += 1
-    return False
+    """Would the shell put something else in its place?"""
+    return any(True for _ in _live(command))
 
 
 def _option(words, *names):
@@ -119,35 +165,36 @@ def form_problems(command, task):
     given, branch = task.get("publish_approval") or {}, (task.get("worktree") or {}).get("branch")
     head, target, fork = given.get("head"), given.get("target"), str(given.get("fork"))
     path, login = (task.get("worktree") or {}).get("path"), fork.split("/")[0]
+    found = re.match(r"https?://([\w.-]+)/", str(task.get("ticket")))
+    host = found.group(1) if found else "github.com"
     split = parts(command) or []
     if len(split) == 1 and not _expands(command):
         words = split[0]
         if words[:1] == ["git"]:
             rest = words[3:] if words[1:2] == ["-C"] else words[1:]
             named = [w for w in rest[1:] if w not in ("-q", "--quiet", "-v", "--verbose", "--progress")]
-            address = rf"(https://[\w.-]+/|(ssh://)?git@[\w.-]+[:/]){re.escape(fork)}(\.git)?"
+            address = rf"(https://{re.escape(host)}/|(ssh://)?git@{re.escape(host)}[:/]){re.escape(fork)}(\.git)?"
             if rest[:1] == ["push"] and len(named) == 2 and re.fullmatch(address, named[0]) and \
                     named[1] == f"{head}:refs/heads/{branch}":
                 return []
         elif words[:3] in (["gh", "pr", "create"], ["gh", "pr", "new"]):
             if _option(words[3:], "--repo", "-R") == [target] and _option(words[3:], "--head", "-H") == [f"{login}:{branch}"] \
-                    and "--draft" in words:
+                    and "--draft" in words and not any(w.startswith("--draft=") for w in words):
                 return []
     return ["in somebody else's project only these two are published, each as a command of its own, with nothing before or after it:",
-            f"  git -C {path} push https://github.com/{fork}.git {head}:refs/heads/{branch}",
+            f"  git -C {path} push https://{host}/{fork}.git {head}:refs/heads/{branch}",
             f"  gh pr create --draft --repo {target} --head {login}:{branch} --title '...' --body-file <file>"]
 
 
 def publishes(command):
-    split = parts(command)
-    if split is None:
-        return bool(re.search(r"\bgit\b[^\n;&|]*\spush\b|\bgh\b[^\n;&|]*\spr\s+create\b", command))
-    return any(_publishes(words) for words in split)
+    found = commands(command)
+    shell = any(os.path.basename(word) in SHELLS | {"xargs"} for words in found for word in words)
+    return any(_publishes(words) for words in found if shell or words[0] not in READERS)
 
 
 def _places(command, cwd):
     """Every folder the command may work in: cwd, and each word that is a folder, also after `=` or a `cd`."""
-    words = [w for part in parts(command) or [command.split()] for w in part]
+    words = [w for part in commands(command) for w in part]
     words += [w.split("=", 1)[1] for w in words if "=" in w]
     places, here = {os.path.realpath(cwd)}, cwd
     for word in words:
