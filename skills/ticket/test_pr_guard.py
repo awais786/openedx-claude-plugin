@@ -82,6 +82,32 @@ class Guard(unittest.TestCase):
         for command, cwd in (("git push", self.other), ("git status", self.worktree), ("git push", "/")):
             self.assertEqual(self.run_hook(command, cwd).returncode, 0, command)
 
+    def test_a_ticket_whose_file_is_damaged_is_not_published(self):
+        damage = {"cut off": '{"worktree": {"path": "', "no worktree": '{"ticket": "t"}', "a list": "[]"}
+        for name, text in damage.items():
+            self.save("task.json", text)
+            r = self.run_hook("git push", self.worktree)
+            self.assertEqual(r.returncode, 2, name)
+            self.assertIn("task.json", r.stderr)
+            self.assertEqual(self.run_hook("git push", self.other).returncode, 0, name)
+        os.unlink(os.path.join(self.folder, "task.json"))
+        self.assertEqual(self.run_hook("git push", self.worktree).returncode, 2)
+
+    def test_a_check_that_crashes_is_not_a_pass(self):
+        self.save("task.json", json.dumps({**self.task, "worktree": {**self.task["worktree"], "head": "\0"}}))
+        r = self.run_hook("git push", self.worktree)
+        self.assertEqual(r.returncode, 2, r.stderr)
+
+    def test_other_worktrees_are_left_alone(self):
+        mine = os.path.join(self.workspace, ".worktrees", "mine")
+        os.makedirs(mine)
+        self.assertEqual(self.run_hook("git push", mine).returncode, 0)
+        # Another ticket that has no worktree yet does not count, but one that cannot be read may be this one's.
+        self.save("task.json", '{"ticket": "t"}')
+        self.assertEqual(self.run_hook("git push", mine).returncode, 0)
+        self.save("task.json", "{")
+        self.assertEqual(self.run_hook("git push", mine).returncode, 2)
+
     def test_input_it_cannot_read_never_blocks(self):
         for text in ("", "[]", "{}", '{"cwd": 1, "tool_input": {"command": "git push"}}'):
             r = subprocess.run([sys.executable, "-B", SCRIPT], input=text, capture_output=True, text=True)

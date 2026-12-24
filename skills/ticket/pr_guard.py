@@ -19,7 +19,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_task  # noqa: E402
 
-TASKS = os.path.join(".tutor-agent", "local", "tasks", "*", "task.json")
+TASKS = os.path.join(".tutor-agent", "local", "tasks", "*", "")
 GIT_OPTIONS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 
 
@@ -81,17 +81,30 @@ def _tasks(places):
             if os.path.dirname(place) == place:
                 break
             place = os.path.dirname(place)
-    return sorted(seen)
+    return sorted(os.path.dirname(path) for path in seen)
+
+
+def _worktree_names(places, folder):
+    """The names of the workspace's .worktrees/ folders that the command works in."""
+    workspace = folder
+    for _ in range(4):  # .tutor-agent/local/tasks/<ticket>
+        workspace = os.path.dirname(workspace)
+    root = os.path.join(os.path.realpath(workspace), ".worktrees") + os.sep
+    return {place[len(root):].split(os.sep)[0] for place in places if place.startswith(root)}
 
 
 def tickets(command, cwd, session):
-    """The task folders whose worktree this command publishes."""
+    """The task folders whose worktree this command publishes, and those that may be but cannot be read."""
     places, words = _places(command, cwd)
-    out = []
-    for path in _tasks(places):
-        task, _ = check_task._load(os.path.dirname(path), "task.json")
+    out, unreadable = [], []
+    for folder in _tasks(places):
+        task, _ = check_task._load(folder, "task.json")
         worktree = (task or {}).get("worktree")
-        if not isinstance(worktree, dict):
+        if not isinstance(worktree, dict) or not worktree.get("path"):
+            # A file that cannot be read may be any worktree's. One that has no worktree yet is only its own name's.
+            names = _worktree_names(places, folder)
+            if os.path.basename(folder) in names or (names and task is None):
+                unreadable.append(folder)
             continue
         root, branch = worktree.get("path"), worktree.get("branch")
         inside = isinstance(root, str) and root and any(
@@ -101,8 +114,15 @@ def tickets(command, cwd, session):
         hidden = "$" in command and isinstance(task.get("sessions"), list) and session in task["sessions"] \
             and task.get("state") not in ("PR_READY", "COMPLETED", "CANCELLED")
         if inside or named or hidden:
-            out.append(os.path.dirname(path))
-    return out
+            out.append(folder)
+    return out, [] if out else unreadable
+
+
+def _problems(folder):
+    try:
+        return check_task.check(folder, "pr")
+    except Exception as error:  # pylint: disable=broad-except
+        return [f"the check itself failed: {type(error).__name__}: {error}"]
 
 
 def main():
@@ -111,15 +131,19 @@ def main():
         command, cwd = data["tool_input"]["command"], data["cwd"]
         if not publishes(command):
             return 0
-        folders = tickets(command, cwd, data.get("session_id"))
+        folders, unreadable = tickets(command, cwd, data.get("session_id"))
     except (AttributeError, KeyError, TypeError, ValueError, OSError):
         return 0  # not a command this can judge
     for folder in folders:
-        found = check_task.check(folder, "pr")
+        found = _problems(folder)
         if found:
             print(f"Not published: the checks of {folder} are not complete.", *found,
                   "Finish them, or ask the developer. Do not publish another way.", sep="\n", file=sys.stderr)
             return 2
+    if unreadable:
+        print("Not published: this is a ticket's worktree, but its task.json is missing, broken or has no worktree in it:",
+              *unreadable, "Show it to the developer. Do not publish another way.", sep="\n", file=sys.stderr)
+        return 2
     return 0
 
 
