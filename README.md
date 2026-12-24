@@ -110,6 +110,7 @@ Run your copy instead of the installed one: `claude --plugin-dir /path/to/this/f
 .claude-plugin/   plugin.json (name, version), marketplace.json (install from this repository)
 hooks/            runs the ticket checks before a push or a new PR
 skills/           one folder per skill, see skills/README.md
+                  skills/ticket/profiles/: what is particular to one type of project (Open edX today)
 agents/           the research and test agents
 docs/workflows/   one page per workflow: ticket, research, review, end to end, dashboard
 docs/history/     earlier designs, kept for the record
