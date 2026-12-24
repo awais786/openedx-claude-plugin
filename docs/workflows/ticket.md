@@ -98,13 +98,15 @@ It never merges, deploys, force-pushes, or touches the running site or your own 
 | `ask.md`, `e2e.md` | The ticket comment and the end-to-end report |
 
 **Resume:** run `/code:openedx` on the same ticket again. It reads `task.json`, checks that the worktree has not moved,
-reads new ticket comments, and goes on from the first stage that is not done, without redoing finished research or code.
+reads new ticket comments, and goes on from the first stage that is not done, without redoing finished research or code. When the
+pull request is open, it reads the review and takes a change through the checks again.
 
 **The checker,** `skills/openedx/check_task.py`, stops the run when the files say it must:
 - before step 4: a high-risk plan without the reporter's answer and your approval for its current version, a ticket from
-  outside the project without your approval, critical risk, a ticket that is waiting or blocked, or no requirements;
+  outside the project or for a repository you cannot push to without your approval, critical risk, a ticket that is waiting or blocked, or no requirements;
 - before step 7: a `FAIL`; a requirement, unit tests, lint, review or end to end that is not `PASS` and that you have not
-  waived; `PASS` without evidence; an unfinished stage; results or a review for an older commit; or commits the run did not make.
+  waived; `PASS` without evidence; an unfinished stage; results or a review for an older commit; or commits the run did not make. For a
+  repository you cannot push to, also your approval of the exact commit.
   A waived result is named in the PR, which then never says "fully verified".
 
 **The hook,** `skills/openedx/pr_guard.py`, runs the second check before a `git push`, `gh pr create` or `gh api` call that publishes a ticket's

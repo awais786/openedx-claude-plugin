@@ -75,8 +75,9 @@ as an agent.
 ## Install
 
 1. Have `gh` logged in and Docker running. For `/code:opensource` that is all: go to 3.
-2. For `/code:openedx`, have your Tutor environment active, and an `edx-platform` checkout at the release your site runs, for Claude to read; it never changes the site. The first run
-   finds it, or asks, and records every path in your `CLAUDE.md`, so you never give paths again:
+2. For `/code:openedx`, have your Tutor environment active, and an `edx-platform` checkout at the release your site runs, for
+   Claude to read; it never changes the site. The first run finds it, or asks, and offers to record every path in your
+   `CLAUDE.md`, so you never give paths again:
 
    ```bash
    git clone --depth 1 --branch "$(tutor config printvalue EDX_PLATFORM_VERSION)" \
@@ -106,17 +107,26 @@ as an agent.
 **No code index:** in a small trial it made research no cheaper and no clearly better than text search, so the plugin does not
 use one ([experiment 11](experiments/11-research-cost/README.md)).
 
+## After it stops, or the PR is open
+
+Run the same command on the same issue again. It reads the ticket's folder in `.tutor-agent/local/tasks/` and goes on where it stopped:
+after your answer, the reporter's answer, or a closed session. Once the pull request is open, it reads the review, shows what it suggests,
+and takes a change through the same checks. It posts no answer without your yes, and never merges.
+
+**Status:** both workflows are new in this form, and neither has been measured from start to finish. The sandbox has been tried on macOS,
+not on Linux. Watch the first runs.
+
 ## Safety
 
 | Limit | Enforced by |
 |---|---|
 | The research agent cannot edit, run anything or post | Its tools list, checked by Claude Code |
 | The test agent runs only the commands it is given and changes no files | Its instructions only (it needs Bash); your permission prompts still apply |
-| In somebody else's project, only the approved commit goes to your fork, and the PR to the approved repository | The same hook (see below). Claude records your yes, so the hook checks the record, not that you gave it |
+| In somebody else's project, only the approved commit goes to your fork, and the PR to the approved repository | `pr_guard.py`, the hook described below. Claude records your yes, so the hook checks the record, not that you gave it |
 | An open source project's code sees only its own worktree and clone. While it installs, it can reach the internet and your network | `sandbox.py`; that it is always used, on a clean clone, is an instruction |
 | Only you can start `/code:openedx` and `/code:opensource` | `disable-model-invocation: true` |
 | No merge, deploy, force push or running-site changes; the stops for your approval | The instructions only: keep Claude Code's permission prompts on |
-| No code before a high-risk plan, or any plan for a ticket from outside the project, is approved | `check_task.py`, which the instructions run before step 4 |
+| No code before the plan is approved: always in somebody else's project; in your own when it is high risk or the ticket is from outside | `check_task.py`, which the instructions run before step 4 |
 | No push or PR from a ticket's worktree with a failed check, or with tests, lint, review, end to end or a requirement not passed, unless you waive it | `check_task.py`, run by a hook on `git push`, `gh pr create` and `gh api` calls that do the same. Claude writes the results it reads, so check the evidence |
 
 The hook catches a skipped step, not every way out: it does not see a push inside a script or a saved Git alias, a tool other than Bash
@@ -124,7 +134,8 @@ The hook catches a skipped step, not every way out: it does not see a push insid
 
 ## Cost
 
-About **$7 and 25 minutes an Open edX ticket** (`/code:opensource` has not been measured): an estimate from parts measured on example/campus-plugin#25, not one whole run
+About **$7 and 25 minutes an Open edX ticket**: an estimate from parts measured on example/campus-plugin#25, not one whole run.
+`/code:opensource` has not been measured
 (planning and building $5.11, 18 minutes; review $1.46; end to end $0.33). A review alone is about $1.50. Each
 ticket's `task.json` records what every step cost
 ([the task folder](docs/workflows/ticket.md#the-task-folder)). All
