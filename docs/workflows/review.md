@@ -40,4 +40,4 @@ review only reads: it does not run the project's code.
 On example/campus-plugin#25 (a private repository) both were tried. The built-in review ($1.46) found the one finding that mattered: a
 rerun of a paid course gets a free mode, so learners earn certificates for free. A separate review that checked the PR
 against its plan ($0.29) missed it, because the plan had agreed to it, and found only minor gaps. That reviewer was
-removed. Details in [`experiments/08-review/`](../../experiments/08-review/results.md).
+removed.

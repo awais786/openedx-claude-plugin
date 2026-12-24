@@ -41,3 +41,11 @@ nothing.
 
 The `research` skill exists because a skill can always be started, while Claude cannot always start an agent directly (in
 `claude -p` runs it could not).
+
+## Why there is no code index
+
+Version 0.7 gave the agent a CodeGraph index; 0.8.0 removed it. In a trial on two tickets, research cost about $0.50 with the index and
+without it, and the reports were about as accurate. Offered the index only for callers and impact, the agent never used it. Without Claude,
+"who calls this function?" for 20 functions gave the same 188 files with Grep and with CodeGraph.
+
+It was one run for each setup and ticket, so only a large difference would have shown.

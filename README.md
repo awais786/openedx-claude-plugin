@@ -124,7 +124,7 @@ All the details: [Open edX](docs/workflows/ticket.md), [open source](docs/workfl
   More in [Project knowledge](docs/project-knowledge.md), with the notes your team can share.
 - **End to end** (Open edX only) cannot test a database migration, or the platform's own JavaScript and Sass: it reports those as
   blocked, and asks for your waiver.
-- **CodeGraph is not used,** and no other code index: in a [small trial](experiments/11-research-cost/README.md) it made research no
+- **CodeGraph is not used,** and no other code index: in a [small trial](docs/workflows/research.md#why-there-is-no-code-index) it made research no
   cheaper and no clearly better.
 
 The agents are called `tutor-...`, and the folder `.tutor-agent`, in both workflows: the plugin began with Open edX only.
@@ -192,7 +192,6 @@ installed copies may not update.
 | [`skills/`](skills/README.md) | The workflows and their helpers, one folder each. The shared scripts are in `skills/openedx/` |
 | `agents/` | The research and test agents |
 | `hooks/` | The check before a push |
-| [`docs/`](docs/README.md) | One page for each workflow, and earlier designs |
-| `experiments/` | Trials and their results |
+| [`docs/`](docs/README.md) | One page for each workflow |
 
 MIT license: [LICENSE](LICENSE).
