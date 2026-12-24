@@ -10,6 +10,7 @@ task.json
     risk           low | medium | high | critical
     author_association  who wrote the ticket: GitHub's value (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...), or
                    DEVELOPER when the developer typed the ticket in. Anyone not in TRUSTED needs the developer's approval
+    profile        the file in profiles/ the run follows, such as "openedx"
     state          one of STATES; nothing may go on in one of STOPPED
     plan_version   integer, the "Plan version: N" line of plan.md
     requirements   ["REQ-01", ...], the REQ ids in plan.md, at least one
