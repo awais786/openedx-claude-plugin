@@ -1,12 +1,13 @@
 # Project profiles
 
-A profile tells the ticket workflow what is particular to one type of project. It is one Markdown file of instructions, chosen in
-step 1 and saved as `profile` in `task.json`. It configures the workflow and never repeats it: stages, approvals, the checker,
-review and evidence are the same for every project.
+A profile tells a workflow what is particular to one type of project: one Markdown file of instructions, saved as `profile` in
+`task.json`. `/openedx:ticket` always uses `openedx.md`; `/openedx:contribute` chooses the one that fits. A profile never repeats the
+workflow: stages, approvals, contribution rules, the checker, review and evidence are not its business.
 
 | Profile | For |
 |---|---|
 | [`openedx.md`](openedx.md) | Open edX on Tutor |
+| [`python.md`](python.md) | Python libraries, command-line tools and small servers |
 | [`docs.md`](docs.md) | A ticket that changes only text, in any repository |
 
 ## The contract
@@ -23,8 +24,3 @@ Every profile has these sections, in this order. `test_profiles.py` checks that.
 | Commands | How to run tests and lint against the worktree | 5, 6 |
 | Checks | Extra checks, when they apply, and their ids in `verification.json` | 6 |
 | End to end | How a user reaches the change: a browser, HTTP, a command, or a script that uses the library | 6 |
-| Contribution | Where the branch goes, what the project asks of contributors, and whether to ask before the pull request | 1, 7 |
-
-[`other-peoples-projects.md`](other-peoples-projects.md) is shared by the profiles that work outside the team's own repositories.
-
-A rule about contributions that the project does not state is **unknown**: say so, and never read it as a yes or a no.

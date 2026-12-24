@@ -1,8 +1,7 @@
 ---
 name: issues
-description: Read-only look through the open issues of an open source project, to choose one worth working on. Says whether outside pull requests get merged there, drops spam and issues someone already covers, and recommends up to three. Run it before /openedx:ticket.
+description: Read-only look through the open issues of an open source project, to choose one worth working on. Says whether outside pull requests get merged there, drops spam and issues someone already covers, and recommends up to three. Used by /openedx:contribute, or on its own.
 argument-hint: <owner/repo, or the folder of its checkout>
-disable-model-invocation: true
 ---
 
 # Choose an issue
@@ -24,9 +23,11 @@ If the project is archived, or refuses outside or AI-assisted work, say so and s
 
 ## 2. Which issues are free?
 
-List the open issues (`gh issue list --state open --limit 100`) and the open pull requests. Drop, and count by reason:
+List the open issues (`gh issue list --state open --limit 200`) and the open pull requests. Drop, and count by reason:
 
-- spam, adverts, empty issues and questions;
+- spam, adverts, empty issues, questions, and reports with nothing to reproduce;
+- changes to text only, unless the developer asked for them;
+- issues a merged pull request already fixed: projects often leave them open. Search the merged ones for the number and the subject;
 - issues with an assignee, or a comment from someone who is working on it;
 - issues a pull request already covers. Look at `closingIssuesReferences`, at the issue's timeline (`gh api
   repos/<repo>/issues/<n>/timeline`, `cross-referenced` events) and at open pull requests that change the same files: many never
@@ -35,15 +36,16 @@ List the open issues (`gh issue list --state open --limit 100`) and the open pul
 ## 3. Recommend
 
 Read up to five that are left in full. Check each claim against the current code, in the checkout or with `gh api`: it may be
-fixed already. Prefer a clear problem, a small change, a result that can be proved, and a maintainer's confirmation.
+fixed already. If more than 200 issues are open, read the newest 200 and say how many you did not read. Prefer a clear problem, a small change, a result that can be proved, and a maintainer's confirmation.
 
 Show:
 
 1. **The project,** in two lines: outside pull requests merged and closed, the last one merged, and the unknown rules.
 2. **A table of up to three issues:** number and link, what is wrong, size, what proves it fixed, what could go wrong. Your
-   recommendation first. If none is worth it, say that instead.
+   recommendation first. If none is worth the developer's
+   time, say that instead: small and free is not a reason by itself.
 3. **Dropped:** the counts by reason.
-4. Which project profile of the ticket workflow fits, or that none does yet: read "Detect" in
+4. Which project profile fits, or that none does yet: read "Detect" in
    `${CLAUDE_SKILL_DIR}/../ticket/profiles/`.
 
-End with the command for the recommended one: `/openedx:ticket <issue link>`. Do not start it.
+End with the command for the recommended one: `/openedx:contribute <issue link>`. Do not start it.

@@ -1,6 +1,6 @@
 ---
 name: ticket
-description: Take one ticket from a request to a tested draft pull request with proof, for an Open edX project on Tutor, or a documentation change in any repository.
+description: Take one Open edX ticket of your own team from a request to a tested draft pull request with proof, in a Tutor-based project. For someone else's open source project, use /openedx:contribute.
 argument-hint: <GitHub issue URL, or the ticket text>
 disable-model-invocation: true
 ---
@@ -78,11 +78,10 @@ If the task folder has a `task.json`, an earlier run made it: resume it, as step
 `gh api repos/<owner>/<repo>/issues/<number> --jq .author_association`, or `DEVELOPER` when the developer typed the ticket in),
 and start `define`.
 
-**Choose the profile.** A profile holds what is particular to one type of project; this workflow holds the rest. Read the
-"Detect" section of each file in `${CLAUDE_SKILL_DIR}/profiles/` (not its README or `other-peoples-projects.md`), read the one that fits in full, and save its
-name as `profile`; on resume, read the saved one, or choose it now if there is none. If none fits, set `state` to `BLOCKED`, say which types are supported, and stop.
-
-Then do what the profile's Contribution section says for this step.
+**Is this the right workflow?** This one is for your team's own Open edX project. When the ticket's repository is somebody else's
+(`gh repo view <owner>/<repo> --json viewerPermission` says `READ`), or is not part of an Open edX project, stop and name
+`/openedx:contribute <issue link>`. Otherwise read `${CLAUDE_SKILL_DIR}/profiles/openedx.md` in full: it holds what is particular to
+Open edX on Tutor. Save `profile` as `openedx`.
 
 For a GitHub URL: `gh issue view <url> --comments`. Look for an open PR or a branch that already covers it. Then show, in a few
 lines:
@@ -262,8 +261,8 @@ same check, stop: report what you tried and what you think is wrong.
 
 Go on only when `stage.py --done e2e --start pr` starts it. If it lists a `FAIL`, fix the code and go back to step 6.
 
-Follow the Commits and Pull request text sections of the `openedx:guidelines` skill. Do what the profile says under
-Contribution, push the branch, and run `gh pr create --draft` into `<base>`, linked to the ticket. Use the repository's PR template if it has one, and include:
+Follow the Commits and Pull request text sections of the `openedx:guidelines` skill. Push the branch to
+`origin`, and run `gh pr create --draft` into `<base>`, linked to the ticket. Use the repository's PR template if it has one, and include:
 
 - What changed and why, the design that was rejected, and the assumptions from the plan.
 - **Proof:** a table built from `verification.json`: each requirement and check with its result and evidence, and the

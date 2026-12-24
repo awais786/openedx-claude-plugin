@@ -63,7 +63,3 @@ Their ids in `verification.json`: `migrations` and `studio_tests`.
 Run the `openedx:e2e` skill with the worktree and the task folder. It checks the requirements on a throwaway LMS and Studio and
 deletes its test data. It is `BLOCKED` when the servers cannot start or the change needs a migration: they share the dev
 database, which is never migrated.
-
-## Contribution
-
-The team's own repositories: push the branch to `origin` and open the draft pull request without asking.

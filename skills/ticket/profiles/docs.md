@@ -45,8 +45,3 @@ the developer's waiver.
 ## End to end
 
 Read each changed place as a reader would, from the top of its section, and follow its links.
-
-## Contribution
-
-A repository of the developer's team: push the branch to `origin` and open the draft pull request without asking. Any other:
-`other-peoples-projects.md` in this folder.
