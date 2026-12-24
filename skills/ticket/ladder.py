@@ -1,12 +1,14 @@
 """Show how far a ticket is, as one line: #10  ✔ define → ▶ learn → ○ research ... Standard library only.
 
     python3 ladder.py <task-folder>   # one ticket, without colours
+    python3 ladder.py <task-folder> --final   # one stage per line, with its time, cost and reason, for the end of a run
     python3 ladder.py                 # as Claude Code's status line: reads its JSON (session_id, cwd) on standard input
 
 As a status line it shows the ticket this session runs (its id is in `sessions` in task.json), otherwise the newest
 unfinished ticket of the workspace the session is in, otherwise nothing. It only reads files.
 """
 
+import datetime
 import glob
 import json
 import os
@@ -19,26 +21,70 @@ WAITING = {"AWAITING_APPROVAL": "waiting for approval", "BLOCKED": "blocked"}
 GREEN, YELLOW, DIM = "32", "1;33", "2"
 
 
-def ladder(task, color=True):
-    stages = task.get("stages")
-    stages = stages if isinstance(stages, dict) else {}
-    waiting = WAITING.get(task.get("state"))
-    parts, current = [], False
+def _dict(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _marks(task):
+    """(mark, stage name, colour) of every stage."""
+    out, current = [], False
     for name in STAGES:
-        stage = stages.get(name)
-        status = stage.get("status") if isinstance(stage, dict) else None
+        status = _dict(_dict(task.get("stages")).get(name)).get("status")
         if status == "done":
-            mark, style = "✔", GREEN
+            out.append(("✔", name, GREEN))
         elif status == "skipped":
-            mark, style = "–", DIM
+            out.append(("–", name, DIM))
         elif not current:
-            mark, style, current = "⏸" if waiting else "▶", YELLOW, True
+            out.append(("⏸" if WAITING.get(task.get("state")) else "▶", name, YELLOW))
+            current = True
         else:
-            mark, style = "○", DIM
-        parts.append(f"\033[{style}m{mark} {name}\033[0m" if color else f"{mark} {name}")
-    number = re.search(r"/issues/(\d+)", str(task.get("ticket")))
-    line = (f"#{number.group(1)}  " if number else "") + " → ".join(parts)
-    return f"{line}  {waiting}" if waiting else line
+            out.append(("○", name, DIM))
+    return out
+
+
+def _number(task):
+    found = re.search(r"/issues/(\d+)", str(task.get("ticket")))
+    return f"#{found.group(1)}" if found else ""
+
+
+def ladder(task, color=True):
+    parts = [f"\033[{style}m{mark} {name}\033[0m" if color else f"{mark} {name}" for mark, name, style in _marks(task)]
+    return "  ".join(filter(None, (_number(task), " → ".join(parts), WAITING.get(task.get("state")))))
+
+
+def _minutes(stage):
+    try:
+        begin, end = (datetime.datetime.fromisoformat(stage[key].replace("Z", "+00:00"))
+                      for key in ("started_at", "finished_at"))
+        return f"{max(0, round((end - begin).total_seconds() / 60))} min"
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return ""
+
+
+def _usd(cost):
+    """The stage's dollars, the main session and its agents together; None when any part is unknown."""
+    parts = [part.get("usd") if isinstance(part, dict) else None for part in cost.values()] if isinstance(cost, dict) else []
+    known = all(isinstance(usd, (int, float)) for usd in parts)
+    return sum(parts) if parts and known else None
+
+
+def final(task):
+    """The whole ladder, one stage per line. The times are from start to finish, waiting for people included."""
+    out, total, unknown = [], 0, False
+    for mark, name, _ in _marks(task):
+        stage, usd = _dict(_dict(task.get("stages")).get(name)), _usd(_dict(task.get("cost")).get(name))
+        total += usd or 0
+        note = "" if usd is None else f"${usd:.2f}"
+        if stage.get("status") == "skipped":
+            note = f"skipped: {stage.get('reason') or 'no reason given'}"
+        elif stage.get("status") == "done" and usd is None:
+            note, unknown = "cost unknown", True
+        out.append(f"{mark} {name:<10}{_minutes(stage):>8}  {note}".rstrip())
+    waiting = WAITING.get(task.get("state"))
+    head = " ".join(filter(None, ("Ticket", _number(task), f"({waiting})" if waiting else "")))
+    foot = f"Total: {'at least ' if unknown else ''}${total:.2f}, an estimate at API prices" if total else "Total: unknown"
+    pr = [f"Pull request: {task['pr']}"] if isinstance(task.get("pr"), str) else []
+    return "\n".join([head, *out, foot, *pr])
 
 
 def _tasks(pattern):
@@ -77,7 +123,8 @@ def main(args):
     if args:
         try:
             with open(os.path.join(args[0], "task.json"), encoding="utf-8") as f:
-                print(ladder(json.load(f), color=False))
+                task = json.load(f)
+            print(final(task) if "--final" in args else ladder(task, color=False))
         except FileNotFoundError:
             print("no task.json yet")
         return

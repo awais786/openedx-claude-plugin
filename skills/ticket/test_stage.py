@@ -1,0 +1,111 @@
+"""Tests for stage.py. Run: python3 -m unittest skills/ticket/test_stage.py"""
+
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import save_task  # noqa: E402
+import stage  # noqa: E402
+
+COST = {"main": {"tokens": 10, "usd": 0.5, "unpriced_models": []}}
+
+
+class Stage(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = os.path.join(temp.name, ".tutor-agent", "local", "tasks", "app-1")
+        save_task.save(self.folder, {"ticket": "https://github.com/o/r/issues/1", "risk": "low", "state": "NEW",
+                                     "plan_version": 0, "author_association": "OWNER"})
+
+    def run_it(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = stage.main(["stage.py", self.folder, *args])
+        with open(os.path.join(self.folder, "task.json"), encoding="utf-8") as f:
+            return code, out.getvalue(), json.load(f)
+
+    def test_one_call_ends_a_stage_starts_the_next_and_shows_the_ladder(self):
+        self.run_it("--start", "define", "--session", "s1")
+        with mock.patch.object(stage, "_cost", return_value=COST):
+            code, out, task = self.run_it("--done", "define", "--start", "learn", "--session", "s1")
+        self.assertEqual(code, 0)
+        self.assertIn("✔ define → ▶ learn", out)
+        self.assertEqual((task["state"], task["sessions"], task["cost"]["define"]), ("PROJECT_ANALYSIS", ["s1"], COST))
+        self.assertTrue(task["stages"]["define"]["finished_at"] and task["stages"]["learn"]["started_at"])
+
+    def test_a_stage_that_runs_again_adds_its_cost_and_done_twice_does_not(self):
+        with mock.patch.object(stage, "_cost", return_value=COST):
+            for _ in range(2):
+                self.run_it("--start", "check")
+                self.run_it("--done", "check")
+            _, _, task = self.run_it("--done", "check")
+        self.assertEqual(task["cost"]["check"]["main"], {"tokens": 20, "usd": 1.0, "unpriced_models": []})
+
+    def test_the_cost_is_read_from_the_sessions_file(self):
+        config = os.path.join(self.folder, "claude")
+        os.makedirs(os.path.join(config, "projects", "x"))
+        with open(os.path.join(config, "projects", "x", "s1.jsonl"), "w") as f:
+            f.write(json.dumps({"type": "assistant", "timestamp": "2999-01-01T00:00:00Z", "message": {
+                "id": "m", "model": "claude-opus-5-6", "usage": {"input_tokens": 1_000_000}}}))
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": config}):
+            self.run_it("--start", "define")
+            _, _, task = self.run_it("--done", "define", "--session", "s1")
+            self.run_it("--start", "learn")
+            code, _, unknown = self.run_it("--done", "learn", "--session", "gone")
+        self.assertEqual(task["cost"]["define"]["main"]["usd"], 4)
+        self.assertEqual((code, "learn" in unknown["cost"]), (0, False))
+
+    def test_no_worktree_and_no_pr_while_the_checker_finds_problems(self):
+        for name in ("worktree", "pr"):
+            code, out, task = self.run_it("--start", name)
+            self.assertEqual(code, 1)
+            self.assertIn("no requirements", out)
+            self.assertNotIn(name, task.get("stages", {}))
+
+    def test_the_worktree_starts_when_the_checker_is_satisfied(self):
+        save_task.save(self.folder, {"requirements": ["REQ-01"], "plan_version": 1})
+        with open(os.path.join(self.folder, "plan.md"), "w") as f:
+            f.write("Plan version: 1\nREQ-01\n")
+        code, out, task = self.run_it("--start", "worktree")
+        self.assertEqual((code, task["state"]), (0, "READY_TO_BUILD"), out)
+
+    def test_a_waiting_ticket_does_not_go_on_by_itself(self):
+        for state in ("AWAITING_APPROVAL", "BLOCKED"):
+            save_task.save(self.folder, {"state": state})
+            code, out, task = self.run_it("--start", "build")
+            self.assertEqual((code, task["state"]), (1, state))
+            self.assertIn(state, out)
+
+    def test_going_back_puts_later_done_stages_back(self):
+        save_task.save(self.folder, {"stages": {"build": {"status": "done"}, "check": {"status": "done"},
+                                                "e2e": {"status": "done", "started_at": "x"},
+                                                "remember": {"status": "skipped", "reason": "x"}}})
+        _, _, task = self.run_it("--start", "check")
+        self.assertEqual({name: s["status"] for name, s in task["stages"].items()},
+                         {"build": "done", "check": "pending", "e2e": "pending", "remember": "skipped"})
+        self.assertNotIn("started_at", task["stages"]["e2e"])
+
+    def test_the_pr_is_ready_only_when_its_stage_is_done(self):
+        _, _, task = self.run_it("--done", "pr")
+        self.assertEqual(task["state"], "PR_READY")
+
+    def test_a_damaged_task_file_is_left_alone(self):
+        path = os.path.join(self.folder, "task.json")
+        with open(path, "w") as f:
+            f.write("{")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(stage.main(["stage.py", self.folder, "--start", "build"]), 1)
+        with open(path) as f:
+            self.assertEqual(f.read(), "{")
+
+
+if __name__ == "__main__":
+    unittest.main()
