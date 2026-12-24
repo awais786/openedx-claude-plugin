@@ -1,6 +1,6 @@
 ---
 name: tutor-test-agent
-description: Runs the test, lint and migration commands it is given against a worktree of an Open edX project, in a fresh Tutor container, and returns a short summary of the results. Changes no files.
+description: Runs the test, lint and migration commands it is given against a worktree, in a fresh Tutor container or through sandbox.py, and returns a short summary of the results. Changes no files.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 maxTurns: 30
