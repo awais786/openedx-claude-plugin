@@ -7,7 +7,8 @@ The container sees the worktree and a home folder of its own (/sandbox, a volume
 this machine: not your home folder, no environment variables, no Docker socket. It does see the checkout's whole .git folder, so
 use a clone made for this, not one with your own branches; one with a password or token in its settings is refused. A Python image gets a virtualenv there, first on
 PATH. Git's files are read-only, so the project cannot plant a hook or a setting that Git would run here later. A repository
-inside the worktree could still hold such settings: when there is one, before or after the command, the exit code is 3. The network is
+inside the worktree could still hold such settings, and a link in it could lead to a file of yours: when there is one, before or after
+the command, the exit code is 3. The network is
 off unless --network is given, for installing; it then reaches the internet, and what listens on this machine and its network. It never downloads an image: when one is missing it says so, and downloading is the
 developer's decision. The command runs in `sh`; the exit code is the command's.
 """
@@ -64,12 +65,38 @@ def nested(worktree, git_dir):
     return out
 
 
-def refuse_nested(worktree, git_dir):
-    found = nested(worktree, git_dir)
-    if found:
+def links_out(worktree, git_dir):
+    """Links to a file or folder of the developer: whoever edits the project's file here would change that one."""
+    inside = tuple(os.path.realpath(path) + os.sep for path in (worktree, git_dir))
+    home, out, folders = os.path.realpath(os.path.expanduser("~")) + os.sep, [], [worktree]
+    while folders:
+        try:
+            with os.scandir(folders.pop()) as entries:
+                for entry in entries:
+                    if entry.is_dir(follow_symlinks=False):
+                        folders.append(entry.path)
+                    if not entry.is_symlink():
+                        continue
+                    target = os.path.realpath(entry.path)
+                    if (target + os.sep).startswith(inside + ("/dev/",)):
+                        continue
+                    # Links to a system file, or to one that exists only in the container, do no harm.
+                    if (target + os.sep).startswith(home) or os.access(target, os.W_OK):
+                        out.append(f"{entry.path} -> {target}")
+        except PermissionError:
+            continue
+    return out
+
+
+def refuse_planted(worktree, git_dir):
+    repositories, links = nested(worktree, git_dir), links_out(worktree, git_dir)
+    if repositories:
         print("STOP: a Git repository is inside the worktree. `git status` could run its commands on this machine, so run no git "
-              "command here and show the developer:", *found, sep="\n")
-    return bool(found)
+              "command here and show the developer:", *repositories, sep="\n")
+    if links:
+        print("STOP: a link in the worktree leads to a file or folder of this machine. Read and edit nothing through it, and show the "
+              "developer:", *links, sep="\n")
+    return bool(repositories or links)
 
 
 def has_credentials(worktree):
@@ -107,7 +134,7 @@ def main(argv):
     if has_credentials(worktree):
         print("This checkout's Git settings hold a password or a token, which the project's code could read. Use a clean clone.")
         return 2
-    if refuse_nested(worktree, lines[0]):
+    if refuse_planted(worktree, lines[0]):
         return 3
     image = args.image
     if run(["docker", "image", "inspect", image]).returncode:
@@ -116,7 +143,7 @@ def main(argv):
     try:
         code = subprocess.run(docker_command(worktree, lines[0], image, args.network, command), check=False).returncode
     finally:
-        planted = refuse_nested(worktree, lines[0])
+        planted = refuse_planted(worktree, lines[0])
     return 3 if planted else code
 
 
