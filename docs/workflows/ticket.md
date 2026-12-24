@@ -170,4 +170,4 @@ Measured on tutor-contrib-campus #9 (example/campus-plugin#25, a private reposit
 $3.51, 13 minutes. **About $5 a ticket** then. That run came before the
 built-in review at `high` ($1.46) and the end-to-end step ($0.33), so expect about $7; the whole current workflow has not been
 measured. Most of the cost is code Claude reads: keep tickets small and start a new session
-per ticket. Trials are in [`experiments/`](../../experiments/).
+per ticket.

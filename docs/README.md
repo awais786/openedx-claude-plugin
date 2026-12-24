@@ -19,18 +19,9 @@ Nothing here is loaded by Claude Code: the plugin itself is in `skills/` and `ag
 |---|---|
 | [`project-knowledge.md`](project-knowledge.md) | What the plugin remembers: the installation map, the team's notes and the local notes, and how to refresh them |
 
-## Architecture
+## Older records
 
-| Page | What it covers |
-|---|---|
-| [`architecture/workflow-v2.md`](architecture/workflow-v2.md) | Spec v2.1: the decisions (section 0), and the reasons. The first release of it is built; the skills say how it works now |
-
-## History
-
-Earlier designs, kept for the record. They are not followed.
-
-| File | What it was |
-|---|---|
-| [`history/team-workflow.md`](history/team-workflow.md) | The first six-step team workflow, before the plugin's eight steps |
-| [`history/2026-12-20-robust-ticket-agent-design.md`](history/2026-12-20-robust-ticket-agent-design.md) | A design for a more robust `/code:openedx` |
-| [`history/2026-12-20-robust-ticket-agent.md`](history/2026-12-20-robust-ticket-agent.md) | Its plan, with a guard hook |
+The trials and the earlier designs were removed to keep this repository small. They are in its history:
+[`experiments/`](https://github.com/awais786/code-agent/tree/680b1d7/experiments),
+[`docs/history/`](https://github.com/awais786/code-agent/tree/680b1d7/docs/history) and
+[`docs/architecture/`](https://github.com/awais786/code-agent/tree/680b1d7/docs/architecture).
