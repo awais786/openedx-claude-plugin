@@ -36,7 +36,7 @@ class TestProfiles(unittest.TestCase):
 
     def test_the_workflow_has_no_commands_of_one_project_type(self):
         text = read(os.path.join(HERE, "SKILL.md"))
-        for word in ("tutor dev", "tutor config", "TUTOR_ROOT", "lms.envs", "Studio", "openedx:e2e"):
+        for word in ("tutor dev", "tutor config", "TUTOR_ROOT", "lms.envs", "Studio", "code:e2e"):
             self.assertNotIn(word, text)
 
 

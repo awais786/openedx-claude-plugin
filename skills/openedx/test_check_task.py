@@ -1,4 +1,4 @@
-"""Tests for check_task.py. Run: python3 -m unittest skills/ticket/test_check_task.py"""
+"""Tests for check_task.py. Run: python3 -m unittest skills/openedx/test_check_task.py"""
 
 import json
 import os

@@ -1,4 +1,4 @@
-"""Tests for ladder.py. Run: python3 -m unittest skills/ticket/test_ladder.py"""
+"""Tests for ladder.py. Run: python3 -m unittest skills/openedx/test_ladder.py"""
 
 import json
 import os

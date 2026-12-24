@@ -1,4 +1,4 @@
-"""Tests for pr_guard.py. Run: python3 -m unittest skills/ticket/test_pr_guard.py"""
+"""Tests for pr_guard.py. Run: python3 -m unittest skills/openedx/test_pr_guard.py"""
 
 import json
 import os

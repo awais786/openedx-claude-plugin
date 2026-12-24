@@ -1,7 +1,7 @@
 # Project profiles
 
-`openedx.md` holds what is particular to Open edX on Tutor, for `/openedx:ticket`. The workflow itself has no Tutor commands: stages,
-approvals, the checker, review and evidence are not a profile's business. `/openedx:opensource` has no profile: it learns each project at
+`openedx.md` holds what is particular to Open edX on Tutor, for `/code:openedx`. The workflow itself has no Tutor commands: stages,
+approvals, the checker, review and evidence are not a profile's business. `/code:opensource` has no profile: it learns each project at
 run time and keeps its own notes in the workspace.
 
 | Profile | For |

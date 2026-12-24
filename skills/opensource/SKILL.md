@@ -1,6 +1,6 @@
 ---
 name: opensource
-description: Contribute to an open source project that is not Open edX - explore its issues and choose one, learn the project at run time, reproduce, plan, fix in isolation, and open a draft pull request from your fork. For anything in Open edX, use /openedx:ticket.
+description: Contribute to an open source project that is not Open edX - explore its issues and choose one, learn the project at run time, reproduce, plan, fix in isolation, and open a draft pull request from your fork. For anything in Open edX, use /code:openedx.
 argument-hint: <owner/repo to explore its issues, or an issue link>
 disable-model-invocation: true
 ---
@@ -10,7 +10,7 @@ disable-model-invocation: true
 Contribute to: $ARGUMENTS
 
 If that is empty, ask for the project and stop. If the project is Open edX (the platform, an MFE, an XBlock, Tutor or
-one of their plugins), stop and name `/openedx:ticket <issue link>`.
+one of their plugins), stop and name `/code:openedx <issue link>`.
 
 Three things differ from your own project: the code is a stranger's, the rules are the maintainers', and everything you publish is
 public and in the developer's name.
@@ -30,12 +30,12 @@ before anything becomes public. Use `AskUserQuestion`, your recommendation first
 
 ## The shared parts
 
-This workflow and `/openedx:ticket` use the same scripts and task folder. Read "The task folder" and steps 4 to 6 in
-`${CLAUDE_SKILL_DIR}/../ticket/SKILL.md` before step 4. Read as a file, that page still shows the name CLAUDE_SKILL_DIR where a path
-belongs: there it stands for `${CLAUDE_SKILL_DIR}/../ticket`. Nothing about Tutor, its profile or end to end applies here, and where
+This workflow and `/code:openedx` use the same scripts and task folder. Read "The task folder" and steps 4 to 6 in
+`${CLAUDE_SKILL_DIR}/../openedx/SKILL.md` before step 4. Read as a file, that page still shows the name CLAUDE_SKILL_DIR where a path
+belongs: there it stands for `${CLAUDE_SKILL_DIR}/../openedx`. Nothing about Tutor, its profile or end to end applies here, and where
 the pages differ, this one wins. The stages have the same names:
 
-    python3 "${CLAUDE_SKILL_DIR}/../ticket/stage.py" <task folder> --done <stage> --start <next stage> --session ${CLAUDE_SESSION_ID}
+    python3 "${CLAUDE_SKILL_DIR}/../openedx/stage.py" <task folder> --done <stage> --start <next stage> --session ${CLAUDE_SESSION_ID}
 
 When you create `task.json`, set `fork` to `true` and `profile` to `opensource`, and save the stage `e2e` as skipped with the reason
 "not part of the open source workflow". The checker then asks for the plan's approval at every risk, for the developer's approval of the
@@ -45,7 +45,7 @@ If the task folder exists, resume: "On resume" in step 2 of the ticket workflow.
 
 ## 1. Explore the issues (`define`)
 
-**Given a project:** run the `openedx:issues` skill, show what it found, and let the developer choose. **Given an issue,** put that one
+**Given a project:** run the `code:issues` skill, show what it found, and let the developer choose. **Given an issue,** put that one
 through the same checks, and say if you saw a better one. Answer each question from `CONTRIBUTING`, the pull request template, the
 README, the issue and its timeline:
 
@@ -82,8 +82,8 @@ sources whose hash changed.
 its rough size. Then **prove the setup:** install it in the sandbox and run the project's tests before changing anything. Save the
 result in the task folder: a test that fails now failed before you.
 
-    python3 "${CLAUDE_SKILL_DIR}/../ticket/sandbox.py" <worktree> --image <image> --network -- "<install command>"
-    python3 "${CLAUDE_SKILL_DIR}/../ticket/sandbox.py" <worktree> --image <image> -- "<test command>"
+    python3 "${CLAUDE_SKILL_DIR}/../openedx/sandbox.py" <worktree> --image <image> --network -- "<install command>"
+    python3 "${CLAUDE_SKILL_DIR}/../openedx/sandbox.py" <worktree> --image <image> -- "<test command>"
 
 `--network` is for installing only. A test that needs the network, an account or a service is reported as not run. A project that cannot
 be set up this way stops here, with the reason. For a change to text only, run nothing: check each statement against its source.
@@ -92,7 +92,7 @@ be set up this way stops here, with the reason. For a change to text only, run n
 
 - **Reproduce the problem first,** in the sandbox, on the unchanged code, and keep the command and its output. If it does not happen,
   say what you tried and stop: that is worth more to the project than a guess.
-- Research with the `openedx:research` skill. Pass the issue, "not Open edX", what you learned in step 2, and the related pull requests,
+- Research with the `code:research` skill. Pass the issue, "not Open edX", what you learned in step 2, and the related pull requests,
   closed and rejected ones too, with what the maintainers said. A change belongs where their own recent fixes of this kind went.
 - Write `plan.md` as the ticket workflow says, with the table from step 1 and the reproduction. Prefer the smallest change the
   maintainers would accept: no tidying, no new dependency, no change to the public API unless the issue asks for it.
@@ -103,8 +103,8 @@ be set up this way stops here, with the reason. For a change to text only, run n
 As in the ticket workflow, with the commands you learned, and:
 
 - Branch from the project's default branch, or the one its rules name.
-- Give the `openedx:test-run` skill the full `sandbox.py` commands, never the command inside.
-- From `openedx:guidelines` follow Tests, Commits and Pull request text; the project's own style comes first. Skip its Code section.
+- Give the `code:test-run` skill the full `sandbox.py` commands, never the command inside.
+- From `code:guidelines` follow Tests, Commits and Pull request text; the project's own style comes first. Skip its Code section.
 - In `check`, run the project's whole test suite, its lint and type check, the review, and **the reproduction from step 3 again:** the
   problem must be gone. That is the evidence for its requirement.
 - There is no end to end stage. After `check`, go to step 7.

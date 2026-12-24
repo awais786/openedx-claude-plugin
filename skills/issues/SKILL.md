@@ -1,6 +1,6 @@
 ---
 name: issues
-description: Read-only look through the open issues of an open source project, to choose one worth working on. Says whether outside pull requests get merged there, drops spam and issues someone already covers, and recommends up to three. Used by /openedx:opensource, or on its own, also for Open edX repositories.
+description: Read-only look through the open issues of an open source project, to choose one worth working on. Says whether outside pull requests get merged there, drops spam and issues someone already covers, and recommends up to three. Used by /code:opensource, or on its own, also for Open edX repositories.
 argument-hint: <owner/repo, or the folder of its checkout>
 ---
 
@@ -47,5 +47,5 @@ Show:
 3. **Dropped:** the counts by reason.
 4. **How it could be reproduced:** the language, and whether it needs an account, a service or a special machine.
 
-End with the command for the recommended one: `/openedx:opensource <issue link>`, or
-`/openedx:ticket <issue link>` when the project is Open edX. Do not start it.
+End with the command for the recommended one: `/code:opensource <issue link>`, or
+`/code:openedx <issue link>` when the project is Open edX. Do not start it.

@@ -1,7 +1,7 @@
 {
-  "name": "openedx",
+  "name": "code",
   "version": "0.11.0",
-  "description": "Take an Open edX ticket to a tested pull request, in a Tutor-based project.",
+  "description": "Take an Open edX ticket, or an issue of an open source project, to a tested draft pull request.",
   "author": {
     "name": "Awais Qureshi"
   },
