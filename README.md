@@ -14,7 +14,7 @@ Take an Open edX ticket to a tested draft pull request, in a project that runs O
 | `/openedx:ticket <issue link>` | Takes the ticket to a draft pull request | A new branch and a draft PR | [Ticket workflow](docs/workflows/ticket.md) |
 | `/openedx:research <question>` | Answers a question about the code, with `path:line` references | No | [Research](docs/workflows/research.md) |
 | `/openedx:review <PR link>` | Reviews a PR with the built-in `/code-review` (high), and checks it against the plugin's coding and PR guidelines | Posts only the findings you pick | [Review](docs/workflows/review.md) |
-| `/openedx:e2e <worktree>` | Starts a throwaway LMS and Studio from the worktree's code, checks the requirements against them over HTTP, deletes its test data | Test data in your dev database (`E2E` courses, `e2e-` users), deleted at the end; never your running site | [End to end](docs/workflows/e2e.md) |
+| `/openedx:e2e <worktree>` | Starts a throwaway LMS and Studio from the worktree's code, checks the requirements against them over HTTP, deletes its test data | Test data in your dev database (`E2E` courses, `e2e-` users), deleted at the end; your running site's code and services are left alone | [End to end](docs/workflows/e2e.md) |
 | `/openedx:dashboard` | A local page of this workspace's sessions and agents: running or idle, model, turns, tokens, last tool | No: it only reads Claude Code's session files | [Dashboard](docs/workflows/dashboard.md) |
 | `/openedx:index` | Shows whether the code index is up to date and what it covers | Only after your yes | [Code index](docs/workflows/code-index.md) |
 
@@ -53,6 +53,7 @@ their own.
 | `tutor-research-agent` | Agent: Read, Grep, Glob, code index | [`agents/tutor-research-agent.md`](agents/tutor-research-agent.md) | `research` |
 | `test-run` | Skill, forked, hidden | [`skills/test-run/SKILL.md`](skills/test-run/SKILL.md) | Ticket steps 5 and 6 |
 | `tutor-test-agent` | Agent: Bash, Read, Grep, Glob, on Sonnet; changes no files (instructions) | [`agents/tutor-test-agent.md`](agents/tutor-test-agent.md) | `test-run` |
+| `pr_guard.py` | Hook, before Bash commands | [`hooks/hooks.json`](hooks/hooks.json) | Claude Code, before `git` and `gh` commands |
 | `codegraph` | MCP server | [`.mcp.json`](.mcp.json) | Claude Code, when the plugin loads |
 
 Each skill is described in [`skills/README.md`](skills/README.md). There is no README in `agents/`: Claude Code would load it
@@ -83,7 +84,9 @@ as an agent.
    `claude plugin update openedx@openedx-claude-plugin`, and restart Claude Code.
 
 5. Start Claude Code from your workspace, the folder that holds your repositories: `cd <your workspace> && claude`
-6. Build the code index: `/openedx:index setup`, then start Claude Code again.
+6. For tickets that change an MFE: Google Chrome, and the `playwright` package (`npm install -g playwright`, then set
+   `E2E_PLAYWRIGHT` to its folder, `$(npm root -g)/playwright`). The end-to-end step opens the page with them.
+7. Build the code index: `/openedx:index setup`, then start Claude Code again.
 
 ## Safety
 
@@ -93,11 +96,13 @@ as an agent.
 | The test agent runs only the commands it is given and changes no files | Its instructions only (it needs Bash); your permission prompts still apply |
 | Only you can start `/openedx:ticket` | `disable-model-invocation: true` |
 | No merge, deploy, force push or running-site changes; the stops for your approval | The instructions only: keep Claude Code's permission prompts on |
-| No code before a high-risk plan is approved for its current version; no PR with a failed or unrun check, or without a passed end-to-end run unless you waive it | `check_task.py`, which the instructions run before steps 4 and 7 |
+| No code before a high-risk plan, or any plan for a ticket from outside the project, is approved | `check_task.py`, which the instructions run before step 4 |
+| No push or PR from a ticket's worktree with a failed check, or with tests, lint, review, end to end or a requirement not passed, unless you waive it | `check_task.py`, run by a hook on `git push` and `gh pr create`. Claude writes the results it reads, so check the evidence |
 
 ## Cost
 
-About **$5 and 15 to 20 minutes a ticket** (measured on example/campus-plugin#25); a review alone about $1.50. Each
+About **$7 and 25 minutes a ticket**: an estimate from parts measured on example/campus-plugin#25, not one whole run
+(planning and building $5.11, 18 minutes; review $1.46; end to end $0.33). A review alone is about $1.50. Each
 ticket's `task.json` records what every step cost, and whether the code index was ready
 ([the task folder](docs/workflows/ticket.md#the-task-folder)). All
 trials and their numbers are in [`experiments/`](experiments/).
@@ -110,6 +115,7 @@ Run your copy instead of the installed one: `claude --plugin-dir /path/to/this/f
 ```text
 .claude-plugin/   plugin.json (name, version), marketplace.json (install from this repository)
 .mcp.json         starts the codegraph server
+hooks/            runs the ticket checks before a push or a new PR
 skills/           one folder per skill, see skills/README.md
 agents/           the research and test agents
 docs/workflows/   one page per workflow: ticket, research, review, code index

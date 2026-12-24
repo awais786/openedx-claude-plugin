@@ -3,8 +3,8 @@
 [← Back to the README](../../README.md)
 
 A local map of your code: every function and class, and what calls what, built with
-[codegraph](https://github.com/colbymchenry/codegraph). The research and review agents look code up in it first, then
-confirm with Read. Without it everything still works, using text search.
+[codegraph](https://github.com/colbymchenry/codegraph). The research agent looks code up in it first, then
+confirms with Read. Without it everything still works, using text search.
 
 ## Components
 
