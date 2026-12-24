@@ -134,12 +134,12 @@ The hook catches a skipped step, not every way out: it does not see a push insid
 
 ## Cost
 
-About **$7 and 25 minutes an Open edX ticket**: an estimate from parts measured on example/campus-plugin#25, not one whole run.
-`/code:opensource` has not been measured
-(planning and building $5.11, 18 minutes; review $1.46; end to end $0.33). A review alone is about $1.50. Each
-ticket's `task.json` records what every step cost
-([the task folder](docs/workflows/ticket.md#the-task-folder)). All
-trials and their numbers are in [`experiments/`](experiments/).
+About **$7 and 25 minutes an Open edX ticket**: an estimate from parts measured on example/campus-plugin#25, not one whole run
+(planning and building $5.11, 18 minutes; review $1.46; end to end $0.33). A review alone is about $1.50.
+`/code:opensource` has not been measured.
+
+Each run's `task.json` records what every step cost ([the task folder](docs/workflows/ticket.md#the-task-folder)). All trials and
+their numbers are in [`experiments/`](experiments/).
 
 ## Changing the plugin
 
