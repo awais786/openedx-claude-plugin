@@ -11,7 +11,7 @@ nothing.
 |---|---|---|
 | [`research`](../../skills/research/SKILL.md) | Skill, forked | The button: starts the agent in its own context with your question and the project facts |
 | [`tutor-research-agent`](../../agents/tutor-research-agent.md) | Agent, Sonnet, 60 turns | Reads the code and writes the report |
-| [`codegraph`](../../.mcp.json) | MCP server | The code index the agent looks things up in first ([Code index](code-index.md)) |
+| [`codegraph`](../../.mcp.json) | MCP server, optional | The code index the agent looks things up in first ([Code index](code-index.md)) |
 
 ## Flow
 

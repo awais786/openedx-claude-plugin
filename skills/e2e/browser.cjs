@@ -82,6 +82,7 @@ async function main(env, checksFile) {
   const failedCalls = new Set();
   const notCalled = new Set();
   const pageErrors = new Set();
+  const allowed = [];
   const runnerErrors = [];
   const started = [];
   const results = [];
@@ -162,8 +163,10 @@ async function main(env, checksFile) {
         return await route.fulfill({ status: answer.status(), headers, body });
       } catch (error) {
         // A page that is left while it waits for an answer is no mistake; anything else fails the check.
-        if (!/closed|disposed/i.test(error.message)) runnerErrors.push(`${request.method()} ${url.pathname}: ${error.message}`);
-        failedCalls.add(`no answer ${request.method()} ${url.pathname}`);
+        if (!/closed|disposed/i.test(error.message)) {
+          runnerErrors.push(`${request.method()} ${url.pathname}: ${error.message}`);
+          failedCalls.add(`no answer ${request.method()} ${url.pathname}`);
+        }
         return route.abort().catch(() => {});
       }
     });
@@ -235,6 +238,12 @@ async function main(env, checksFile) {
       },
       // Until the next open(), passes every JSON body the page sends through edit(body, path), to send what it would not.
       alter: (edit) => { change = edit; },
+      // Expects a refused call ('403 POST /api/x') or a page error that matches the pattern, and says why it is right.
+      // One that nothing expects fails the run, whatever the checks say.
+      allow: (pattern, reason) => {
+        if (!(pattern instanceof RegExp) || !reason) throw new Error('allow needs a regular expression and a reason');
+        allowed.push({ pattern: new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, '')), reason });
+      },
       // One check: it passes when run() does not throw; what run() returns is the evidence.
       check: (name, run) => { const one = runCheck(name, run); started.push(one); return one; },
     });
@@ -247,9 +256,16 @@ async function main(env, checksFile) {
     console.log('E2E hosts not called:', [...notCalled].join(', ') || 'none');
   }
   if (runnerErrors.length) console.log('E2E errors outside a check:', runnerErrors.join(' | '));
+  const unexpected = [];
+  for (const problem of [...failedCalls, ...pageErrors]) {
+    const rule = allowed.find((a) => a.pattern.test(problem));
+    if (rule) console.log(`E2E allowed: ${problem} (${rule.reason})`);
+    else unexpected.push(problem);
+  }
+  if (unexpected.length) console.log('E2E UNEXPECTED, so the run fails:', unexpected.join(' | '));
   const failed = results.filter((ok) => !ok).length;
-  console.log(`E2E RESULT ${results.length - failed} passed, ${failed} failed; screenshots in ${out}`);
-  return results.length > 0 && failed === 0 && runnerErrors.length === 0 ? 0 : 1;
+  console.log(`E2E RESULT ${results.length - failed} passed, ${failed} failed, ${unexpected.length} unexpected errors; screenshots in ${out}`);
+  return results.length > 0 && failed === 0 && runnerErrors.length === 0 && unexpected.length === 0 ? 0 : 1;
 }
 
 module.exports = { settings, destination, bundleFile, emptyUpload, playwright };

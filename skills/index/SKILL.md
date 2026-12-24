@@ -15,10 +15,10 @@ The plugin's codegraph server (`.mcp.json`) watches the files and updates the in
 It does not cover what changes between sessions (a `git pull`, a new clone) or what should be in the index at all: that is
 this skill's job.
 
-## check (the default, and step 2 of `/openedx:ticket`)
+## check (the default, and step 2 of `/openedx:ticket` when there is an index)
 
 1. `codegraph --version`. If it fails, say "codegraph is not installed; research uses Grep" and stop.
-2. `codegraph status`. If it reports no index, go to **setup**: ask first.
+2. `codegraph status`. If it reports no index, say so and that it is optional; go to **setup** only if the developer asks.
 3. `codegraph sync`: picks up changes since the last session. It takes seconds.
 4. Check the scope:
    - List what is indexed by top folder: `codegraph files --format flat --no-metadata`, counted by first path part.

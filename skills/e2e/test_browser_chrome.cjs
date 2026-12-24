@@ -49,7 +49,7 @@ after(() => { servers.forEach((s) => s.close()); fs.rmSync(folder, { recursive: 
 const STUDIO = 'http://127.0.0.1:8001';
 async function run(body, env = {}) {
   const checks = path.join(folder, `checks-${Math.random()}.cjs`);
-  fs.writeFileSync(checks, `const assert = require('node:assert'); module.exports = async ({ page, open, save, alter, check }) => {
+  fs.writeFileSync(checks, `const assert = require('node:assert'); module.exports = async ({ page, open, save, alter, allow, check }) => {
     const send = (url, method, body) => page.evaluate(([u, m, b]) => fetch(u, { method: m, body: b, credentials: 'include', headers: { 'content-type': 'application/json' } }).then((r) => r.text()), [url, method, body]);
     ${body} };`);
   const child = spawn(process.execPath, [path.join(__dirname, 'browser.cjs'), checks], {
@@ -105,6 +105,20 @@ chrome('alter may edit in place, and a mistake in it fails only its check', asyn
   assert.match(out, /FAIL mistake/);
   assert.match(out, /PASS next/);
   assert.match(out, /RESULT 2 passed, 1 failed/);
+});
+
+chrome('a refused call or a page error fails the run, unless the ticket expects it', async () => {
+  const both = `await check('looks fine', async () => { await open('/'); await send('${STUDIO}/refused', 'PUT', '{}');
+    await page.evaluate(() => { setTimeout(() => { throw new Error('broken page'); }, 0); }); await page.waitForTimeout(200); });`;
+  const refused = "allow(/^400 PUT \\/refused$/, 'the server must refuse it');";
+  const error = "allow(/broken page/, 'known, ticket 5');";
+  for (const [body, code, left] of [[both, 1, /UNEXPECTED.*400 PUT \/refused \| broken page/], [refused + both, 1, /UNEXPECTED[^\n|]*broken page/], [refused + error + both, 0, /0 unexpected/]]) {
+    const result = await run(body);
+    assert.equal(result.code, code, result.out);
+    assert.match(result.out, /RESULT 1 passed, 0 failed/);
+    assert.match(result.out, left);
+  }
+  assert.equal((await run(`allow(/x/); ${both}`)).code, 2);
 });
 
 chrome('a check without await still counts', async () => {

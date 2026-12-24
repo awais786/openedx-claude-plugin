@@ -46,7 +46,15 @@ The stages, with the `state` each one sets when it starts, are always named:
     pr (PR_READY)   remember
 
 Update `task.json` at the end of every step: its `state`, the stage as done or skipped (with the reason), and after each
-of your own commits, add it to `worktree.commits` and set `worktree.head` to it. When a stage starts, write its
+of your own commits, add it to `worktree.commits` and set `worktree.head` to it. Write `task.json` only with this script,
+never by hand: a crash cannot cut its file off, and it refuses wrong types. Give it only what changes; `--add` adds to
+lists (commits, sessions, approvals, waivers) instead of replacing them:
+
+    python3 "${CLAUDE_SKILL_DIR}/save_task.py" <task folder> [--add] <<'JSON'
+    {"state": "IMPLEMENTING", "worktree": {"head": "<commit>", "commits": ["<commit>"]}}
+    JSON
+
+When a stage starts, write its
 `stages.<name>.started_at` with `date -u +%Y-%m-%dT%H:%M:%SZ`. At its end, record what it cost, the main session and
 each agent it started, tokens and an estimated dollar figure, into `cost.<name>`:
 
@@ -116,10 +124,11 @@ win over this skill. If `CLAUDE.md` has no Open edX installation map, run the `o
   the research worker can only guess how Open edX behaves. Pass each path to the research worker in step 3.
 - Which repository needs the change, its base branch (what recent merged PRs target, not only the default branch), and how
   its CI runs tests and lint.
-- Code index: run the `openedx:index` skill (check). It syncs the index and reports what is indexed, missing and extra.
+- Code index, optional: only when the workspace has a `.codegraph/` folder. Without one, save `index` as
+  `{"status": "none"}`, and go on with Grep; do not offer to install or build it. With one, run the `openedx:index` skill
+  (check). It syncs the index and reports what is indexed, missing and extra.
   Put its report in your step 2 summary, and save it in `task.json` as `index`: `status` (`ready`, `missing` when
-  repositories the site runs are not indexed, or `none`), `files`, `synced_at` and the `missing` repositories. If there is
-  no index it asks the developer before a first one; go on with Grep meanwhile. On resume, run the check again if a
+  repositories the site runs are not indexed), `files`, `synced_at` and the `missing` repositories. On resume, run the check again if a
   repository was pulled or changed since `synced_at`.
 - What the team already knows: if `CLAUDE.md` names a `.tutor-agent/` folder, follow "Use it" in
   the `openedx:knowledge` skill. Name the entries you used in the plan.

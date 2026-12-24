@@ -3,7 +3,7 @@
 [← Back to the README](../../README.md)
 
 A local map of your code: every function and class, and what calls what, built with
-[codegraph](https://github.com/colbymchenry/codegraph). The research agent looks code up in it first, then
+[codegraph](https://github.com/colbymchenry/codegraph). When it is there, the research agent looks code up in it first, then
 confirms with Read. Without it everything still works, using text search.
 
 ## Components
@@ -14,16 +14,18 @@ confirms with Read. Without it everything still works, using text search.
 | [`codegraph`](../../.mcp.json) | MCP server | Started by the plugin; answers lookups and re-indexes files as they change |
 | `<workspace>/.codegraph/` | Local database | The index itself; costs no Claude tokens |
 
-## Why use it
+## Is it worth it?
 
-- **Fewer lookups.** On ticket #9 research needed 57 lookups with the index and 83 without; the plan cost $1.60 instead of
-  $1.85.
+Not proven, so it is optional and off until you set it up. What it can give:
+
 - **Who calls what, in one step,** where a text search can miss calls made under another name.
 - **A health check of the workspace.** On the first real workspace it found a repository that is not installed but has the
   same app name as the installed one, which could have sent research to the wrong code.
-- **No cost and no upkeep.** Built and updated on your machine, without Claude tokens.
+- **No tokens to build it.** Built and updated on your machine.
 
-Honest limit: across two tickets the saving was not steady (one 14% cheaper, one 46% dearer).
+What was measured, one run each: one ticket was 14% cheaper with it, one 46% dearer. The agent used it for only 1 of 57
+and 2 of 47 lookups, so neither number says much about the index
+([experiment 05](../../experiments/05-codegraph/results.md)).
 
 ## How to run it
 
@@ -32,7 +34,7 @@ Honest limit: across two tickets the saving was not steady (one 14% cheaper, one
 | Install, once per machine | `npm install -g @colbymchenry/codegraph` | 1 minute |
 | Build, once per workspace | `/openedx:index setup`: shows the `.gitignore` lines it will add and builds after your yes. Then start Claude Code again | Seconds for plugin repositories; about 20 minutes with `edx-platform` inside the workspace |
 | See its state | `/openedx:index` | 20 seconds |
-| Keep it up to date | Nothing: the server updates it as files change, and step 2 of every ticket syncs it | Seconds |
+| Keep it up to date | Nothing: the server updates it as files change, and step 2 of a ticket syncs it | Seconds |
 | After adding, moving or removing a repository | `/openedx:index rebuild` | Like the first build |
 
 By hand, in the workspace: `codegraph init .`, `codegraph sync`, `codegraph status`.

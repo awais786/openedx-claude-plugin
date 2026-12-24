@@ -25,7 +25,7 @@ Take an Open edX ticket to a tested draft pull request, in a project that runs O
                    │                                                           │
                    ├─ step 3 ─► /openedx:research ─► tutor-research-agent ─────┤ looks up
                    │                                  (read-only, Sonnet)      ▼
-                   │                                        codegraph code index (local)
+                   │                                        codegraph code index (optional)
                    ├─ steps 5, 6 ─► test-run ─► tutor-test-agent (Sonnet): runs tests, lint
                    │
                    ├─ step 6 ─► /openedx:review ─► built-in /code-review (high)
@@ -41,7 +41,7 @@ their own.
 
 | Component | Type | File | Started by |
 |---|---|---|---|
-| `ticket` | Skill, plus `check_task.py`, `task_cost.py` and `ladder.py` | [`skills/ticket/SKILL.md`](skills/ticket/SKILL.md) | You only |
+| `ticket` | Skill, plus `check_task.py`, `save_task.py`, `task_cost.py` and `ladder.py` | [`skills/ticket/SKILL.md`](skills/ticket/SKILL.md) | You only |
 | `research` | Skill, forked | [`skills/research/SKILL.md`](skills/research/SKILL.md) | You, or ticket step 3 |
 | `review` | Skill | [`skills/review/SKILL.md`](skills/review/SKILL.md) | You, or ticket step 6 |
 | `index` | Skill | [`skills/index/SKILL.md`](skills/index/SKILL.md) | You, or ticket step 2 |
@@ -54,7 +54,7 @@ their own.
 | `test-run` | Skill, forked, hidden | [`skills/test-run/SKILL.md`](skills/test-run/SKILL.md) | Ticket steps 5 and 6 |
 | `tutor-test-agent` | Agent: Bash, Read, Grep, Glob, on Sonnet; changes no files (instructions) | [`agents/tutor-test-agent.md`](agents/tutor-test-agent.md) | `test-run` |
 | `pr_guard.py` | Hook, before Bash commands | [`hooks/hooks.json`](hooks/hooks.json) | Claude Code, before `git` and `gh` commands |
-| `codegraph` | MCP server | [`.mcp.json`](.mcp.json) | Claude Code, when the plugin loads |
+| `codegraph` | MCP server, optional | [`.mcp.json`](.mcp.json) | Claude Code, when the plugin loads |
 
 Each skill is described in [`skills/README.md`](skills/README.md). There is no README in `agents/`: Claude Code would load it
 as an agent.
@@ -70,8 +70,7 @@ as an agent.
      "$(tutor config printvalue EDX_PLATFORM_REPOSITORY)" ../edx-platform
    ```
 
-3. Install the code index tool: `npm install -g @colbymchenry/codegraph`
-4. Install the plugin. In Claude Code:
+3. Install the plugin. In Claude Code:
 
    ```text
    /plugin install openedx --marketplace awais786/openedx-claude-plugin
@@ -83,10 +82,13 @@ as an agent.
    To get a newer version later: `claude plugin marketplace update openedx-claude-plugin`, then
    `claude plugin update openedx@openedx-claude-plugin`, and restart Claude Code.
 
-5. Start Claude Code from your workspace, the folder that holds your repositories: `cd <your workspace> && claude`
-6. For tickets that change an MFE: Google Chrome, and the `playwright` package (`npm install -g playwright`, then set
+4. Start Claude Code from your workspace, the folder that holds your repositories: `cd <your workspace> && claude`
+5. For tickets that change an MFE: Google Chrome, and the `playwright` package (`npm install -g playwright`, then set
    `E2E_PLAYWRIGHT` to its folder, `$(npm root -g)/playwright`). The end-to-end step opens the page with them.
-7. Build the code index: `/openedx:index setup`, then start Claude Code again.
+
+**Optional: a code index.** Research works without it, with text search. Two trials showed no steady saving
+([Code index](docs/workflows/code-index.md)). To try it: `npm install -g @colbymchenry/codegraph`, then
+`/openedx:index setup`, and start Claude Code again. Without it, `/mcp` shows the `codegraph` server as failed: that is harmless.
 
 ## Safety
 
