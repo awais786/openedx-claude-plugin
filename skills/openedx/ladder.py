@@ -124,9 +124,13 @@ def main(args):
         try:
             with open(os.path.join(args[0], "task.json"), encoding="utf-8") as f:
                 task = json.load(f)
+            if not isinstance(task, dict):
+                raise ValueError("not a JSON object")
             print(final(task) if "--final" in args else ladder(task, color=False))
         except FileNotFoundError:
             print("no task.json yet")
+        except ValueError as error:
+            print(f"task.json cannot be read: {error}")
         return
     try:
         data = json.load(sys.stdin)

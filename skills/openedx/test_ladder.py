@@ -122,6 +122,13 @@ class Find(unittest.TestCase):
         out = self.run_script(str(self.workspace))
         self.assertEqual((out.returncode, out.stdout, out.stderr), (0, "no task.json yet\n", ""))
 
+    def test_a_damaged_task_json_is_named(self):
+        for text in ("{", "[]"):
+            (self.workspace / "task.json").write_text(text)
+            out = self.run_script(str(self.workspace), "--final")
+            self.assertEqual((out.returncode, out.stderr), (0, ""))
+            self.assertIn("task.json cannot be read", out.stdout)
+
     def test_prints_nothing_when_there_is_no_ticket_or_bad_input(self):
         for stdin in (json.dumps({"session_id": "s", "cwd": str(self.root / "other")}), "", "[]", "{"):
             out = self.run_script(stdin=stdin)

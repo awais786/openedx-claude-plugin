@@ -4,8 +4,8 @@
 
 --done marks a stage done, with the time and what it cost since it started. --start marks a stage as the current one, with
 the time, sets the ticket's `state` and adds the session; stages after it that were done go back to pending. Before
-`worktree` and `pr` it runs check_task.py, and does not start the stage when that finds problems. It prints the problems, or
-the ladder. Either option may be left out.
+`worktree`, `build` and `pr` it runs check_task.py, and does not start the stage when that finds problems; these three cannot be done
+without having started. It prints the problems, or the ladder. Either option may be left out.
 """
 
 import argparse
@@ -21,7 +21,7 @@ import task_cost  # noqa: E402
 
 STATE = {"define": "UNDERSTANDING", "learn": "PROJECT_ANALYSIS", "research": "RESEARCHING", "plan": "PLANNING",
          "worktree": "READY_TO_BUILD", "build": "IMPLEMENTING", "check": "VERIFYING", "e2e": "VERIFYING"}
-GATE = {"worktree": "build", "pr": "pr"}
+GATE = {"worktree": "build", "build": "build", "pr": "pr"}
 
 
 def _now():
@@ -55,8 +55,13 @@ def finish(folder, task, name, session):
     stage = (task.get("stages") or {}).get(name) or {}
     if stage.get("status") == "done":
         return []  # already counted
+    if name in GATE and not stage.get("started_at"):
+        return [f"{name} was never started, so nothing was checked: run --start {name} first"]
     change = {"stages": {name: {"status": "done", "finished_at": _now()}}}
-    spent = _cost(folder, session, stage.get("started_at"))
+    # The stage may have started in another session, before a wait for people.
+    spent = {}
+    for one in {session, stage.get("session")} - {None}:
+        spent = _plus(spent, _cost(folder, one, stage.get("started_at")) or {})
     if spent:
         change["cost"] = {name: _plus((task.get("cost") or {}).get(name), spent)}
     if name == "pr":
@@ -79,6 +84,7 @@ def start(folder, task, name, session):
         change["state"] = STATE[name]
     if session:
         change["sessions"] = [session]
+        change["stages"][name]["session"] = session
     return save_task.save(folder, change, add=True)
 
 

@@ -138,7 +138,7 @@ Until then keep the worktree and the task folder: resuming needs both, and witho
 The ladder has ten stages for the eight steps: `research` and `plan` are both step 3, `check` and `e2e` both step 6.
 
 `✔` done, `–` skipped, `▶` now, `⏸` waiting for people, `○` to do. One script, `skills/openedx/stage.py`, ends a stage and starts
-the next: it saves the times, the state and the cost, runs the checker before the worktree and the pull request, and prints
+the next: it saves the times, the state and the cost, runs the checker before the worktree, the build and the pull request, and prints
 this line.
 
 When a run ends or stops for you, Claude shows the whole ladder once (`ladder.py <task folder> --final`), for example:

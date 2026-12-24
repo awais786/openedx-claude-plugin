@@ -47,7 +47,7 @@ Rules for the whole run:
 
     python3 "${CLAUDE_SKILL_DIR}/stage.py" <task folder> --done <stage> --start <next stage> --session ${CLAUDE_SESSION_ID}
 
-It saves the times, the state and what the stage cost, and prints the ladder. Before `worktree` and `pr` it runs the
+It saves the times, the state and what the stage cost, and prints the ladder. Before `worktree`, `build` and `pr` it runs the
 checker, and does not start the stage while there are problems.
 
 **Save anything else** with the next script, never by hand. Give it only what changes; `--add` adds to lists (commits,

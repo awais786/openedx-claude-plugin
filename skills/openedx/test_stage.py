@@ -43,9 +43,9 @@ class Stage(unittest.TestCase):
     def test_a_stage_that_runs_again_adds_its_cost_and_done_twice_does_not(self):
         with mock.patch.object(stage, "_cost", return_value=COST):
             for _ in range(2):
-                self.run_it("--start", "check")
-                self.run_it("--done", "check")
-            _, _, task = self.run_it("--done", "check")
+                self.run_it("--start", "check", "--session", "s1")
+                self.run_it("--done", "check", "--session", "s1")
+            _, _, task = self.run_it("--done", "check", "--session", "s1")
         self.assertEqual(task["cost"]["check"]["main"], {"tokens": 20, "usd": 1.0, "unpriced_models": []})
 
     def test_the_cost_is_read_from_the_sessions_file(self):
@@ -62,8 +62,19 @@ class Stage(unittest.TestCase):
         self.assertEqual(task["cost"]["define"]["main"]["usd"], 4)
         self.assertEqual((code, "learn" in unknown["cost"]), (0, False))
 
-    def test_no_worktree_and_no_pr_while_the_checker_finds_problems(self):
-        for name in ("worktree", "pr"):
+    def test_the_cost_of_a_stage_that_two_sessions_worked_on_is_both(self):
+        def cost(_, session, __):
+            return {"s1": COST, "s2": COST}.get(session)
+        with mock.patch.object(stage, "_cost", side_effect=cost):
+            self.run_it("--start", "plan", "--session", "s1")
+            _, _, task = self.run_it("--done", "plan", "--session", "s2")
+            self.assertEqual(task["cost"]["plan"]["main"]["usd"], 1.0)
+            self.run_it("--start", "learn", "--session", "s2")
+            _, _, task = self.run_it("--done", "learn", "--session", "s2")
+            self.assertEqual(task["cost"]["learn"]["main"]["usd"], 0.5)
+
+    def test_nothing_is_built_or_published_while_the_checker_finds_problems(self):
+        for name in ("worktree", "build", "pr"):
             code, out, task = self.run_it("--start", name)
             self.assertEqual(code, 1)
             self.assertIn("no requirements", out)
@@ -93,8 +104,15 @@ class Stage(unittest.TestCase):
         self.assertNotIn("started_at", task["stages"]["e2e"])
 
     def test_the_pr_is_ready_only_when_its_stage_is_done(self):
+        save_task.save(self.folder, {"stages": {"pr": {"status": "pending", "started_at": "2026-12-24T10:00:00Z"}}})
         _, _, task = self.run_it("--done", "pr")
         self.assertEqual(task["state"], "PR_READY")
+
+    def test_a_checked_stage_cannot_be_done_without_having_started(self):
+        for name in ("worktree", "build", "pr"):
+            code, out, task = self.run_it("--done", name)
+            self.assertEqual((code, task["state"], task.get("stages")), (1, "NEW", None), name)
+            self.assertIn("never started", out)
 
     def test_a_damaged_task_file_is_left_alone(self):
         path = os.path.join(self.folder, "task.json")

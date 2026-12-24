@@ -98,5 +98,6 @@ Once the pull request is merged or closed, ask Claude to clean up: `sandbox.py <
 | The project's code sees only its worktree and its clone, and cannot change the clone's Git settings | `sandbox.py`, when it is used; that it is always used, on a clean clone, is an instruction |
 | A checkout with a password or token in its Git settings is refused | `sandbox.py` |
 | A Git repository that the project's code leaves in the worktree stops the run: Git could run its commands on your machine | `sandbox.py`, exit code 3 |
+| A link in the worktree to one of your own files stops the run too: editing the project's file would change yours | `sandbox.py`, exit code 3 |
 | No image is downloaded by itself | `sandbox.py` |
 | No comment without your yes | Instructions only: keep the permission prompts on |

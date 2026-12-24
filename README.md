@@ -171,6 +171,7 @@ about $1.50. `/code:opensource` has not been measured. Each run saves what it co
 | A push is refused with a list of problems | It is the hook. Let Claude fix what is listed, or answer its question |
 | `The image ... is not on this machine, or Docker is not running` | Start Docker, or say yes to the download |
 | `STOP: a Git repository is inside the worktree` | Run no `git` command there; look at the path it names first |
+| `STOP: a link in the worktree leads to a file or folder of this machine` | Edit nothing in the worktree until you removed that link |
 | End to end finds `e2e-` containers, or ports 8100 and 8101 in use | Another run is going on, or was cut off: check before you stop it |
 
 ## Changing the plugin
@@ -183,7 +184,7 @@ python3 skills/dashboard/test_serve.py
 node --test skills/e2e/test_browser.cjs
 ```
 
-There is no CI, so run these before a pull request. To release, raise `version` in both files under `.claude-plugin/`: without it,
+GitHub runs all but the first two on every pull request. To release, raise `version` in both files under `.claude-plugin/`: without it,
 installed copies may not update.
 
 | Folder | What is in it |
