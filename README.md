@@ -16,16 +16,12 @@ Take an Open edX ticket to a tested draft pull request, in a project that runs O
 | `/openedx:review <PR link>` | Reviews a PR with the built-in `/code-review` (high), and checks it against the plugin's coding and PR guidelines | Posts only the findings you pick | [Review](docs/workflows/review.md) |
 | `/openedx:e2e <worktree>` | Starts a throwaway LMS and Studio from the worktree's code, checks the requirements against them over HTTP, deletes its test data | Test data in your dev database (`E2E` courses, `e2e-` users), deleted at the end; your running site's code and services are left alone | [End to end](docs/workflows/e2e.md) |
 | `/openedx:dashboard` | A local page of this workspace's sessions and agents: running or idle, model, turns, tokens, last tool | No: it only reads Claude Code's session files | [Dashboard](docs/workflows/dashboard.md) |
-| `/openedx:index` | Shows whether the code index is up to date and what it covers | Only after your yes | [Code index](docs/workflows/code-index.md) |
 
 ## How it fits together
 
 ```
-  /openedx:ticket ─┬─ step 2 ─► /openedx:index ────────────────────────────────┐
-                   │                                                           │
-                   ├─ step 3 ─► /openedx:research ─► tutor-research-agent ─────┤ looks up
-                   │                                  (read-only, Sonnet)      ▼
-                   │                                        codegraph code index (optional)
+  /openedx:ticket ─┬─ step 3 ─► /openedx:research ─► tutor-research-agent (read-only, Sonnet)
+                   │
                    ├─ steps 5, 6 ─► test-run ─► tutor-test-agent (Sonnet): runs tests, lint
                    │
                    ├─ step 6 ─► /openedx:review ─► built-in /code-review (high)
@@ -34,8 +30,7 @@ Take an Open edX ticket to a tested draft pull request, in a project that runs O
 ```
 
 The ticket workflow writes and fixes code in your session, under your permission prompts. Research and test runs go to
-separate agents on Sonnet with a fresh context. `/openedx:research`, `/openedx:review` and `/openedx:index` also work on
-their own.
+separate agents on Sonnet with a fresh context. `/openedx:research` and `/openedx:review` also work on their own.
 
 ## Components
 
@@ -44,17 +39,15 @@ their own.
 | `ticket` | Skill, plus `check_task.py`, `save_task.py`, `task_cost.py` and `ladder.py` | [`skills/ticket/SKILL.md`](skills/ticket/SKILL.md) | You only |
 | `research` | Skill, forked | [`skills/research/SKILL.md`](skills/research/SKILL.md) | You, or ticket step 3 |
 | `review` | Skill | [`skills/review/SKILL.md`](skills/review/SKILL.md) | You, or ticket step 6 |
-| `index` | Skill | [`skills/index/SKILL.md`](skills/index/SKILL.md) | You, or ticket step 2 |
 | `project-intelligence` | Skill, hidden | [`skills/project-intelligence/SKILL.md`](skills/project-intelligence/SKILL.md) | Ticket step 2, first run |
 | `dashboard` | Skill, Haiku, plus `serve.py` | [`skills/dashboard/SKILL.md`](skills/dashboard/SKILL.md) | You |
 | `e2e` | Skill, Sonnet | [`skills/e2e/SKILL.md`](skills/e2e/SKILL.md) | You, or ticket step 6 |
 | `guidelines` | Skill, hidden | [`skills/guidelines/SKILL.md`](skills/guidelines/SKILL.md) | Ticket steps 5 and 7, and `review` |
 | `knowledge` | Skill, hidden | [`skills/knowledge/SKILL.md`](skills/knowledge/SKILL.md) | Ticket steps 2 and 8 |
-| `tutor-research-agent` | Agent: Read, Grep, Glob, code index | [`agents/tutor-research-agent.md`](agents/tutor-research-agent.md) | `research` |
+| `tutor-research-agent` | Agent: Read, Grep, Glob | [`agents/tutor-research-agent.md`](agents/tutor-research-agent.md) | `research` |
 | `test-run` | Skill, forked, hidden | [`skills/test-run/SKILL.md`](skills/test-run/SKILL.md) | Ticket steps 5 and 6 |
 | `tutor-test-agent` | Agent: Bash, Read, Grep, Glob, on Sonnet; changes no files (instructions) | [`agents/tutor-test-agent.md`](agents/tutor-test-agent.md) | `test-run` |
 | `pr_guard.py` | Hook, before Bash commands | [`hooks/hooks.json`](hooks/hooks.json) | Claude Code, before `git` and `gh` commands |
-| `codegraph` | MCP server, optional | [`.mcp.json`](.mcp.json) | Claude Code, when the plugin loads |
 
 Each skill is described in [`skills/README.md`](skills/README.md). There is no README in `agents/`: Claude Code would load it
 as an agent.
@@ -86,9 +79,8 @@ as an agent.
 5. For tickets that change an MFE: Google Chrome, and the `playwright` package (`npm install -g playwright`, then set
    `E2E_PLAYWRIGHT` to its folder, `$(npm root -g)/playwright`). The end-to-end step opens the page with them.
 
-**Optional: a code index.** Research works without it, with text search. Two trials showed no steady saving
-([Code index](docs/workflows/code-index.md)). To try it: `npm install -g @colbymchenry/codegraph`, then
-`/openedx:index setup`, and start Claude Code again. Without it, `/mcp` shows the `codegraph` server as failed: that is harmless.
+**No code index:** in a small trial it made research no cheaper and no clearly better than text search, so the plugin does not
+use one ([experiment 11](experiments/11-research-cost/README.md)).
 
 ## Safety
 
@@ -105,7 +97,7 @@ as an agent.
 
 About **$7 and 25 minutes a ticket**: an estimate from parts measured on example/campus-plugin#25, not one whole run
 (planning and building $5.11, 18 minutes; review $1.46; end to end $0.33). A review alone is about $1.50. Each
-ticket's `task.json` records what every step cost, and whether the code index was ready
+ticket's `task.json` records what every step cost
 ([the task folder](docs/workflows/ticket.md#the-task-folder)). All
 trials and their numbers are in [`experiments/`](experiments/).
 
@@ -116,11 +108,10 @@ Run your copy instead of the installed one: `claude --plugin-dir /path/to/this/f
 
 ```text
 .claude-plugin/   plugin.json (name, version), marketplace.json (install from this repository)
-.mcp.json         starts the codegraph server
 hooks/            runs the ticket checks before a push or a new PR
 skills/           one folder per skill, see skills/README.md
 agents/           the research and test agents
-docs/workflows/   one page per workflow: ticket, research, review, code index
+docs/workflows/   one page per workflow: ticket, research, review, end to end, dashboard
 docs/history/     earlier designs, kept for the record
 experiments/      trials of the workflow and their results
 LICENSE           MIT

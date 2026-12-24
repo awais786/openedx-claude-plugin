@@ -22,8 +22,6 @@ task.json
                    a waiver counts only for its plan version
     worktree       optional {"path", "branch", "base", "head", "commits"}: base is the commit the run started from, head
                    the commit saved at the last step, commits the ones this run made
-    index          optional, the /openedx:index report: {"status": "ready" | "missing" | "none", "files": N,
-                   "synced_at": "<time>", "missing": [...]}
     sessions       optional [session id], the Claude Code sessions that worked on the ticket (ladder.py)
     cost           optional {"<stage>": <task_cost.py output for that stage>}
 
@@ -50,7 +48,6 @@ STATES = {"NEW", "UNDERSTANDING", "PROJECT_ANALYSIS", "RESEARCHING", "PLANNING",
 RISKS = {"low", "medium", "high", "critical"}
 RESULTS = {"PASS", "FAIL", "NOT_APPLICABLE", "BLOCKED", "NOT_RUN"}
 STAGES = {"build", "pr"}
-INDEX = {"ready", "missing", "none"}
 REQUIRED_CHECKS = ("unit_tests", "lint", "review", "e2e")
 STOPPED = {"AWAITING_APPROVAL", "BLOCKED", "FAILED", "CANCELLED"}
 FINISHED_FOR_PR = ("build", "check", "e2e")
@@ -164,9 +161,6 @@ def _task_problems(task, plan, repo, stage):
     version = task.get("plan_version")
     if not isinstance(version, int) or isinstance(version, bool):
         out.append("task.json: plan_version must be a whole number")
-    index = task.get("index")
-    if index is not None and (not isinstance(index, dict) or index.get("status") not in tuple(INDEX)):
-        out.append(f"task.json: index status must be one of {sorted(INDEX)}")
     for name, st in (task.get("stages") or {}).items():
         if st.get("status") == "skipped" and not st.get("reason"):
             out.append(f"task.json: stage {name} was skipped without a reason")

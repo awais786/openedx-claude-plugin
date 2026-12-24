@@ -32,8 +32,8 @@ class Save(unittest.TestCase):
         self.assertEqual(os.listdir(self.folder), ["task.json"])
 
     def test_null_removes_lists_replace_and_add_appends_once(self):
-        save_task.save(self.folder, {"index": {"status": "none"}, "worktree": {"commits": ["a"]}, "requirements": ["REQ-01"]})
-        save_task.save(self.folder, {"index": None, "requirements": ["REQ-02"]})
+        save_task.save(self.folder, {"cost": {"plan": {}}, "worktree": {"commits": ["a"]}, "requirements": ["REQ-01"]})
+        save_task.save(self.folder, {"cost": None, "requirements": ["REQ-02"]})
         save_task.save(self.folder, {"worktree": {"commits": ["a", "b"], "head": "b"}}, add=True)
         self.assertEqual(self.read(), {"worktree": {"commits": ["a", "b"], "head": "b"}, "requirements": ["REQ-02"]})
 
