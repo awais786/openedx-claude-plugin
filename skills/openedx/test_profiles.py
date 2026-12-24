@@ -34,6 +34,16 @@ class TestProfiles(unittest.TestCase):
         for path in self.profiles:
             self.assertIn(f"({os.path.basename(path)})", self.contract)
 
+    def test_each_workflow_stands_on_its_own(self):
+        skills = os.path.dirname(HERE)
+        pages = {name: read(os.path.join(skills, name, "SKILL.md")) for name in ("openedx", "opensource")}
+        self.assertNotIn("opensource/SKILL.md", pages["openedx"])
+        self.assertNotIn("openedx/SKILL.md", pages["opensource"])
+        self.assertNotIn("ticket workflow", pages["opensource"])
+        for name, page in pages.items():  # what the checker and the hook ask for is explained on both
+            for word in ("publish_approval", "plan_sha256", "verification.json", "failed_before", "waivers", "save_task.py", "stage.py"):
+                self.assertIn(word, page, name)
+
     def test_the_open_source_workflow_gets_no_tutor_rules(self):
         skills = os.path.dirname(HERE)
         page = read(os.path.join(skills, "opensource", "SKILL.md"))

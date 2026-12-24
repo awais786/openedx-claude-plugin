@@ -83,8 +83,10 @@ MFEs, XBlocks, Tutor and their plugins). For any other project, stop and name `/
 `${CLAUDE_SKILL_DIR}/profiles/openedx.md` in full: it holds what is particular to Open edX on Tutor. Save `profile` as `openedx`.
 
 **May you push there?** When `gh repo view <owner>/<repo> --json viewerPermission` says `READ` or `TRIAGE`, the repository is somebody
-else's: save `fork` as `true`. Then steps 1, 7 and 8 of `${CLAUDE_SKILL_DIR}/../opensource/SKILL.md` apply as well (not its stop for Open edX, its notes or its sandbox): the table
-of the project's rules, and the developer's yes before a fork, a push or a draft pull request. The plan needs approval at every risk.
+else's: save `fork` as `true`. Then the plan needs approval at every risk, and nothing becomes public without a yes: no fork, push, pull
+request or comment. Find out from `CONTRIBUTING` and the pull request template whether outside and AI-assisted work is accepted, whether AI help
+must be disclosed, and whether a CLA or DCO is needed. A rule that is not written down is unknown; name it in the plan. Only the
+developer signs a CLA or DCO. When the rules refuse the work, stop.
 
 For a GitHub URL: `gh issue view <url> --comments`. Look for an open PR or a branch that already covers it. Then show, in a few
 lines:
@@ -268,8 +270,20 @@ same check, stop: report what you tried and what you think is wrong.
 
 Go on only when `stage.py --done e2e --start pr` starts it. If it lists a `FAIL`, fix the code and go back to step 6.
 
-Follow the Commits and Pull request text sections of the `code:guidelines` skill. Push the branch to
-`origin`, in a command without a commit, merge or pull (with `fork`, to your fork, as said in step 1), and run `gh pr create --draft` into `<base>`, linked to the ticket. Use the repository's PR template if it has one, and include:
+**With `fork`,** ask first: show the title, the full text (`pr.md` in the task folder) and the diff. After the yes, save it, then start the stage:
+
+    {"publish_approval": {"head": "<the commit>", "target": "<owner>/<repo>", "fork": "<login>/<repo>", "at": "<time>"}}
+
+Run `gh repo fork <owner>/<repo> --clone=false` if there is no fork. Then these two, each as a command of its own; the hook refuses any other
+form. Every later commit needs new checks and a new yes, and then only the push:
+
+    git -C <worktree> push https://github.com/<login>/<repo>.git <the commit>:refs/heads/<branch>
+    gh pr create --draft --repo <owner>/<repo> --head <login>:<branch> --title '...' --body-file <task folder>/pr.md
+
+**Without `fork`,** push the branch to `origin`, in a command without a commit, merge or pull, and run `gh pr create --draft` into `<base>`.
+
+For both, follow the Commits and Pull request text sections of the `code:guidelines` skill, and link the ticket. Use the repository's PR
+template if it has one, and include:
 
 - What changed and why, the design that was rejected, and the assumptions from the plan.
 - **Proof:** a table built from `verification.json`: each requirement and check with its result and evidence, and the
