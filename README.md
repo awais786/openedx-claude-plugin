@@ -12,6 +12,7 @@ Take an Open edX ticket to a tested draft pull request, in a project that runs O
 | Command | What it does | Changes anything? | Details |
 |---|---|---|---|
 | `/openedx:ticket <issue link>` | Takes the ticket to a draft pull request | A new branch and a draft PR | [Ticket workflow](docs/workflows/ticket.md) |
+| `/openedx:issues <owner/repo>` | Looks through an open source project's issues and recommends up to three that are free and worth doing | No | [Skill](skills/issues/SKILL.md) |
 | `/openedx:research <question>` | Answers a question about the code, with `path:line` references | No | [Research](docs/workflows/research.md) |
 | `/openedx:review <PR link>` | Reviews a PR with the built-in `/code-review` (high), and checks it against the plugin's coding and PR guidelines | Posts only the findings you pick | [Review](docs/workflows/review.md) |
 | `/openedx:e2e <worktree>` | Starts a throwaway LMS and Studio from the worktree's code, checks the requirements against them over HTTP, deletes its test data | Test data in your dev database (`E2E` courses, `e2e-` users), deleted at the end; your running site's code and services are left alone | [End to end](docs/workflows/e2e.md) |
