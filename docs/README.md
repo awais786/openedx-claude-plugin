@@ -13,11 +13,17 @@ Nothing here is loaded by Claude Code: the plugin itself is in `skills/` and `ag
 | [`workflows/e2e.md`](workflows/e2e.md) | `/code:e2e`: the PR's code on a throwaway LMS and Studio |
 | [`workflows/dashboard.md`](workflows/dashboard.md) | `/code:dashboard`: a local page of the running sessions and agents |
 
+## Knowledge
+
+| Page | What it covers |
+|---|---|
+| [`project-knowledge.md`](project-knowledge.md) | What the plugin remembers: the installation map, the team's notes and the local notes, and how to refresh them |
+
 ## Architecture
 
 | Page | What it covers |
 |---|---|
-| [`architecture/workflow-v2.md`](architecture/workflow-v2.md) | Spec v2.1: the decisions (section 0), and what is built (the first release) or still proposed |
+| [`architecture/workflow-v2.md`](architecture/workflow-v2.md) | Spec v2.1: the decisions (section 0), and the reasons. The first release of it is built; the skills say how it works now |
 
 ## History
 
