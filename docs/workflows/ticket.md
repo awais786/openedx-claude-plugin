@@ -105,7 +105,22 @@ writes them, so read the evidence in the PR.
 
     #10  ✔ define → ✔ learn → ✔ research → ✔ plan → ✔ worktree → ▶ build → ○ check → ○ e2e → ○ pr → ○ remember
 
-`✔` done, `–` skipped, `▶` now, `⏸` waiting for people, `○` to do. Claude prints it when a stage starts and ends. To keep it
+`✔` done, `–` skipped, `▶` now, `⏸` waiting for people, `○` to do. One script, `skills/ticket/stage.py`, ends a stage and starts
+the next: it saves the times, the state and the cost, runs the checker before the worktree and the pull request, and prints
+this line.
+
+When a run ends or stops for you, Claude shows the whole ladder once (`ladder.py <task folder> --final`), for example:
+
+    Ticket #10
+    ✔ define       3 min  $0.21
+    ✔ learn        2 min  $0.18
+    ...
+    ✔ pr           4 min  $0.35
+    – remember            skipped: nothing new to keep
+    Total: $6.90, an estimate at API prices
+    Pull request: https://github.com/<owner>/<repo>/pull/11
+
+The times include waiting for you. To keep the one-line ladder
 at the bottom of the terminal, add this to `~/.claude/settings.json`, with the path of your clone of this repository (the
 installed plugin's folder changes with each version):
 
