@@ -4,9 +4,11 @@
     python3 sandbox.py <worktree> --remove      # delete this worktree's volumes
 
 The container sees the worktree and a home folder of its own (/sandbox, a volume that keeps what was installed), and nothing else of
-this machine: not your home folder, no environment variables, no Docker socket. A Python image gets a virtualenv there, first on
-PATH. Git's files are read-only, so the project cannot plant a hook or a setting that Git would run here later. The network is off
-unless --network is given, for installing. It never downloads an image: when one is missing it says so, and downloading is the
+this machine: not your home folder, no environment variables, no Docker socket. It does see the checkout's whole .git folder, so
+use a clone made for this, not one with your own branches; one with a password or token in its settings is refused. A Python image gets a virtualenv there, first on
+PATH. Git's files are read-only, so the project cannot plant a hook or a setting that Git would run here later. A repository
+inside the worktree could still hold such settings: when there is one, before or after the command, the exit code is 3. The network is
+off unless --network is given, for installing; it then reaches the internet, and what listens on this machine and its network. It never downloads an image: when one is missing it says so, and downloading is the
 developer's decision. The command runs in `sh`; the exit code is the command's.
 """
 
@@ -45,6 +47,36 @@ def run(args):
     return subprocess.run(args, capture_output=True, text=True, check=False)
 
 
+def nested(worktree, git_dir):
+    """Repositories inside the worktree, whose settings Git would follow here. A submodule's are in the read-only folder."""
+    out = []
+    for folder, _, _ in os.walk(worktree):
+        path = os.path.join(folder, ".git")  # asked of the file system, which may not see a difference in .GIT
+        if folder == worktree or not os.path.lexists(path):
+            continue
+        if os.path.isfile(path) and not os.path.islink(path):
+            with open(path, encoding="utf-8", errors="replace") as f:
+                target = f.read(4096).strip()
+            real = os.path.realpath(os.path.join(folder, target[len("gitdir:"):].strip()))
+            if target.startswith("gitdir:") and real.startswith(os.path.realpath(git_dir) + os.sep):
+                continue
+        out.append(path)
+    return out
+
+
+def refuse_nested(worktree, git_dir):
+    found = nested(worktree, git_dir)
+    if found:
+        print("STOP: a Git repository is inside the worktree. `git status` could run its commands on this machine, so run no git "
+              "command here and show the developer:", *found, sep="\n")
+    return bool(found)
+
+
+def has_credentials(worktree):
+    settings = run(["git", "-C", worktree, "config", "--local", "--list"]).stdout
+    return bool(re.search(r"://[^/\s]*:[^/\s]*@|://(?!git@)[^/\s]+@|^http\..*extraheader=|^credential\..*helper=.*store", settings, re.M | re.I))
+
+
 def remove(worktree):
     names = run(["docker", "volume", "ls", "-q", "-f", f"name={volume(worktree)}"]).stdout.split()
     names = [name for name in names if name.startswith(volume(worktree))]
@@ -72,11 +104,20 @@ def main(argv):
     if found.returncode or os.path.realpath(lines[1]) != worktree:
         print(f"{worktree} is not the top folder of a Git checkout")
         return 2
+    if has_credentials(worktree):
+        print("This checkout's Git settings hold a password or a token, which the project's code could read. Use a clean clone.")
+        return 2
+    if refuse_nested(worktree, lines[0]):
+        return 3
     image = args.image
     if run(["docker", "image", "inspect", image]).returncode:
         print(f"The image {image} is not on this machine, or Docker is not running. Ask the developer before `docker pull`.")
         return 2
-    return subprocess.run(docker_command(worktree, lines[0], image, args.network, command), check=False).returncode
+    try:
+        code = subprocess.run(docker_command(worktree, lines[0], image, args.network, command), check=False).returncode
+    finally:
+        planted = refuse_nested(worktree, lines[0])
+    return 3 if planted else code
 
 
 if __name__ == "__main__":
