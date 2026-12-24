@@ -6,15 +6,18 @@ repositories, use [`/openedx:ticket`](ticket.md).
 | | `/openedx:ticket` | `/openedx:opensource` |
 |---|---|---|
 | For | Open edX | Any other open source project |
-| Starts with | A ticket | A project (it helps choose an issue) or an issue |
+| Starts with | A ticket | Exploring the project's issues |
+| Learns from | Tutor, and the map of the installation | The project itself, at run time |
+| End to end | Throwaway LMS and Studio | None: the project's tests, and the reproduction again |
 | Before any work | Reads the installation | Checks the project's rules, and that nobody fixed it or is on it |
 | Project's code runs | In your Tutor containers | Only in a sandbox: no keys, no home folder, no network after the install |
 | Plan needs your yes | High risk, a ticket from outside, or a repository you cannot push to | Always |
 | Branch goes to | The project itself, or your fork when you cannot push there | Your fork |
 | Before the pull request | Opens the draft itself; from a fork, asks you for that exact commit | Asks you, for that exact commit |
 
-Both use the same stages, scripts, review and evidence. What is particular to a type of project is in
-[a profile](../../skills/ticket/profiles/README.md): Open edX, Python, or documentation. Another type stops the run and says so.
+Both share the scripts, the task folder, the review and the evidence. An open source project needs no profile: the run reads the project's
+own guide, build files and CI, and keeps what it learned, traps included, in `.tutor-agent/local/projects/<owner>-<repo>.md`. The next
+issue in that project starts from there. Any language works, when the project can be installed and tested in one container.
 
 ## Run it
 
