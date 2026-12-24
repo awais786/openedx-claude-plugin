@@ -117,6 +117,11 @@ module.exports = async ({ page, open, save, alter, check }) => {
 
 `alter((body, path) => newBody)` changes what the page sends until the next `open`, to see how it shows a refused save.
 
+A call the servers refuse (400 or more) and an error in the page fail the run, even when every check passes. When one is
+right, expect it before it happens: `allow(/^403 POST \/api\/x/, 'an ordinary learner may not')`, added to the arguments
+above. Match one call or message, never everything. An error that the page also has without the change may be allowed
+with that as its reason, after you have seen it there. Copy each `E2E allowed` line into the report.
+
 ```bash
 E2E_DIST=<built bundle> E2E_MFE=authoring E2E_USER=e2e-author E2E_PASSWORD="$PW" \
   node ${CLAUDE_SKILL_DIR}/browser.cjs <task folder>/e2e-checks.cjs
@@ -126,8 +131,8 @@ The bundle is the folder with the MFE's `index.html`. `E2E_MFE` is the first par
 Tutor serves from the shared site bundle. `save` returns the worst status of the saves it saw. To upload a file, use
 `setInputFiles({ name, mimeType, buffer })`: a file from disk would arrive empty, so the check fails. Set `LMS_HOST`, `CMS_HOST` and `MFE_HOST` when the site does not
 use `local.openedx.io`, and `E2E_SHOW=1` when the developer wants to watch. It needs Chrome and the `playwright` package;
-if one is missing, ask, do not install it. It passes only when it exits 0 and prints `E2E RESULT` with no failures. Look at
-the screenshots, and read "calls refused or failed": explain each one in the report. Where you can, run the same checks on
+if one is missing, ask, do not install it. It passes only when it exits 0 and prints `E2E RESULT` with no failures and no
+unexpected errors. Look at the screenshots. Where you can, run the same checks on
 the page without the change: they must fail there.
 
 Run only the scenario's steps. Change no files in the worktree, and nothing on the running site: no `tutor dev exec`, no
