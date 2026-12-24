@@ -12,8 +12,10 @@ task.json
                    DEVELOPER when the developer typed the ticket in. Anyone not in TRUSTED needs the developer's approval
     fork           true when the repository is somebody else's, so the pull request comes from a fork: the plan then needs
                    approval at every risk, and a push needs publish_approval
-    publish_approval  {"head": "<commit>", "target": "<owner>/<repo>", "at": "<time>"}: the developer's yes to publish that commit
-    profile        "openedx", or "opensource": that workflow has no end-to-end stage, so e2e needs no result
+    publish_approval  {"head": "<commit>", "target": "<owner>/<repo>", "fork": "<login>/<repo>", "at": "<time>"}: the
+                   developer's yes to push that commit to that fork, and to open the pull request in target
+    profile        "openedx", or "opensource": always somebody else's project, whatever fork says. It has no end-to-end
+                   stage, so e2e needs no result, and no reporter who must answer
     state          one of STATES; nothing may go on in one of STOPPED
     plan_version   integer, the "Plan version: N" line of plan.md
     requirements   ["REQ-01", ...], the REQ ids in plan.md, at least one
@@ -36,7 +38,9 @@ verification.json
     head           the worktree's commit the checks ran on: results of an older commit do not count
     requirements   [{"id": "REQ-01", "result": RESULT, "evidence": "...", "reason": "..."}]
     checks         [{"id": "unit_tests", "result": RESULT, "evidence": "...", "reason": "..."}], REQUIRED_CHECKS at least.
-                   A passed review also has "head", the commit it reviewed
+                   A passed review also has "head", the commit it reviewed. When tests failed before the change too, and
+                   nothing else fails, unit_tests is PASS with "failed_before": ["<test>", ...] and "baseline": the
+                   commit they were seen to fail on, which must be worktree.base
     A requirement or required check that is not PASS needs a waiver. Another check needs one when it is BLOCKED or NOT_RUN.
     A FAIL cannot be waived. When the commits change only .md and .rst files, unit_tests and e2e may be NOT_APPLICABLE
     without a waiver: this script looks at the files itself.
@@ -60,6 +64,11 @@ NOT_FOR_DOCS = ("unit_tests", "e2e")
 STOPPED = {"AWAITING_APPROVAL", "BLOCKED", "FAILED", "CANCELLED"}
 FINISHED_FOR_PR = ("build", "check", "e2e")
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR", "DEVELOPER"}
+
+
+def foreign(task):
+    """Somebody else's project: nothing is published without the developer's yes."""
+    return bool(task.get("fork")) or task.get("profile") == "opensource"
 
 
 def sha256(text):
@@ -161,8 +170,8 @@ def _publish_problems(task, repo):
     """In someone else's project a push is public, so the developer approves the exact commit."""
     given = task.get("publish_approval") or {}
     head = (repo or {}).get("head") or (task.get("worktree") or {}).get("head")
-    if not given.get("head") or not given.get("target"):
-        return ["publishing is not approved: show the pull request's text and diff, and ask the developer"]
+    if not all(isinstance(given.get(key), str) and given[key] for key in ("head", "target", "fork")):
+        return ["publishing is not approved (head, target and fork): show the pull request's text and diff, and ask the developer"]
     if given["head"] != head:
         return [f"publishing was approved for commit {str(given['head'])[:12]}, the worktree is at {str(head)[:12]}: ask again"]
     return []
@@ -173,7 +182,7 @@ def _task_problems(task, plan, repo, stage):
     if out:
         return out
     risk = task.get("risk")
-    if stage == "pr" and task.get("fork"):
+    if stage == "pr" and foreign(task):
         out += _publish_problems(task, repo)
     if risk not in RISKS:
         out.append(f"task.json: risk {risk!r} is not one of {sorted(RISKS)}")
@@ -202,8 +211,8 @@ def _task_problems(task, plan, repo, stage):
     if risk == "critical":
         out.append("risk is critical: the critical operation is not run automatically; prepare a proposal for people")
     elif risk == "high":
-        out += _approval_problems(task, plan, "high risk", True)
-    elif task.get("fork"):
+        out += _approval_problems(task, plan, "high risk", task.get("profile") != "opensource")
+    elif foreign(task):
         out += _approval_problems(task, plan, "someone else's project", False)
     elif not task.get("author_association"):
         out.append("task.json: author_association is missing, so nothing shows who wrote the ticket")
@@ -229,6 +238,18 @@ def _result_problems(kind, entry, waived, docs_only=False):
         return [f"{kind} {rid} is {result} without a reason"]
     if result == "PASS" and not entry.get("evidence"):
         return [f"{kind} {rid} is PASS without evidence"]
+    return []
+
+
+def _baseline_problems(entry, base):
+    """Tests that failed before the change are named, and were seen to fail on the commit the run started from."""
+    if "failed_before" not in entry:
+        return []
+    names = entry["failed_before"]
+    if not (isinstance(names, list) and names and all(isinstance(name, str) and name for name in names)):
+        return [f"check {entry.get('id')}: failed_before must name the tests that failed before the change"]
+    if not base or entry.get("baseline") != base:
+        return [f"check {entry.get('id')}: failed_before needs baseline, the commit worktree.base they failed on"]
     return []
 
 
@@ -265,6 +286,7 @@ def _verification_problems(task, v, repo):
         out += _result_problems("requirement", r, waived)
     for c in v.get("checks") or []:
         out += _result_problems("check", c, waived, bool((repo or {}).get("docs_only")))
+        out += _baseline_problems(c, (task.get("worktree") or {}).get("base"))
         if c.get("id") == "review" and c.get("result") == "PASS" and head and c.get("head") != head:
             out.append(f"check review is for commit {str(c.get('head'))[:12]}, the worktree is at {head[:12]}: "
                        "review the changes made since")
@@ -328,7 +350,8 @@ def _repo(task):
             code, names = _git(path, "diff", "--no-renames", "--name-only", "-z", base, head)
             files = [name for name in names.split("\0") if name]
             docs_only = code == 0 and bool(files) and all(name.lower().endswith((".md", ".rst")) for name in files)
-        dirty = bool(_git(path, "status", "--porcelain")[1])
+        # Without looking inside submodules: Git would run commands that their own settings name.
+        dirty = bool(_git(path, "status", "--porcelain", "--ignore-submodules=dirty")[1])
     except OSError as e:
         return {"error": f"git did not run: {e}"}
     return {"head": head, "new_commits": new, "all_commits": every, "base_error": bool(base) and every is None,
