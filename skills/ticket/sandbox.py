@@ -1,12 +1,13 @@
 """Run a command of an untrusted project in a container that has none of your credentials. Standard library only.
 
-    python3 sandbox.py <worktree> [--python 3.12 | --image <image>] [--network] -- <shell command>
-    python3 sandbox.py <worktree> --remove      # delete this worktree's virtualenv volumes
+    python3 sandbox.py <worktree> --image <image> [--network] -- <shell command>
+    python3 sandbox.py <worktree> --remove      # delete this worktree's volumes
 
-The container sees the worktree and a virtualenv of its own (/venv, first on PATH), and nothing else of this machine: no home
-folder, no environment variables, no Docker socket. Git's files are read-only, so the project cannot plant a hook or a setting
-that Git would run here later. The network is off unless --network is given, for installing. It never downloads an image: when
-one is missing it says so, and downloading is the developer's decision. The exit code is the command's.
+The container sees the worktree and a home folder of its own (/sandbox, a volume that keeps what was installed), and nothing else of
+this machine: not your home folder, no environment variables, no Docker socket. A Python image gets a virtualenv there, first on
+PATH. Git's files are read-only, so the project cannot plant a hook or a setting that Git would run here later. The network is off
+unless --network is given, for installing. It never downloads an image: when one is missing it says so, and downloading is the
+developer's decision. The command runs in `sh`; the exit code is the command's.
 """
 
 import argparse
@@ -18,7 +19,7 @@ import sys
 
 
 def volume(worktree, image=""):
-    name = "ticket-venv-" + hashlib.sha256(worktree.encode()).hexdigest()[:12] + "-"
+    name = "ticket-sandbox-" + hashlib.sha256(worktree.encode()).hexdigest()[:12] + "-"
     return name + re.sub(r"[^A-Za-z0-9_.]+", "-", image)
 
 
@@ -28,13 +29,16 @@ def docker_command(worktree, git_dir, image, network, command):
     if not network:
         args += ["--network", "none"]
     args += ["-v", f"{worktree}:{worktree}", "-v", f"{worktree}/.git:{worktree}/.git:ro", "-v", f"{git_dir}:{git_dir}:ro",
-             "-v", f"{volume(worktree, image)}:/venv", "-w", worktree]
-    for key, value in {"HOME": "/tmp", "PYTHONDONTWRITEBYTECODE": "1", "UV_PROJECT_ENVIRONMENT": "/venv",
+             "-v", f"{volume(worktree, image)}:/sandbox", "-w", worktree]
+    for key, value in {"HOME": "/sandbox", "PYTHONDONTWRITEBYTECODE": "1", "UV_PROJECT_ENVIRONMENT": "/sandbox/venv",
                        "UV_LINK_MODE": "copy", "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory",
                        "GIT_CONFIG_VALUE_0": "*"}.items():
         args += ["-e", f"{key}={value}"]
-    setup = "[ -x /venv/bin/python ] || python -m venv /venv || exit 125; export PATH=/venv/bin:$PATH; "
-    return args + ["--entrypoint", "bash", image, "-c", setup + command]
+    # An image may have a Python that cannot make a virtualenv, such as Node's: then the command runs without one.
+    setup = ("if command -v python3 >/dev/null && ! [ -x /sandbox/venv/bin/pip ]; then "
+             "python3 -m venv /sandbox/venv >/dev/null 2>&1 || rm -rf /sandbox/venv; fi; "
+             "[ -d /sandbox/venv ] && export PATH=/sandbox/venv/bin:$PATH; ")
+    return args + ["--entrypoint", "sh", image, "-c", setup + command]
 
 
 def run(args):
@@ -53,15 +57,14 @@ def main(argv):
     split = argv.index("--") if "--" in argv else len(argv)
     parser = argparse.ArgumentParser(description="Run an untrusted project's command in a container")
     parser.add_argument("worktree")
-    parser.add_argument("--python", default="3.12")
-    parser.add_argument("--image", help="an image that is already on this machine, instead of python:<version>")
+    parser.add_argument("--image", help="an image that is already on this machine")
     parser.add_argument("--network", action="store_true")
     parser.add_argument("--remove", action="store_true")
     args = parser.parse_args(argv[:split])
     worktree, command = os.path.realpath(args.worktree), " ".join(argv[split + 1:])
     if args.remove:
         return remove(worktree)
-    if not command:
+    if not command or not args.image:
         print(__doc__)
         return 2
     found = run(["git", "-C", worktree, "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"])
@@ -69,7 +72,7 @@ def main(argv):
     if found.returncode or os.path.realpath(lines[1]) != worktree:
         print(f"{worktree} is not the top folder of a Git checkout")
         return 2
-    image = args.image or f"python:{args.python}"
+    image = args.image
     if run(["docker", "image", "inspect", image]).returncode:
         print(f"The image {image} is not on this machine, or Docker is not running. Ask the developer before `docker pull`.")
         return 2
