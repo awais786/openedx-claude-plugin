@@ -113,6 +113,22 @@ class TestMain(unittest.TestCase):
         self.assertEqual(self.main(self.tree, "--image", "x", "--", "true")[0], 3)
         self.assertEqual(len(self.started), 1)
 
+    def test_a_link_to_a_file_of_the_developer_stops_the_run(self):
+        home, path = os.path.join(self.top, "home"), os.path.join(self.tree, "src", "setup.cfg")
+        os.makedirs(home)
+        os.makedirs(os.path.dirname(path))
+        with open(os.path.join(self.top, "file"), "w") as f:
+            f.write("mine")
+        cases = ((os.path.join(self.top, "file"), 3), (os.path.join(home, "not-there-yet"), 3), ("../../file", 3), (home, 3),
+                 (self.tree, 0), ("../README", 0), ("/sandbox/venv/bin/python", 0), ("/bin/sh", 0), ("/dev/null", 0))
+        with mock.patch.dict(os.environ, {"HOME": home}):
+            for target, wanted in cases:
+                self.during = lambda to=target: os.symlink(to, path)
+                code, out = self.main(self.tree, "--image", "x", "--", "true")
+                self.assertEqual(code, wanted, target)
+                self.assertEqual(path in out, wanted == 3, target)
+                os.unlink(path)
+
     def test_a_submodules_file_is_allowed_only_when_it_points_into_the_read_only_folder(self):
         inside = os.path.join(self.tree, "lib")
         os.makedirs(inside)

@@ -21,14 +21,19 @@ class Publishes(unittest.TestCase):
                         "(cd /w; git push)", "echo it's; git push", "gh pr new --draft", "/usr/bin/git push",
                         "bash -c 'git push fork HEAD'", "eval 'cd /w && git push'", "git -c alias.p=push p", "git send-pack x HEAD",
                         "git --config-env a=B push", "gh api repos/o/r/pulls -f title=x", "gh api -X POST repos/o/r/git/refs",
-                        "gh api repos/o/r/contents/a -XPUT --input f", "gh api graphql -f query='mutation {createPullRequest}'"):
+                        "gh api repos/o/r/contents/a -XPUT --input f", "gh api graphql -f query='mutation {createPullRequest}'",
+                        'echo "$(git push 2>&1)"', "x=`git push`", 'echo "a `git push` b"', 'bash -c "x=$(git push)"', "cat <<E\n$(git push)\nE",
+                        "bash <<'E'\ngit push\nE", "cat <<'E' | sh\ngit push\nE", "echo git push | sh",
+                        "gh pr new --body-file - <<'E'\nit's\nE", "cat > f <<'E'\nit's\nE\ngit push", "echo it's\ngit push"):
             self.assertTrue(pr_guard.publishes(command), command)
 
     def test_other_commands_are_not(self):
         for command in ("git status", "git commit -m 'fix git push'", 'git commit -m "x; git push"', "gh pr view 1",
                         "gh pr checks 1 --watch", "git stash push", "git log --grep push", "ls",
                         "gh api repos/o/r/pulls", "gh api -X GET repos/o/r/pulls -f state=open", "gh api graphql -f query='{viewer{login}}'",
-                        "gh api repos/o/r/issues/1/timeline", "bash -c 'git status'"):
+                        "gh api repos/o/r/issues/1/timeline", "bash -c 'git status'",
+                        "echo git push", "rg git push docs", "git commit -m 'fix `git push` and $(git push)'", r'echo "\$(git push)"',
+                        "git commit -F - <<'E'\ndon't `git push`\ngit push\nE", "git commit -m \"$(cat <<'E'\ndon't\ngit push\nE\n)\""):
             self.assertFalse(pr_guard.publishes(command), command)
 
 
@@ -85,9 +90,12 @@ class Guard(unittest.TestCase):
 
     def test_a_command_that_also_makes_a_commit_is_not_published(self):
         self.save("verification.json", json.dumps(self.results))
-        for before in ("git commit --amend -m x", "git pull --rebase origin main", "git merge main"):
-            r = self.run_hook(f"{before} && git push", self.worktree)
-            self.assertEqual(r.returncode, 2, before)
+        for command in ("git commit --amend -m x && git push", "git pull --rebase origin main && git push", "git merge main && git push",
+                        "git checkout -B feat/1-x other && git push", "git switch other && git push", "bash -c 'git commit -am x && git push'",
+                        "git commit -F - <<'E'\ndon't\nE\ngit push", "git commit -m \"$(cat <<'E'\ndon't\nE\n)\" && git push",
+                        'echo "$(git commit -am x)" && git push', "git commit -m it's\ngit push"):
+            r = self.run_hook(command, self.worktree)
+            self.assertEqual(r.returncode, 2, command)
             self.assertIn("run the two apart", r.stderr)
 
     def test_the_tickets_commits_are_not_published_from_another_checkout(self):
@@ -120,13 +128,22 @@ class Guard(unittest.TestCase):
         for command in (f"{push} fork HEAD", f"{push} https://github.com/me/app.git --all", f"{push} --force https://github.com/me/app.git {to}",
                         f"{push} https://github.com/org/app.git {to}", f"{push} https://github.com/me/app.git {head}:refs/heads/main",
                         f"{push} https://github.com/me/app.git {'0' * 40}:refs/heads/feat/1-x", f"{good} main:main",
+                        f"{push} https://evil.example/me/app.git {to}", f"{push} git@evil.example:me/app {to}",
+                        f"{push} https://github.com.evil.example/me/app.git {to}",
                         f"git -c alias.x=push {good[4:]}", f"git commit --amend -m x && {good}", f"{good}; git push --all", f"{good} $X",
-                        create.replace("org/app", "other/app"), create.replace("me:", "you:"), create.replace(" --draft", ""),
+                        create.replace("org/app", "other/app"), create.replace("me:", "you:"), create.replace(" --draft", ""), f"{create} --draft=false",
                         f"{create} --repo other/app", f'{create} --title "$(git push --all)"', "gh pr new --draft",
                         "gh api repos/org/app/pulls -f title=x"):
             r = self.run_hook(command, self.worktree)
             self.assertEqual(r.returncode, 2, command)
             self.assertIn("somebody else's project", r.stderr)
+
+    def test_the_fork_is_on_the_host_of_the_ticket(self):
+        given = {"publish_approval": {"head": "h", "target": "org/app", "fork": "me/app"}, "worktree": {"path": "/w", "branch": "b"}}
+        for ticket, host in (("https://git.example.org/org/app/issues/1", "git.example.org"), ("typed text", "github.com"), (None, "github.com")):
+            for name, ok in ((host, True), ("other.example", False)):
+                found = pr_guard.form_problems(f"git push https://{name}/me/app.git h:refs/heads/b", {**given, "ticket": ticket})
+                self.assertEqual(not found, ok, (ticket, name))
 
     def test_other_repositories_and_commands_are_left_alone(self):
         for command, cwd in (("git push", self.other), ("git status", self.worktree), ("git push", "/")):
