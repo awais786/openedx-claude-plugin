@@ -10,7 +10,7 @@ task.json
     risk           low | medium | high | critical
     author_association  who wrote the ticket: GitHub's value (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...), or
                    DEVELOPER when the developer typed the ticket in. Anyone not in TRUSTED needs the developer's approval
-    workflow       "contribute" for someone else's project; left out for the team's own. In "contribute" the plan needs
+    fork           true when the repository is somebody else's, so the pull request comes from a fork: the plan then needs
                    approval at every risk, and a push needs publish_approval
     publish_approval  {"head": "<commit>", "target": "<owner>/<repo>", "at": "<time>"}: the developer's yes to publish that commit
     profile        the file in profiles/ the run follows, such as "openedx"
@@ -52,7 +52,6 @@ import sys
 STATES = {"NEW", "UNDERSTANDING", "PROJECT_ANALYSIS", "RESEARCHING", "PLANNING", "AWAITING_APPROVAL",
           "READY_TO_BUILD", "IMPLEMENTING", "VERIFYING", "REVIEWING", "PR_READY", "COMPLETED", "BLOCKED",
           "FAILED", "CANCELLED"}
-WORKFLOWS = {"ticket", "contribute"}
 RISKS = {"low", "medium", "high", "critical"}
 RESULTS = {"PASS", "FAIL", "NOT_APPLICABLE", "BLOCKED", "NOT_RUN"}
 STAGES = {"build", "pr"}
@@ -74,9 +73,11 @@ def _list_of_dicts(value):
 def _types(task):
     """Wrong types, reported once; the checks below rely on these."""
     out = []
-    for name in ("risk", "state", "author_association", "workflow"):
+    for name in ("risk", "state", "author_association"):
         if not isinstance(task.get(name, ""), str):
             out.append(f"task.json: {name} must be text")
+    if not isinstance(task.get("fork", False), bool):
+        out.append("task.json: fork must be true or false")
     if not isinstance(task.get("publish_approval", {}), dict):
         out.append("task.json: publish_approval must be an object")
     for name in ("approvals", "waivers"):
@@ -172,9 +173,7 @@ def _task_problems(task, plan, repo, stage):
     if out:
         return out
     risk = task.get("risk")
-    if task.get("workflow", "ticket") not in WORKFLOWS:
-        out.append(f"task.json: workflow {task['workflow']!r} is not one of {sorted(WORKFLOWS)}")
-    if stage == "pr" and task.get("workflow") == "contribute":
+    if stage == "pr" and task.get("fork"):
         out += _publish_problems(task, repo)
     if risk not in RISKS:
         out.append(f"task.json: risk {risk!r} is not one of {sorted(RISKS)}")
@@ -204,7 +203,7 @@ def _task_problems(task, plan, repo, stage):
         out.append("risk is critical: the critical operation is not run automatically; prepare a proposal for people")
     elif risk == "high":
         out += _approval_problems(task, plan, "high risk", True)
-    elif task.get("workflow") == "contribute":
+    elif task.get("fork"):
         out += _approval_problems(task, plan, "someone else's project", False)
     elif not task.get("author_association"):
         out.append("task.json: author_association is missing, so nothing shows who wrote the ticket")
