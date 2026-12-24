@@ -20,7 +20,7 @@ task.json
     plan_version   integer, the "Plan version: N" line of plan.md
     requirements   ["REQ-01", ...], the REQ ids in plan.md, at least one
     stages         {name: {"status": "done" | "skipped" | "pending", "reason": "...", "started_at": "...",
-                   "finished_at": "..."}}, written by stage.py;
+                   "finished_at": "...", "session": "<the one it started in>"}}, written by stage.py;
                    before a PR, FINISHED_FOR_PR must be done or skipped
     approvals      [{"plan_version": N, "risk": "<risk when approved>", "plan_sha256": "<sha256 of plan.md>",
                      "reporter_answer": "<comment URL, or 'skipped by developer: why'>" (high risk only),
