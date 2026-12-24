@@ -19,10 +19,10 @@ class TestProfiles(unittest.TestCase):
         self.contract = read(os.path.join(PROFILES, "README.md"))
         table = self.contract.split("## The contract")[1]
         self.sections = [name for name in re.findall(r"^\| ([A-Z][A-Za-z ]+) \|", table, re.M) if name != "Section"]
-        self.profiles = [p for p in glob.glob(os.path.join(PROFILES, "*.md")) if os.path.basename(p) not in ("README.md", "other-peoples-projects.md")]
+        self.profiles = [p for p in glob.glob(os.path.join(PROFILES, "*.md")) if not p.endswith("README.md")]
 
     def test_each_profile_has_every_section_in_order_and_none_is_empty(self):
-        self.assertEqual(len(self.sections), 9)
+        self.assertEqual(len(self.sections), 8)
         self.assertTrue(self.profiles)
         for path in self.profiles:
             parts = re.split(r"^## (.+)$", read(path), flags=re.M)

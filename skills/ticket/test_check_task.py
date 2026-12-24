@@ -52,6 +52,42 @@ def mentions(problems, text):
     return any(text in p for p in problems)
 
 
+def contribution(**over):
+    approval = {"plan_version": 1, "risk": "low", "plan_sha256": check_task.sha256(PLAN), "session_approval": "approved"}
+    given = {"workflow": "contribute", "approvals": [approval], "publish_approval": {"head": "aaa111", "target": "org/repo"}}
+    return task(**{**given, **over})
+
+
+class Contribute(unittest.TestCase):
+    """Someone else's project: the plan and the exact commit are approved by the developer."""
+
+    def test_approved_plan_and_commit_may_be_published(self):
+        self.assertEqual(check_task.problems(contribution(), None, "build", plan=PLAN), [])
+        self.assertEqual(check_task.problems(contribution(), verification(), "pr", plan=PLAN), [])
+
+    def test_the_plan_needs_approval_whoever_wrote_the_issue(self):
+        t = contribution(approvals=[], author_association="OWNER")
+        self.assertTrue(mentions(check_task.problems(t, None, "build"), "no approval for plan version 1"))
+
+    def test_building_needs_no_approval_to_publish(self):
+        self.assertEqual(check_task.problems(contribution(publish_approval={}), None, "build"), [])
+
+    def test_no_push_without_approval_to_publish(self):
+        for given in ({}, {"head": "aaa111"}, {"target": "org/repo"}):
+            found = check_task.problems(contribution(publish_approval=given), verification(), "pr")
+            self.assertTrue(mentions(found, "publishing is not approved"), given)
+
+    def test_a_later_commit_needs_a_new_approval(self):
+        repo = {"head": "bbb222", "new_commits": ["bbb222"], "dirty": False}
+        self.assertTrue(mentions(check_task.problems(contribution(), verification(), "pr", repo=repo), "ask again"))
+
+    def test_a_ticket_of_the_team_needs_no_approval_to_publish(self):
+        self.assertEqual(check_task.problems(task(), verification(), "pr"), [])
+
+    def test_a_misspelt_workflow_is_refused(self):
+        self.assertTrue(mentions(check_task.problems(task(workflow="contrib"), None, "build"), "workflow"))
+
+
 class Build(unittest.TestCase):
     def test_low_risk_without_approval_may_build(self):
         self.assertEqual(check_task.problems(task(), None, "build"), [])
