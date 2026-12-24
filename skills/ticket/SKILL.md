@@ -124,12 +124,6 @@ win over this skill. If `CLAUDE.md` has no Open edX installation map, run the `o
   the research worker can only guess how Open edX behaves. Pass each path to the research worker in step 3.
 - Which repository needs the change, its base branch (what recent merged PRs target, not only the default branch), and how
   its CI runs tests and lint.
-- Code index, optional: only when the workspace has a `.codegraph/` folder. Without one, save `index` as
-  `{"status": "none"}`, and go on with Grep; do not offer to install or build it. With one, run the `openedx:index` skill
-  (check). It syncs the index and reports what is indexed, missing and extra.
-  Put its report in your step 2 summary, and save it in `task.json` as `index`: `status` (`ready`, `missing` when
-  repositories the site runs are not indexed), `files`, `synced_at` and the `missing` repositories. On resume, run the check again if a
-  repository was pulled or changed since `synced_at`.
 - What the team already knows: if `CLAUDE.md` names a `.tutor-agent/` folder, follow "Use it" in
   the `openedx:knowledge` skill. Name the entries you used in the plan.
 - The task folder (above). If this run created `task.json`, set `state` `PROJECT_ANALYSIS`, the risk and the requirement ids
@@ -206,9 +200,9 @@ checker with `build`; go to step 4 only when it prints `ok`.
     git -C <repo> worktree add --no-track -b <type>/<issue>-<short-name> <workspace>/.worktrees/<repo>-<issue> origin/<base>
 
 Record `worktree` in `task.json`: path, branch, `base` (the commit it starts from, `git rev-parse HEAD`, not a branch name),
-`head` (the same commit for now) and `commits` (empty). Use the workspace's `.worktrees/` folder, never the workspace root next to the repositories: the code index and people would
-take the copy for a repository the site runs. If `.worktrees/` is not in the workspace's `.gitignore`, do not edit it: tell the developer
-the line to add, and that the index then needs `/openedx:index rebuild`. Until then the worktree is indexed too.
+`head` (the same commit for now) and `commits` (empty). Use the workspace's `.worktrees/` folder, never the workspace root next
+to the repositories: people would take the copy for a repository the site runs. If `.worktrees/` is not in the workspace's
+`.gitignore`, do not edit it: tell the developer the line to add.
 
 Follow the repository's own branch naming. If the branch already exists, show what is on it and ask.
 

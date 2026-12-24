@@ -11,7 +11,6 @@ nothing.
 |---|---|---|
 | [`research`](../../skills/research/SKILL.md) | Skill, forked | The button: starts the agent in its own context with your question and the project facts |
 | [`tutor-research-agent`](../../agents/tutor-research-agent.md) | Agent, Sonnet, 60 turns | Reads the code and writes the report |
-| [`codegraph`](../../.mcp.json) | MCP server, optional | The code index the agent looks things up in first ([Code index](code-index.md)) |
 
 ## Flow
 
@@ -22,7 +21,7 @@ nothing.
                                     ▼
              research (forked skill) ── fresh context, only the question and facts
                                     ▼
-             tutor-research-agent: Read, Grep, Glob, code index only
+             tutor-research-agent: Read, Grep, Glob only
                1 find where it starts      4 extension points
                2 follow the real path      5 every other way in
                3 stock or local code       6 existing tests

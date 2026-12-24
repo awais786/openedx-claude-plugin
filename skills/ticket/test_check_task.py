@@ -89,9 +89,7 @@ class Build(unittest.TestCase):
         p = check_task.problems(task(stages={"e2e": {"status": "skipped"}}), None, "build")
         self.assertTrue(mentions(p, "e2e"))
 
-    def test_index_status_must_be_known(self):
-        p = check_task.problems(task(index={"status": "broken"}), None, "build")
-        self.assertTrue(mentions(p, "index"))
+    def test_a_task_started_before_0_8_0_may_still_hold_an_index_report(self):
         self.assertEqual(check_task.problems(task(index={"status": "ready", "files": 527}), None, "build"), [])
 
     def test_outside_commits_are_reported_and_own_commits_are_not(self):
@@ -142,7 +140,7 @@ class Build(unittest.TestCase):
     def test_wrong_types_give_messages_not_exceptions(self):
         for over in ({"worktree": "x"}, {"stages": ["a"]}, {"approvals": ["a"]}, {"waivers": ["a"]},
                      {"requirements": "REQ-01"}, {"worktree": {"head": 123}}, {"risk": ["low"]},
-                     {"state": ["NEW"]}, {"waivers": [{"check": ["e2e"]}]}, {"index": {"status": ["ready"]}}):
+                     {"state": ["NEW"]}, {"waivers": [{"check": ["e2e"]}]}):
             p = check_task.problems(task(**over), verification(), "pr")
             self.assertTrue(p, over)
         v = verification()
