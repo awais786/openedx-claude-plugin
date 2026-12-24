@@ -8,17 +8,20 @@ Exit 0 when nothing is wrong; otherwise exit 1 and print one problem per line.
 task.json
     ticket         the issue URL
     risk           low | medium | high | critical
-    state          one of STATES
+    author_association  who wrote the ticket: GitHub's value (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...), or
+                   DEVELOPER when the developer typed the ticket in. Anyone not in TRUSTED needs the developer's approval
+    state          one of STATES; nothing may go on in one of STOPPED
     plan_version   integer, the "Plan version: N" line of plan.md
-    requirements   ["REQ-01", ...], the REQ ids in plan.md
-    stages         optional {name: {"status": "done" | "skipped" | "pending", "reason": "...", "started_at": "..."}}
+    requirements   ["REQ-01", ...], the REQ ids in plan.md, at least one
+    stages         {name: {"status": "done" | "skipped" | "pending", "reason": "...", "started_at": "..."}};
+                   before a PR, FINISHED_FOR_PR must be done or skipped
     approvals      [{"plan_version": N, "risk": "<risk when approved>", "plan_sha256": "<sha256 of plan.md>",
-                     "reporter_answer": "<comment URL, or 'skipped by developer: why'>",
+                     "reporter_answer": "<comment URL, or 'skipped by developer: why'>" (high risk only),
                      "session_approval": "approved" | "pending" | "rejected", "at": "<time>"}]
     waivers        [{"check": "<requirement or check id>", "plan_version": N, "reason": "..."}], what the developer waived;
                    a waiver counts only for its plan version
-    worktree       optional {"path", "branch", "base", "head", "commits"}: head is the commit saved at the last step,
-                   commits the ones this run made
+    worktree       optional {"path", "branch", "base", "head", "commits"}: base is the commit the run started from, head
+                   the commit saved at the last step, commits the ones this run made
     index          optional, the /openedx:index report: {"status": "ready" | "missing" | "none", "files": N,
                    "synced_at": "<time>", "missing": [...]}
     sessions       optional [session id], the Claude Code sessions that worked on the ticket (ladder.py)
@@ -29,7 +32,9 @@ verification.json
     head           the worktree's commit the checks ran on: results of an older commit do not count
     requirements   [{"id": "REQ-01", "result": RESULT, "evidence": "...", "reason": "..."}]
     checks         [{"id": "unit_tests", "result": RESULT, "evidence": "...", "reason": "..."}], REQUIRED_CHECKS at least.
-                   e2e must be PASS, or waived by the developer
+                   A passed review also has "head", the commit it reviewed
+    A requirement or required check that is not PASS needs a waiver. Another check needs one when it is BLOCKED or NOT_RUN.
+    A FAIL cannot be waived.
 """
 
 import hashlib
@@ -47,6 +52,9 @@ RESULTS = {"PASS", "FAIL", "NOT_APPLICABLE", "BLOCKED", "NOT_RUN"}
 STAGES = {"build", "pr"}
 INDEX = {"ready", "missing", "none"}
 REQUIRED_CHECKS = ("unit_tests", "lint", "review", "e2e")
+STOPPED = {"AWAITING_APPROVAL", "BLOCKED", "FAILED", "CANCELLED"}
+FINISHED_FOR_PR = ("build", "check", "e2e")
+TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR", "DEVELOPER"}
 
 
 def sha256(text):
@@ -60,9 +68,14 @@ def _list_of_dicts(value):
 def _types(task):
     """Wrong types, reported once; the checks below rely on these."""
     out = []
+    for name in ("risk", "state", "author_association"):
+        if not isinstance(task.get(name, ""), str):
+            out.append(f"task.json: {name} must be text")
     for name in ("approvals", "waivers"):
         if not _list_of_dicts(task.get(name, [])):
             out.append(f"task.json: {name} must be a list of objects")
+        elif name == "waivers" and not all(isinstance(w.get("check", ""), str) for w in task.get(name, [])):
+            out.append("task.json: a waiver's check must be one id")
     reqs = task.get("requirements", [])
     if not (isinstance(reqs, list) and all(isinstance(r, str) for r in reqs)):
         out.append("task.json: requirements must be a list of ids such as \"REQ-01\"")
@@ -93,20 +106,20 @@ def _plan_problems(task, plan):
     return out
 
 
-def _approval_problems(task, plan):
+def _approval_problems(task, plan, why, needs_reporter):
     version, risk = task.get("plan_version"), task.get("risk")
     current = [a for a in task.get("approvals") or [] if a.get("plan_version") == version]
     if not current:
-        return [f"high risk: no approval for plan version {version}"]
+        return [f"{why}: no approval for plan version {version}"]
     a, out = current[-1], []
     if a.get("risk") != risk:
-        out.append(f"high risk: plan version {version} was approved at risk {a.get('risk')!r}; approve it again at {risk}")
+        out.append(f"{why}: plan version {version} was approved at risk {a.get('risk')!r}; approve it again at {risk}")
     if plan is not None and a.get("plan_sha256") != sha256(plan):
-        out.append(f"high risk: plan.md changed since plan version {version} was approved; raise the version and ask again")
-    if not a.get("reporter_answer"):
-        out.append(f"high risk: plan version {version} has no reporter answer on the ticket")
+        out.append(f"{why}: plan.md changed since plan version {version} was approved; raise the version and ask again")
+    if needs_reporter and not a.get("reporter_answer"):
+        out.append(f"{why}: plan version {version} has no reporter answer on the ticket")
     if a.get("session_approval") != "approved":
-        out.append(f"high risk: plan version {version} is not approved in the session")
+        out.append(f"{why}: plan version {version} is not approved in the session")
     return out
 
 
@@ -117,17 +130,19 @@ def _repo_problems(task, repo, stage):
         return []
     if repo.get("error"):
         return [f"worktree at {wt.get('path')} is missing or not a git repository ({repo['error']})"]
-    out = []
+    out, new = [], repo.get("new_commits")
     if repo.get("head") != saved:
-        new = repo.get("new_commits")
         if new is None:
             out.append(f"worktree HEAD {str(repo.get('head'))[:12]} is not after the saved {saved[:12]}: "
                        "history was rewritten or reset; reconcile first")
-        else:
-            outside = [c for c in new if c not in (wt.get("commits") or [])]
-            if outside:
-                out.append("commits made outside the run: " + ", ".join(c[:12] for c in outside)
-                           + "; show them to the developer before going on")
+    # Every commit since the start, not only since the saved head: the run may have committed on top of someone else's.
+    commits = repo.get("all_commits")
+    outside = [c for c in (commits if commits is not None else new or []) if c not in (wt.get("commits") or [])]
+    if outside:
+        out.append("commits made outside the run: " + ", ".join(c[:12] for c in outside)
+                   + "; show them to the developer before going on")
+    if repo.get("base_error"):
+        out.append(f"worktree.base {wt.get('base')!r} is not a commit before HEAD: record the commit the run started from")
     if stage == "pr" and repo.get("dirty"):
         out.append("the worktree has uncommitted changes; commit or explain them before the PR")
     return out
@@ -142,22 +157,37 @@ def _task_problems(task, plan, repo, stage):
         out.append(f"task.json: risk {risk!r} is not one of {sorted(RISKS)}")
     if task.get("state") not in STATES:
         out.append(f"task.json: state {task.get('state')!r} is not a known state")
+    elif task["state"] in STOPPED:
+        out.append(f"state is {task['state']}: the ticket is waiting or stopped, so nothing goes on until that is settled")
+    if not task.get("requirements"):
+        out.append("task.json: no requirements, so nothing can be proven")
     version = task.get("plan_version")
     if not isinstance(version, int) or isinstance(version, bool):
         out.append("task.json: plan_version must be a whole number")
     index = task.get("index")
-    if index is not None and (not isinstance(index, dict) or index.get("status") not in INDEX):
+    if index is not None and (not isinstance(index, dict) or index.get("status") not in tuple(INDEX)):
         out.append(f"task.json: index status must be one of {sorted(INDEX)}")
     for name, st in (task.get("stages") or {}).items():
         if st.get("status") == "skipped" and not st.get("reason"):
             out.append(f"task.json: stage {name} was skipped without a reason")
+    if stage == "pr":
+        for name in FINISHED_FOR_PR:
+            status = (task.get("stages") or {}).get(name, {}).get("status")
+            if status not in ("done", "skipped"):
+                out.append(f"stage {name} is {status or 'not recorded'}: finish it before the PR")
+        if not (task.get("worktree") or {}).get("base"):
+            out.append("task.json: worktree.base is missing, so commits made outside the run cannot be found")
     if plan is not None:
         out += _plan_problems(task, plan)
     out += _repo_problems(task, repo, stage)
     if risk == "critical":
         out.append("risk is critical: the critical operation is not run automatically; prepare a proposal for people")
     elif risk == "high":
-        out += _approval_problems(task, plan)
+        out += _approval_problems(task, plan, "high risk", True)
+    elif not task.get("author_association"):
+        out.append("task.json: author_association is missing, so nothing shows who wrote the ticket")
+    elif task["author_association"].upper() not in TRUSTED:
+        out += _approval_problems(task, plan, "ticket from someone outside the project", False)
     return out
 
 
@@ -165,14 +195,13 @@ def _result_problems(kind, entry, waived):
     rid, result = entry.get("id"), entry.get("result")
     if not isinstance(rid, str):
         return [f"verification.json: a {kind} has no text id"]
-    if result not in RESULTS:
+    if result not in tuple(RESULTS):
         return [f"verification.json: {kind} {rid} has result {result!r}, not one of {sorted(RESULTS)}"]
     if result == "FAIL":
         return [f"{kind} {rid} FAILED"]
-    if rid == "e2e" and result != "PASS" and rid not in waived:
-        return [f"check e2e is {result}: it must pass before a PR, or the developer waives it"]
-    if result == "NOT_RUN" and rid not in waived:
-        return [f"{kind} {rid} was not run, and no waiver is recorded"]
+    required = kind == "requirement" or rid in REQUIRED_CHECKS
+    if rid not in waived and (result in ("BLOCKED", "NOT_RUN") or (required and result != "PASS")):
+        return [f"{kind} {rid} is {result}: it must pass before a PR, or the developer waives it"]
     if result in ("BLOCKED", "NOT_APPLICABLE") and not entry.get("reason"):
         return [f"{kind} {rid} is {result} without a reason"]
     if result == "PASS" and not entry.get("evidence"):
@@ -212,13 +241,16 @@ def _verification_problems(task, v, repo):
         out += _result_problems("requirement", r, waived)
     for c in v.get("checks") or []:
         out += _result_problems("check", c, waived)
+        if c.get("id") == "review" and c.get("result") == "PASS" and head and c.get("head") != head:
+            out.append(f"check review is for commit {str(c.get('head'))[:12]}, the worktree is at {head[:12]}: "
+                       "review the changes made since")
     return out
 
 
 def problems(task, verification, stage, plan=None, repo=None):
     """Everything that stops `stage` ("build" or "pr"); an empty list means go on.
     `plan` is the text of plan.md; `repo` is {"head", "new_commits" (None if HEAD is not after the saved head),
-    "dirty"} or {"error"} for the worktree. Either left out is not checked."""
+    "all_commits" (since worktree.base, optional), "base_error", "dirty"} or {"error"} for the worktree. Either left out is not checked."""
     if stage not in STAGES:
         return [f"unknown stage {stage!r}: use build or pr"]
     out = _task_problems(task, plan, repo, stage)
@@ -235,7 +267,7 @@ def _load(folder, name):
     if not os.path.exists(path):
         return None, f"{name}: missing"
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError):
         return None, f"{name}: not valid JSON"
@@ -264,39 +296,48 @@ def _repo(task):
         new = None
         if _git(path, "merge-base", "--is-ancestor", saved, head)[0] == 0:
             new = _git(path, "rev-list", "--reverse", f"{saved}..{head}")[1].split()
+        every, base = None, wt.get("base")
+        if isinstance(base, str) and base and _git(path, "merge-base", "--is-ancestor", base, head)[0] == 0:
+            # First parents only: merging the base branch brings in its commits, which are nobody's work here.
+            every = _git(path, "rev-list", "--first-parent", "--reverse", f"{base}..{head}")[1].split()
         dirty = bool(_git(path, "status", "--porcelain")[1])
     except OSError as e:
         return {"error": f"git did not run: {e}"}
-    return {"head": head, "new_commits": new, "dirty": dirty}
+    return {"head": head, "new_commits": new, "all_commits": every, "base_error": bool(base) and every is None,
+            "dirty": dirty}
+
+
+def check(folder, stage):
+    """Everything that stops `stage` for the ticket in this folder; an empty list means go on."""
+    task, err = _load(folder, "task.json")
+    if err:
+        return [err]
+    found = []
+    verification, verr = _load(folder, "verification.json")
+    broken = verr and not verr.endswith("missing")
+    if broken:
+        found.append(verr)
+    plan = None
+    try:
+        with open(os.path.join(folder, "plan.md"), encoding="utf-8", newline="") as f:
+            plan = f.read()
+    except OSError:
+        found.append("plan.md: missing")
+    except UnicodeDecodeError:
+        found.append("plan.md: not UTF-8 text")
+    result = problems(task, verification, stage, plan=plan, repo=_repo(task))
+    return found + [p for p in result if not (broken and p.startswith("verification.json: missing"))]
 
 
 def main(argv):
     if len(argv) != 3:
         print("usage: check_task.py <task-folder> build|pr")
         return 1
-    folder, stage = argv[1], argv[2]
-    task, err = _load(folder, "task.json")
-    if err:
-        print(err)
-        return 1
-    found = []
-    verification, verr = _load(folder, "verification.json")
-    if verr and not verr.endswith("missing"):
-        found.append(verr)
-    plan = None
-    try:
-        with open(os.path.join(folder, "plan.md")) as f:
-            plan = f.read()
-    except OSError:
-        found.append("plan.md: missing")
-    result = problems(task, verification, stage, plan=plan, repo=_repo(task))
-    if verr and not verr.endswith("missing"):
-        result = [p for p in result if not p.startswith("verification.json: missing")]
-    found += result
+    found = check(argv[1], argv[2])
     for p in found:
         print(p)
     if not found:
-        print(f"ok: {stage} may go on")
+        print(f"ok: {argv[2]} may go on")
     return 1 if found else 0
 
 

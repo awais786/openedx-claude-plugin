@@ -28,7 +28,7 @@ Two places. The project's `CLAUDE.md` names the shared one and loads its `map.md
 
 **Local**, `.tutor-agent/local/` in the workspace root, never committed:
 
-- `tasks/<repository>-<issue>/`: `findings.md`, `plan.md`, `verification.md` for one ticket.
+- `tasks/<repository>-<issue>/`: `task.json`, `plan.md`, `verification.json` and reports for one ticket.
 
 ## Use it
 

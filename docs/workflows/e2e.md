@@ -14,7 +14,7 @@ LMS and Studio from the worktree, next to your site, and leaves your site alone.
 |---|---|---|
 | [`e2e`](../../skills/e2e/SKILL.md) | Skill, Sonnet | Plans one check per requirement, starts the servers, runs the checks, reports, cleans up |
 | [`make_user.py`](../../skills/e2e/make_user.py) | Script, run in a server's shell | Makes an `e2e-` user with a profile and this run's password |
-| [`cleanup.py`](../../skills/e2e/cleanup.py) | Script, run in the LMS shell | Deletes `E2E` courses and the rows that point at them, and `e2e-` users; prints what is left |
+| [`cleanup.py`](../../skills/e2e/cleanup.py) | Script, run in the Studio and LMS shells | Deletes the `E2E` organization, its courses and libraries and the rows that point at them, and `e2e-` users; prints what is left |
 
 ## Flow
 
@@ -43,7 +43,11 @@ LMS and Studio from the worktree, next to your site, and leaves your site alone.
 - **MFEs:** your site's MFEs talk to your running site. A changed MFE is built from the change and opened in Chrome by
   `skills/e2e/browser.cjs`, signed in, with its calls passed on to the throwaway servers and to no other host. Each ticket
   adds only its own checks. Ask to watch it, and the window is shown. It needs Chrome and the `playwright` package.
-- **Test data:** written to your dev database while it runs, and deleted at the end.
+- **Test data:** written to your dev database while it runs, and deleted at the end. Do not keep your own work in an
+  organization named `E2E`, or in users named `e2e-...@example.com`.
+- **Migrations:** a change with one is `BLOCKED` here, because your dev database is never migrated. You are asked for a waiver.
+- **One run at a time:** the ports and container names are fixed. A second run stops before it starts anything.
+- **Releases:** used on Verawood (Tutor 22). The cleanup skips tables that older releases do not have, but has not been run there.
 
 ## First run, example/campus-plugin#25
 

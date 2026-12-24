@@ -12,7 +12,8 @@ from functools import partial
 
 from common.djangoapps.course_action_state.models import CourseRerunState
 from common.djangoapps.course_modes.models import CourseMode
-from common.djangoapps.student.models import CourseAccessRole, CourseAccessRoleHistory, CourseEnrollment
+from common.djangoapps.student.models import CourseAccessRole, CourseEnrollment
+from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Q
@@ -95,7 +96,9 @@ else:
     step("course overviews", lambda: CourseOverview.objects.filter(id__in=overviews()).delete()[0])
     step("rerun records", lambda: sum(r.delete()[0] for r in CourseRerunState.objects.all() if r.course_key.org == org))
     step("course roles", lambda: CourseAccessRole.objects.filter(user__in=users).delete()[0])
-    step("course role history", lambda: CourseAccessRoleHistory.objects.filter(user__in=users).delete()[0])
+    if "courseaccessrolehistory" in apps.get_app_config("student").models:  # new in Ulmo
+        role_history = apps.get_model("student", "CourseAccessRoleHistory").objects
+        step("course role history", lambda: role_history.filter(user__in=users).delete()[0])
     step("organization courses", lambda: OrganizationCourse.objects.filter(organization_id__in=organizations()).delete()[0])
     step("organization", lambda: Organization.objects.filter(pk__in=organizations()).delete()[0])
     step("users", lambda: f"{users.count()} (with {users.delete()[0]} rows that point at them)")

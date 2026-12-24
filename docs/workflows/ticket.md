@@ -25,7 +25,7 @@ the rest and stops where a person has to decide.
                     │  /openedx:ticket <issue link>        │
                     └──────────────────┬───────────────────┘
                                        ▼
-  1 Understand   requirements, gaps, risk (high or low)
+  1 Understand   requirements, gaps, risk (low to critical)
                                        ▼
   2 Learn        CLAUDE.md map ── project-intelligence (first run)
                  team notes ───── knowledge
@@ -66,7 +66,10 @@ the rest and stops where a person has to decide.
   your approval of the plan before any code. Your approval is saved for that plan version only: a changed plan asks again.
 - **Before step 4 and step 7:** `check_task.py` must print `ok` (see below).
 - **Steps 5 and 6:** a check that fails three times.
-- **Before the pull request:** end to end could not run, or does not apply. Only your waiver lets the ticket go on.
+- **Step 3:** a ticket written by someone outside the project (not an owner, member or collaborator): you approve the plan
+  before any code, at any risk level.
+- **Before the pull request:** tests, lint, review, end to end or a requirement could not run, or does not apply. Only your
+  waiver lets the ticket go on; you are asked once for all of them.
 - **Step 8:** before saving a lesson.
 - **Every push and command:** Claude Code's own permission prompts, if you keep them on.
 
@@ -87,11 +90,15 @@ It never merges, deploys, force-pushes, or touches the running site or your own 
 reads new ticket comments, and goes on from the first stage that is not done, without redoing finished research or code.
 
 **The checker,** `skills/ticket/check_task.py`, stops the run when the files say it must:
-- before step 4: a high-risk plan without the reporter's answer and your approval for its current version, or critical risk;
-- before step 7: a `FAIL`, a `NOT_RUN` you have not waived, a requirement with no result, `BLOCKED` or `NOT_APPLICABLE`
-  without a reason, or `PASS` without evidence. `BLOCKED` is allowed, but the PR names it and never says "fully verified".
+- before step 4: a high-risk plan without the reporter's answer and your approval for its current version, a ticket from
+  outside the project without your approval, critical risk, a ticket that is waiting or blocked, or no requirements;
+- before step 7: a `FAIL`; a requirement, unit tests, lint, review or end to end that is not `PASS` and that you have not
+  waived; `PASS` without evidence; an unfinished stage; results or a review for an older commit; or commits the run did not make.
+  A waived result is named in the PR, which then never says "fully verified".
 
-`/openedx:review` reads the plan from the folder too.
+**The hook,** `skills/ticket/pr_guard.py`, runs the second check before a `git push` or `gh pr create` from a ticket's
+worktree, and blocks the command when something is missing. It catches a skipped step. It does not prove the results: Claude
+writes them, so read the evidence in the PR.
 
 ## See where a ticket is
 
@@ -114,5 +121,7 @@ at API list prices (`skills/ticket/task_cost.py`; on a subscription it is not a 
 `python3 skills/ticket/task_cost.py --session <id> --workspace <folder>`.
 
 Measured on tutor-contrib-campus #9 (example/campus-plugin#25): planning $1.60, then building, tests, review and PR text
-$3.51, 13 minutes. **About $5 a ticket.** Most of the cost is code Claude reads: keep tickets small and start a new session
+$3.51, 13 minutes. **About $5 a ticket** then. That run came before the
+built-in review at `high` ($1.46) and the end-to-end step ($0.33), so expect about $7; the whole current workflow has not been
+measured. Most of the cost is code Claude reads: keep tickets small and start a new session
 per ticket. Trials are in [`experiments/`](../../experiments/).

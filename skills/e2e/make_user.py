@@ -10,9 +10,9 @@ from django.contrib.auth import get_user_model
 
 name, password = os.environ["E2E_USER"], os.environ["E2E_PASSWORD"]
 assert name.startswith("e2e-"), "e2e users must start with e2e-"
-user, _ = get_user_model().objects.get_or_create(
-    username=name, defaults={"email": f"{name}@example.com", "is_active": True}
-)
+email = f"{name}@example.com"
+user, _ = get_user_model().objects.get_or_create(username=name, defaults={"email": email, "is_active": True})
+assert user.email == email, f"{name} exists with another email, so it is not a test user: choose another name"
 user.is_staff = user.is_superuser = os.environ.get("E2E_STAFF") == "1"
 user.set_password(password)
 user.save()
