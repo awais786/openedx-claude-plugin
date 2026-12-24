@@ -1,45 +1,47 @@
-# Open edX plugin for Claude Code
+# Code: from an issue to a tested pull request, with Claude Code
 
-Take an Open edX ticket to a tested draft pull request, in a project that runs Open edX with Tutor. Or an issue of
-another open source project, with the same care.
+Two workflows, for two kinds of project:
+
+- **`/code:openedx <ticket>`** for Open edX with Tutor.
+- **`/code:opensource <owner/repo or issue>`** for any other open source project.
 
 **Understand → Research → Plan (low risk goes on; high risk asks the reporter on the ticket) → Build → Check → Review → End to end → Pull request**
 
 > [!TIP]
-> Need only one thing? Install, then type `/openedx:ticket <issue link>`. The rest of this page is for when you want to know more.
+> Need only one thing? Install, then type one of the two commands above. The rest of this page is for when you want to know more.
 
 ## Commands
 
 | Command | What it does | Changes anything? | Details |
 |---|---|---|---|
-| `/openedx:ticket <issue link>` | Takes the ticket to a draft pull request | A new branch and a draft PR | [Ticket workflow](docs/workflows/ticket.md) |
-| `/openedx:opensource <issue link or owner/repo>` | Takes an issue of an open source project that is not Open edX to a draft pull request from your fork | A branch; a fork and a draft PR only after your yes | [Open source](docs/workflows/opensource.md) |
-| `/openedx:issues <owner/repo>` | Looks through an open source project's issues and recommends up to three that are free and worth doing | No | [Skill](skills/issues/SKILL.md) |
-| `/openedx:research <question>` | Answers a question about the code, with `path:line` references | No | [Research](docs/workflows/research.md) |
-| `/openedx:review <PR link>` | Reviews a PR with the built-in `/code-review` (high), and checks it against the plugin's coding and PR guidelines | Posts only the findings you pick | [Review](docs/workflows/review.md) |
-| `/openedx:e2e <worktree>` | Starts a throwaway LMS and Studio from the worktree's code, checks the requirements against them over HTTP, deletes its test data | Test data in your dev database (`E2E` courses, `e2e-` users), deleted at the end; your running site's code and services are left alone | [End to end](docs/workflows/e2e.md) |
-| `/openedx:dashboard` | A local page of this workspace's sessions and agents: running or idle, model, turns, tokens, last tool | No: it only reads Claude Code's session files | [Dashboard](docs/workflows/dashboard.md) |
+| `/code:openedx <issue link>` | Takes the ticket to a draft pull request | A new branch and a draft PR | [Ticket workflow](docs/workflows/ticket.md) |
+| `/code:opensource <issue link or owner/repo>` | Takes an issue of an open source project that is not Open edX to a draft pull request from your fork | A branch; a fork and a draft PR only after your yes | [Open source](docs/workflows/opensource.md) |
+| `/code:issues <owner/repo>` | Looks through an open source project's issues and recommends up to three that are free and worth doing | No | [Skill](skills/issues/SKILL.md) |
+| `/code:research <question>` | Answers a question about the code, with `path:line` references | No | [Research](docs/workflows/research.md) |
+| `/code:review <PR link>` | Reviews a PR with the built-in `/code-review` (high), and checks it against the plugin's coding and PR guidelines | Posts only the findings you pick | [Review](docs/workflows/review.md) |
+| `/code:e2e <worktree>` | Starts a throwaway LMS and Studio from the worktree's code, checks the requirements against them over HTTP, deletes its test data | Test data in your dev database (`E2E` courses, `e2e-` users), deleted at the end; your running site's code and services are left alone | [End to end](docs/workflows/e2e.md) |
+| `/code:dashboard` | A local page of this workspace's sessions and agents: running or idle, model, turns, tokens, last tool | No: it only reads Claude Code's session files | [Dashboard](docs/workflows/dashboard.md) |
 
 ## How it fits together
 
 ```
-  /openedx:ticket ─┬─ step 3 ─► /openedx:research ─► tutor-research-agent (read-only, Sonnet)
+  /code:openedx ─┬─ step 3 ─► /code:research ─► tutor-research-agent (read-only, Sonnet)
                    │
                    ├─ steps 5, 6 ─► test-run ─► tutor-test-agent (Sonnet): runs tests, lint
                    │
-                   ├─ step 6 ─► /openedx:review ─► built-in /code-review (high)
+                   ├─ step 6 ─► /code:review ─► built-in /code-review (high)
                    │
-                   └─ step 6 ─► /openedx:e2e ─► throwaway LMS :8100 and Studio :8101 from the worktree
+                   └─ step 6 ─► /code:e2e ─► throwaway LMS :8100 and Studio :8101 from the worktree
 ```
 
 The ticket workflow writes and fixes code in your session, under your permission prompts. Research and test runs go to
-separate agents on Sonnet with a fresh context. `/openedx:research` and `/openedx:review` also work on their own.
+separate agents on Sonnet with a fresh context. `/code:research` and `/code:review` also work on their own.
 
 ## Components
 
 | Component | Type | File | Started by |
 |---|---|---|---|
-| `ticket` | Skill, plus `stage.py`, `check_task.py`, `save_task.py`, `task_cost.py` and `ladder.py` | [`skills/ticket/SKILL.md`](skills/ticket/SKILL.md) | You only |
+| `openedx` | Skill, plus `stage.py`, `check_task.py`, `save_task.py`, `task_cost.py` and `ladder.py` | [`skills/openedx/SKILL.md`](skills/openedx/SKILL.md) | You only |
 | `opensource` | Skill, plus `sandbox.py` | [`skills/opensource/SKILL.md`](skills/opensource/SKILL.md) | You only |
 | `issues` | Skill | [`skills/issues/SKILL.md`](skills/issues/SKILL.md) | You, or `opensource` step 1 |
 | `research` | Skill, forked | [`skills/research/SKILL.md`](skills/research/SKILL.md) | You, or ticket step 3 |
@@ -71,14 +73,17 @@ as an agent.
 3. Install the plugin. In Claude Code:
 
    ```text
-   /plugin install openedx --marketplace awais786/openedx-claude-plugin
+   /plugin install code --marketplace awais786/openedx-claude-plugin
    ```
 
    On an older Claude Code: `claude plugin marketplace add awais786/openedx-claude-plugin`, then
-   `claude plugin install openedx@openedx-claude-plugin`.
+   `claude plugin install code@openedx-claude-plugin`.
+
+   Before version 0.11 the plugin was called `openedx`, and its main command `/openedx:ticket`. Remove that one first:
+   `claude plugin uninstall openedx@openedx-claude-plugin`.
 
    To get a newer version later: `claude plugin marketplace update openedx-claude-plugin`, then
-   `claude plugin update openedx@openedx-claude-plugin`, and restart Claude Code.
+   `claude plugin update code@openedx-claude-plugin`, and restart Claude Code.
 
 4. Start Claude Code from your workspace, the folder that holds your repositories: `cd <your workspace> && claude`
 5. For tickets that change an MFE: Google Chrome, and the `playwright` package (`npm install -g playwright`, then set
@@ -95,7 +100,7 @@ use one ([experiment 11](experiments/11-research-cost/README.md)).
 | The test agent runs only the commands it is given and changes no files | Its instructions only (it needs Bash); your permission prompts still apply |
 | No push from a contribution before you approved publishing that commit | `check_task.py`, run by the same hook |
 | An open source project's code sees none of your keys or files | `sandbox.py`; that it is always used is an instruction |
-| Only you can start `/openedx:ticket` and `/openedx:opensource` | `disable-model-invocation: true` |
+| Only you can start `/code:openedx` and `/code:opensource` | `disable-model-invocation: true` |
 | No merge, deploy, force push or running-site changes; the stops for your approval | The instructions only: keep Claude Code's permission prompts on |
 | No code before a high-risk plan, or any plan for a ticket from outside the project, is approved | `check_task.py`, which the instructions run before step 4 |
 | No push or PR from a ticket's worktree with a failed check, or with tests, lint, review, end to end or a requirement not passed, unless you waive it | `check_task.py`, run by a hook on `git push` and `gh pr create`. Claude writes the results it reads, so check the evidence |
@@ -117,7 +122,7 @@ Run your copy instead of the installed one: `claude --plugin-dir /path/to/this/f
 .claude-plugin/   plugin.json (name, version), marketplace.json (install from this repository)
 hooks/            runs the ticket checks before a push or a new PR
 skills/           one folder per skill, see skills/README.md
-                  skills/ticket/profiles/: what is particular to one type of project
+                  skills/openedx/profiles/: what is particular to one type of project
 agents/           the research and test agents
 docs/workflows/   one page per workflow: ticket, research, review, end to end, dashboard
 docs/history/     earlier designs, kept for the record

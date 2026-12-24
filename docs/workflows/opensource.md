@@ -1,9 +1,9 @@
 # Open source projects
 
-`/openedx:opensource` is for open source projects that are not Open edX. For everything in Open edX, your team's or the public
-repositories, use [`/openedx:ticket`](ticket.md).
+`/code:opensource` is for open source projects that are not Open edX. For everything in Open edX, your team's or the public
+repositories, use [`/code:openedx`](ticket.md).
 
-| | `/openedx:ticket` | `/openedx:opensource` |
+| | `/code:openedx` | `/code:opensource` |
 |---|---|---|
 | For | Open edX | Any other open source project |
 | Starts with | A ticket | Exploring the project's issues |
@@ -28,8 +28,8 @@ mkdir -p ~/oss && cd ~/oss && claude
 ```
 
 ```text
-/openedx:opensource <owner>/<repo>          # choose an issue first
-/openedx:opensource <issue link>            # work on this one
+/code:opensource <owner>/<repo>          # choose an issue first
+/code:opensource <issue link>            # work on this one
 ```
 
 ## Where it stops for you

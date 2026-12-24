@@ -2,7 +2,7 @@
 
 [← Back to the README](../../README.md)
 
-`/openedx:e2e <worktree>` checks a change the way a user meets it, on the change's own code. Step 6 of a ticket runs it
+`/code:e2e <worktree>` checks a change the way a user meets it, on the change's own code. Step 6 of a ticket runs it
 before the pull request.
 
 The running site runs your own checkout, not the ticket's worktree, so it cannot show the change. This starts a second
