@@ -84,6 +84,14 @@ class Fork(unittest.TestCase):
     def test_a_ticket_of_the_team_needs_no_approval_to_publish(self):
         self.assertEqual(check_task.problems(task(), verification(), "pr"), [])
 
+    def test_only_the_open_source_workflow_needs_no_end_to_end_result(self):
+        checks = [c for c in verification()["checks"] if c["id"] != "e2e"]
+        stages = {"build": {"status": "done"}, "check": {"status": "done"}, "e2e": {"status": "skipped", "reason": "no stage"}}
+        v = verification(checks=checks)
+        self.assertEqual(check_task.problems(contribution(profile="opensource", stages=stages), v, "pr", plan=PLAN), [])
+        found = check_task.problems(contribution(profile="openedx", stages=stages), v, "pr", plan=PLAN)
+        self.assertTrue(mentions(found, "check e2e has no result"))
+
     def test_fork_must_be_true_or_false(self):
         self.assertTrue(mentions(check_task.problems(task(fork="yes"), None, "build"), "fork must be"))
 
