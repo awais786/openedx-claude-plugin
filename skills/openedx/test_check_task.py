@@ -54,7 +54,7 @@ def mentions(problems, text):
 
 def contribution(**over):
     approval = {"plan_version": 1, "risk": "low", "plan_sha256": check_task.sha256(PLAN), "session_approval": "approved"}
-    given = {"fork": True, "approvals": [approval], "publish_approval": {"head": "aaa111", "target": "org/repo"}}
+    given = {"fork": True, "approvals": [approval], "publish_approval": {"head": "aaa111", "target": "org/repo", "fork": "me/repo"}}
     return task(**{**given, **over})
 
 
@@ -73,7 +73,7 @@ class Fork(unittest.TestCase):
         self.assertEqual(check_task.problems(contribution(publish_approval={}), None, "build"), [])
 
     def test_no_push_without_approval_to_publish(self):
-        for given in ({}, {"head": "aaa111"}, {"target": "org/repo"}):
+        for given in ({}, {"head": "aaa111"}, {"target": "org/repo"}, {"head": "aaa111", "target": "org/repo"}):
             found = check_task.problems(contribution(publish_approval=given), verification(), "pr")
             self.assertTrue(mentions(found, "publishing is not approved"), given)
 
@@ -91,6 +91,19 @@ class Fork(unittest.TestCase):
         self.assertEqual(check_task.problems(contribution(profile="opensource", stages=stages), v, "pr", plan=PLAN), [])
         found = check_task.problems(contribution(profile="openedx", stages=stages), v, "pr", plan=PLAN)
         self.assertTrue(mentions(found, "check e2e has no result"))
+
+    def test_the_open_source_workflow_is_always_somebody_elses_project(self):
+        for fork in ({}, {"fork": False}):
+            t = task(profile="opensource", author_association="MEMBER", **fork)
+            self.assertTrue(mentions(check_task.problems(t, None, "build", plan=PLAN), "no approval for plan version 1"))
+            self.assertTrue(mentions(check_task.problems(t, verification(), "pr", plan=PLAN), "publishing is not approved"))
+
+    def test_high_risk_needs_no_reporter_in_the_open_source_workflow(self):
+        approval = {**contribution()["approvals"][0], "risk": "high"}
+        t = contribution(risk="high", approvals=[approval], profile="opensource")
+        self.assertEqual(check_task.problems(t, None, "build", plan=PLAN), [])
+        self.assertTrue(mentions(check_task.problems({**t, "profile": "openedx"}, None, "build", plan=PLAN), "reporter"))
+        self.assertTrue(mentions(check_task.problems({**t, "approvals": []}, None, "build", plan=PLAN), "no approval"))
 
     def test_fork_must_be_true_or_false(self):
         self.assertTrue(mentions(check_task.problems(task(fork="yes"), None, "build"), "fork must be"))
@@ -272,6 +285,14 @@ class PullRequest(unittest.TestCase):
         waived = task(waivers=[{"check": "unit_tests", "plan_version": 1, "reason": "developer: flaky"}])
         self.assertTrue(mentions(check_task.problems(waived, v, "pr"), "FAILED"))
 
+    def test_tests_that_failed_before_are_named_with_the_commit_they_failed_on(self):
+        for extra, ok in (({"failed_before": ["test_x"], "baseline": "000000"}, True), ({"failed_before": ["test_x"]}, False),
+                          ({"failed_before": ["test_x"], "baseline": "aaa111"}, False),
+                          ({"failed_before": [], "baseline": "000000"}, False), ({"failed_before": "all", "baseline": "000000"}, False)):
+            v = verification()
+            v["checks"][0].update(extra)
+            self.assertEqual(not mentions(check_task.problems(task(), v, "pr"), "failed_before"), ok, extra)
+
     def test_unfinished_stages_stop_the_pr(self):
         for name in ("build", "check", "e2e"):
             t = task()
@@ -442,6 +463,30 @@ class CommandLine(unittest.TestCase):
             code, out = self.run_cli(d, "deploy")
         self.assertEqual(code, 1)
         self.assertIn("stage", out)
+
+
+class PlantedRepository(unittest.TestCase):
+    def test_the_check_does_not_run_what_a_repository_in_the_worktree_names(self):
+        with tempfile.TemporaryDirectory() as d:
+            def git(path, *args):
+                return subprocess.run(["git", "-C", path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                                      check=True, capture_output=True, text=True).stdout.strip()
+            git(d, "init", "-q")
+            inside, marker, script = os.path.join(d, "lib"), os.path.join(d, ".git", "ran"), os.path.join(d, ".git", "run.sh")
+            os.makedirs(inside)
+            git(inside, "init", "-q")
+            git(inside, "commit", "-q", "--allow-empty", "-m", "x")
+            git(d, "add", "lib")
+            git(d, "commit", "-qm", "x")
+            with open(script, "w") as f:
+                f.write(f"#!/bin/sh\ntouch '{marker}'\n")
+            os.chmod(script, 0o755)
+            git(inside, "config", "core.fsmonitor", script)
+            head = git(d, "rev-parse", "HEAD")
+            check_task._repo({"worktree": {"path": d, "base": head, "head": head}})
+            self.assertFalse(os.path.exists(marker))
+            git(d, "status")
+            self.assertTrue(os.path.exists(marker), "Git no longer runs it, so this test proves nothing")
 
 
 class DocsOnly(unittest.TestCase):
