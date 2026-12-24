@@ -10,6 +10,7 @@ import argparse
 import html
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,9 +20,9 @@ RUNNING_SECONDS = 90  # a file written to this recently is a session or agent st
 
 
 def project_dir(workspace):
-    """Claude Code keeps a workspace's sessions in a folder named after its path, with / and . as -."""
-    name = str(Path(workspace).resolve()).replace("/", "-").replace(".", "-")
-    return Path.home() / ".claude" / "projects" / name
+    """Claude Code keeps a workspace's sessions in a folder named after its path, with every other character than letters and digits as -."""
+    config = os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude"
+    return Path(config) / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(Path(workspace).resolve()))
 
 
 def read(path):
@@ -31,6 +32,7 @@ def read(path):
         lines = path.open(encoding="utf-8", errors="replace")
     except OSError:
         return out
+    usages = {}  # one message is written once for each of its parts, with the same usage: count it once
     with lines:
         for line in lines:
             try:
@@ -47,19 +49,18 @@ def read(path):
                 )
                 out["prompt"] = " ".join(text.split())[:140]
             if kind == "assistant":
-                out["turns"] += 1
                 if message.get("model"):
                     out["models"].add(message["model"].replace("claude-", ""))
-                usage = message.get("usage") or {}
-                out["input"] += usage.get("input_tokens", 0) or 0
-                out["output"] += usage.get("output_tokens", 0) or 0
-                out["cache"] += (usage.get("cache_read_input_tokens", 0) or 0) + (
-                    usage.get("cache_creation_input_tokens", 0) or 0
-                )
+                usages[message.get("id") or len(usages)] = message.get("usage") or {}
                 for part in message.get("content") or []:
                     if isinstance(part, dict) and part.get("type") == "tool_use":
                         detail = (part.get("input") or {}).get("skill") or (part.get("input") or {}).get("description")
                         out["tool"] = part["name"] + (f": {detail}" if detail else "")
+    out["turns"] = len(usages)
+    for usage in usages.values():
+        out["input"] += usage.get("input_tokens", 0) or 0
+        out["output"] += usage.get("output_tokens", 0) or 0
+        out["cache"] += (usage.get("cache_read_input_tokens", 0) or 0) + (usage.get("cache_creation_input_tokens", 0) or 0)
     return out
 
 
