@@ -27,4 +27,4 @@ Earlier designs, kept for the record. They are not followed.
 |---|---|
 | [`history/team-workflow.md`](history/team-workflow.md) | The first six-step team workflow, before the plugin's eight steps |
 | [`history/2026-12-20-robust-ticket-agent-design.md`](history/2026-12-20-robust-ticket-agent-design.md) | A design for a more robust `/code:openedx` |
-| [`history/2026-12-20-robust-ticket-agent.md`](history/2026-12-20-robust-ticket-agent.md) | Its plan, with a guard hook; the plugin has no hooks |
+| [`history/2026-12-20-robust-ticket-agent.md`](history/2026-12-20-robust-ticket-agent.md) | Its plan, with a guard hook |

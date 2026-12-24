@@ -10,14 +10,15 @@ repositories, use [`/code:openedx`](ticket.md).
 | Learns from | Tutor, and the map of the installation | The project itself, at run time |
 | End to end | Throwaway LMS and Studio | None: the project's tests, and the reproduction again |
 | Before any work | Reads the installation | Checks the project's rules, and that nobody fixed it or is on it |
-| Project's code runs | In your Tutor containers | Only in a sandbox: no keys, no home folder, no network after the install |
+| Project's code runs | In your Tutor containers | Only in a sandbox, from a clean clone: no home folder, no network after the install |
 | Plan needs your yes | High risk, a ticket from outside, or a repository you cannot push to | Always |
 | Branch goes to | The project itself, or your fork when you cannot push there | Your fork |
 | Before the pull request | Opens the draft itself; from a fork, asks you for that exact commit | Asks you, for that exact commit |
 
 Both share the scripts, the task folder, the review and the evidence. An open source project needs no profile: the run reads the project's
 own guide, build files and CI, and keeps what it learned, traps included, in `.tutor-agent/local/projects/<owner>-<repo>.md`. The next
-issue in that project starts from there. Any language works, when the project can be installed and tested in one container.
+issue in that project starts from there. Any language works, when the project can be installed and tested in one container. The sandbox has not been tried on Linux, where
+it may not be allowed to write in the worktree.
 
 ## Run it
 
@@ -46,8 +47,10 @@ changes and the answers.
 
 | Limit | Enforced by |
 |---|---|
-| No push or pull request without your approval of that commit | `check_task.py`, run by the hook on `git push` and `gh pr create` |
-| No code before the plan is approved | `check_task.py`, before the worktree is made |
-| The project's code sees none of your keys or files, and cannot change Git's settings | `sandbox.py`, when it is used; that it is always used is an instruction |
+| Only the commit you approved is pushed, to your fork, and the pull request goes to the approved repository | The hook, on `git push`, `gh pr create` and `gh api`. Claude records your yes; the [README](../../README.md#safety) says what the hook does not see |
+| No code before the plan is approved | `check_task.py`, which the instructions run before the build |
+| The project's code sees only its worktree and its clone, and cannot change the clone's Git settings | `sandbox.py`, when it is used; that it is always used, on a clean clone, is an instruction |
+| A checkout with a password or token in its Git settings is refused | `sandbox.py` |
+| A Git repository that the project's code leaves in the worktree stops the run: Git could run its commands on your machine | `sandbox.py`, exit code 3 |
 | No image is downloaded by itself | `sandbox.py` |
 | No comment without your yes | Instructions only: keep the permission prompts on |

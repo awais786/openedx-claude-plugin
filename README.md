@@ -54,7 +54,7 @@ separate agents on Sonnet with a fresh context. `/code:research` and `/code:revi
 | `tutor-research-agent` | Agent: Read, Grep, Glob | [`agents/tutor-research-agent.md`](agents/tutor-research-agent.md) | `research` |
 | `test-run` | Skill, forked, hidden | [`skills/test-run/SKILL.md`](skills/test-run/SKILL.md) | Ticket steps 5 and 6 |
 | `tutor-test-agent` | Agent: Bash, Read, Grep, Glob, on Sonnet; changes no files (instructions) | [`agents/tutor-test-agent.md`](agents/tutor-test-agent.md) | `test-run` |
-| `pr_guard.py` | Hook, before Bash commands | [`hooks/hooks.json`](hooks/hooks.json) | Claude Code, before `git` and `gh` commands |
+| `pr_guard.py` | Hook, before Bash commands | [`hooks/hooks.json`](hooks/hooks.json) | Claude Code, before every Bash command (about 0.04 s) |
 
 Each skill is described in [`skills/README.md`](skills/README.md). There is no README in `agents/`: Claude Code would load it
 as an agent.
@@ -98,12 +98,15 @@ use one ([experiment 11](experiments/11-research-cost/README.md)).
 |---|---|
 | The research agent cannot edit, run anything or post | Its tools list, checked by Claude Code |
 | The test agent runs only the commands it is given and changes no files | Its instructions only (it needs Bash); your permission prompts still apply |
-| No push from a contribution before you approved publishing that commit | `check_task.py`, run by the same hook |
-| An open source project's code sees none of your keys or files | `sandbox.py`; that it is always used is an instruction |
+| In somebody else's project, only the approved commit goes to your fork, and the PR to the approved repository | The same hook (see below). Claude records your yes, so the hook checks the record, not that you gave it |
+| An open source project's code sees only its own worktree and clone. While it installs, it can reach the internet and your network | `sandbox.py`; that it is always used, on a clean clone, is an instruction |
 | Only you can start `/code:openedx` and `/code:opensource` | `disable-model-invocation: true` |
 | No merge, deploy, force push or running-site changes; the stops for your approval | The instructions only: keep Claude Code's permission prompts on |
 | No code before a high-risk plan, or any plan for a ticket from outside the project, is approved | `check_task.py`, which the instructions run before step 4 |
-| No push or PR from a ticket's worktree with a failed check, or with tests, lint, review, end to end or a requirement not passed, unless you waive it | `check_task.py`, run by a hook on `git push` and `gh pr create`. Claude writes the results it reads, so check the evidence |
+| No push or PR from a ticket's worktree with a failed check, or with tests, lint, review, end to end or a requirement not passed, unless you waive it | `check_task.py`, run by a hook on `git push`, `gh pr create` and `gh api` calls that do the same. Claude writes the results it reads, so check the evidence |
+
+The hook catches a skipped step, not every way out: it does not see a push inside a script or a saved Git alias, a tool other than Bash
+(a GitHub MCP server, for example), or a worktree whose task folder was deleted. Keep the permission prompts on.
 
 ## Cost
 
@@ -124,7 +127,7 @@ hooks/            runs the ticket checks before a push or a new PR
 skills/           one folder per skill, see skills/README.md
                   skills/openedx/profiles/: what is particular to one type of project
 agents/           the research and test agents
-docs/workflows/   one page per workflow: ticket, research, review, end to end, dashboard
+docs/workflows/   one page per workflow: ticket, open source, research, review, end to end, dashboard
 docs/history/     earlier designs, kept for the record
 experiments/      trials of the workflow and their results
 LICENSE           MIT

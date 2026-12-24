@@ -67,7 +67,8 @@ It goes from the ticket to a draft pull request without asking whether to go on.
     `/code:openedx` again once the reporter has answered; it still needs your approval of the plan before any code. An
     approval holds for that plan version only;
   - **critical** (a destructive or irreversible production operation): you get a written proposal, and it never runs;
-  - **a ticket from outside the project** (not an owner, member or collaborator): you approve the plan, at any risk.
+  - **a ticket from outside the project** (not an owner, member or collaborator): you approve the plan, at any risk;
+  - **a repository you cannot push to:** you approve the plan, and the exact commit before it is published.
 - **Someone else's work is in the way:** commits it did not make, or a branch or PR that already covers the ticket.
 
 `check_task.py` must also print `ok` before steps 4 and 7 (see below). A lesson or a project map is offered at the end, and saved
@@ -106,8 +107,8 @@ reads new ticket comments, and goes on from the first stage that is not done, wi
   waived; `PASS` without evidence; an unfinished stage; results or a review for an older commit; or commits the run did not make.
   A waived result is named in the PR, which then never says "fully verified".
 
-**The hook,** `skills/openedx/pr_guard.py`, runs the second check before a `git push` or `gh pr create` from a ticket's
-worktree, and blocks the command when something is missing, or when the ticket's `task.json` is damaged. That file is
+**The hook,** `skills/openedx/pr_guard.py`, runs the second check before a `git push`, `gh pr create` or `gh api` call that publishes a ticket's
+branch, and blocks the command when something is missing, or when the ticket's `task.json` is damaged. That file is
 written only by `skills/openedx/save_task.py`, so a crash cannot cut it off. It catches a skipped step. It does not prove the results: Claude
 writes them, so read the evidence in the PR.
 
