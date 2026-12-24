@@ -1,11 +1,16 @@
 # Code: from an issue to a tested pull request, with Claude Code
 
-Two workflows, for two kinds of project:
+Two separate workflows, for two kinds of project:
 
-- **`/code:openedx <ticket>`** for Open edX with Tutor.
-- **`/code:opensource <owner/repo or issue>`** for any other open source project.
-
-**Understand → Research → Plan (low risk goes on; high risk asks the reporter on the ticket) → Build → Check → Review → End to end → Pull request**
+| | `/code:openedx <ticket>` | `/code:opensource <owner/repo or issue>` |
+|---|---|---|
+| For | Open edX with Tutor | Any other open source project |
+| Steps | Understand → Learn → Research → Plan → Build → Check → **End to end** → Pull request | **Choose an issue** → Learn → **Reproduce** → Plan → Build → Check → Pull request |
+| Learns from | Your Tutor installation and its map | The project's own guide, build files and CI |
+| Runs the code | In your Tutor containers | Only in a sandbox, from a clean clone |
+| Proof | Tests, review, and a throwaway LMS and Studio | Tests, review, and the reproduction again |
+| Plan needs your yes | High risk, a ticket from outside, or a repository you cannot push to | Always |
+| Pull request | A draft in your repository; from a fork, after your yes for that commit | A draft from your fork, after your yes for that commit |
 
 > [!TIP]
 > Need only one thing? Install, then type one of the two commands above. The rest of this page is for when you want to know more.
@@ -25,16 +30,24 @@ Two workflows, for two kinds of project:
 ## How it fits together
 
 ```
-  /code:openedx ─┬─ step 3 ─► /code:research ─► tutor-research-agent (read-only, Sonnet)
-                   │
-                   ├─ steps 5, 6 ─► test-run ─► tutor-test-agent (Sonnet): runs tests, lint
-                   │
-                   ├─ step 6 ─► /code:review ─► built-in /code-review (high)
-                   │
-                   └─ step 6 ─► /code:e2e ─► throwaway LMS :8100 and Studio :8101 from the worktree
+  /code:openedx
+    ├─ step 3 ─────► /code:research ─► tutor-research-agent (read-only, Sonnet)
+    ├─ steps 5, 6 ─► test-run ─► tutor-test-agent (Sonnet): tests and lint in Tutor containers
+    ├─ step 6 ─────► /code:review ─► built-in /code-review (high)
+    └─ step 6 ─────► /code:e2e ─► throwaway LMS :8100 and Studio :8101 from the worktree
+
+  /code:opensource
+    ├─ step 1 ─────► /code:issues: which issues are free and worth doing
+    ├─ steps 2, 3 ─► sandbox.py: install, test and reproduce, before the plan
+    ├─ step 3 ─────► /code:research ─► tutor-research-agent (read-only, Sonnet)
+    ├─ steps 5, 6 ─► test-run ─► tutor-test-agent (Sonnet): the same, through sandbox.py
+    └─ step 6 ─────► /code:review ─► built-in /code-review (high)
 ```
 
-The ticket workflow writes and fixes code in your session, under your permission prompts. Research and test runs go to
+Each workflow has its own page with all its steps. They share only the scripts, the shape of the task folder, and the research, test and
+review skills.
+
+Both write and fix code in your session, under your permission prompts. Research and test runs go to
 separate agents on Sonnet with a fresh context. `/code:research` and `/code:review` also work on their own.
 
 ## Components
@@ -42,17 +55,17 @@ separate agents on Sonnet with a fresh context. `/code:research` and `/code:revi
 | Component | Type | File | Started by |
 |---|---|---|---|
 | `openedx` | Skill, plus `stage.py`, `check_task.py`, `save_task.py`, `task_cost.py` and `ladder.py` | [`skills/openedx/SKILL.md`](skills/openedx/SKILL.md) | You only |
-| `opensource` | Skill, plus `sandbox.py` | [`skills/opensource/SKILL.md`](skills/opensource/SKILL.md) | You only |
+| `opensource` | Skill; uses the scripts above, and `sandbox.py` next to them | [`skills/opensource/SKILL.md`](skills/opensource/SKILL.md) | You only |
 | `issues` | Skill | [`skills/issues/SKILL.md`](skills/issues/SKILL.md) | You, or `opensource` step 1 |
-| `research` | Skill, forked | [`skills/research/SKILL.md`](skills/research/SKILL.md) | You, or ticket step 3 |
-| `review` | Skill | [`skills/review/SKILL.md`](skills/review/SKILL.md) | You, or ticket step 6 |
-| `project-intelligence` | Skill, hidden | [`skills/project-intelligence/SKILL.md`](skills/project-intelligence/SKILL.md) | Ticket step 2, first run |
+| `research` | Skill, forked | [`skills/research/SKILL.md`](skills/research/SKILL.md) | You, or step 3 of both workflows |
+| `review` | Skill | [`skills/review/SKILL.md`](skills/review/SKILL.md) | You, or step 6 of both workflows |
+| `project-intelligence` | Skill, hidden | [`skills/project-intelligence/SKILL.md`](skills/project-intelligence/SKILL.md) | `openedx` step 2, first run |
 | `dashboard` | Skill, Haiku, plus `serve.py` | [`skills/dashboard/SKILL.md`](skills/dashboard/SKILL.md) | You |
-| `e2e` | Skill, Sonnet | [`skills/e2e/SKILL.md`](skills/e2e/SKILL.md) | You, or ticket step 6 |
-| `guidelines` | Skill, hidden | [`skills/guidelines/SKILL.md`](skills/guidelines/SKILL.md) | Ticket steps 5 and 7, and `review` |
-| `knowledge` | Skill, hidden | [`skills/knowledge/SKILL.md`](skills/knowledge/SKILL.md) | Ticket steps 2 and 8 |
+| `e2e` | Skill, Sonnet | [`skills/e2e/SKILL.md`](skills/e2e/SKILL.md) | You, or `openedx` step 6 |
+| `guidelines` | Skill, hidden | [`skills/guidelines/SKILL.md`](skills/guidelines/SKILL.md) | Both workflows, and `review` |
+| `knowledge` | Skill, hidden | [`skills/knowledge/SKILL.md`](skills/knowledge/SKILL.md) | `openedx` steps 2 and 8 |
 | `tutor-research-agent` | Agent: Read, Grep, Glob | [`agents/tutor-research-agent.md`](agents/tutor-research-agent.md) | `research` |
-| `test-run` | Skill, forked, hidden | [`skills/test-run/SKILL.md`](skills/test-run/SKILL.md) | Ticket steps 5 and 6 |
+| `test-run` | Skill, forked, hidden | [`skills/test-run/SKILL.md`](skills/test-run/SKILL.md) | Steps 5 and 6 of both workflows |
 | `tutor-test-agent` | Agent: Bash, Read, Grep, Glob, on Sonnet; changes no files (instructions) | [`agents/tutor-test-agent.md`](agents/tutor-test-agent.md) | `test-run` |
 | `pr_guard.py` | Hook, before Bash commands | [`hooks/hooks.json`](hooks/hooks.json) | Claude Code, before every Bash command (about 0.04 s) |
 
@@ -61,8 +74,8 @@ as an agent.
 
 ## Install
 
-1. Have `gh` logged in, Docker running and your Tutor environment active.
-2. Have an `edx-platform` checkout at the release your site runs, for Claude to read; it never changes the site. The first run
+1. Have `gh` logged in and Docker running. For `/code:opensource` that is all: go to 3.
+2. For `/code:openedx`, have your Tutor environment active, and an `edx-platform` checkout at the release your site runs, for Claude to read; it never changes the site. The first run
    finds it, or asks, and records every path in your `CLAUDE.md`, so you never give paths again:
 
    ```bash
@@ -85,7 +98,8 @@ as an agent.
    To get a newer version later: `claude plugin marketplace update code-agent`, then
    `claude plugin update code@code-agent`, and restart Claude Code.
 
-4. Start Claude Code from your workspace, the folder that holds your repositories: `cd <your workspace> && claude`
+4. Start Claude Code from your workspace, the folder that holds your repositories: `cd <your workspace> && claude`. For
+   `/code:opensource` use a separate folder, such as `~/oss`.
 5. For tickets that change an MFE: Google Chrome, and the `playwright` package (`npm install -g playwright`, then set
    `E2E_PLAYWRIGHT` to its folder, `$(npm root -g)/playwright`). The end-to-end step opens the page with them.
 
@@ -110,7 +124,7 @@ The hook catches a skipped step, not every way out: it does not see a push insid
 
 ## Cost
 
-About **$7 and 25 minutes a ticket**: an estimate from parts measured on example/campus-plugin#25, not one whole run
+About **$7 and 25 minutes an Open edX ticket** (`/code:opensource` has not been measured): an estimate from parts measured on example/campus-plugin#25, not one whole run
 (planning and building $5.11, 18 minutes; review $1.46; end to end $0.33). A review alone is about $1.50. Each
 ticket's `task.json` records what every step cost
 ([the task folder](docs/workflows/ticket.md#the-task-folder)). All

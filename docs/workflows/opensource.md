@@ -15,7 +15,8 @@ repositories, use [`/code:openedx`](ticket.md).
 | Branch goes to | The project itself, or your fork when you cannot push there | Your fork |
 | Before the pull request | Opens the draft itself; from a fork, asks you for that exact commit | Asks you, for that exact commit |
 
-Both share the scripts, the task folder, the review and the evidence. An open source project needs no profile: the run reads the project's
+They are two separate workflows: each page holds all its own steps, and neither sends Claude to the other's. They share only the
+scripts, the shape of the task folder, and the research, test and review skills. An open source project needs no profile: the run reads the project's
 own guide, build files and CI, and keeps what it learned, traps included, in `.tutor-agent/local/projects/<owner>-<repo>.md`. The next
 issue in that project starts from there. Any language works, when the project can be installed and tested in one container. The sandbox has not been tried on Linux, where
 it may not be allowed to write in the worktree.
