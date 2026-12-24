@@ -21,6 +21,8 @@ virtualenv) and the commands to run.
 - Never change the running site: no `tutor ... launch`, `start`, `stop`, `down`, `restart`, `config save`, `images build`,
   `do init`, and no `tutor dev exec` (it tests the developer's own checkout, not the worktree). Tests run in a new
   container: `tutor dev run --rm --no-deps -T -v "<worktree>:/mnt/<name>" <service> bash -c "<command>"`.
+  The platform (`edx-platform` or `openedx-platform`) is mounted over `/openedx/edx-platform` instead: at `/mnt/` its tests
+  would run the image's code. Never report a platform result from a `/mnt/` mount.
 - If a command cannot run (services down, image missing), stop and say what is missing. Never report a check as passed if
   it did not run.
 

@@ -24,7 +24,9 @@ def task(**over):
         "requirements": ["REQ-01", "REQ-02"],
         "approvals": [],
         "waivers": [],
-        "worktree": {"path": "/w", "head": "aaa111"},
+        "author_association": "MEMBER",
+        "stages": {"build": {"status": "done"}, "check": {"status": "done"}, "e2e": {"status": "done"}},
+        "worktree": {"path": "/w", "base": "000000", "head": "aaa111"},
     }
     t.update(over)
     return t
@@ -41,7 +43,7 @@ def verification(*reqs, checks=None):
                     {"id": "REQ-02", "result": "PASS", "evidence": "test_b passed"})
     checks = checks or [{"id": "unit_tests", "result": "PASS", "evidence": "931 passed"},
                         {"id": "lint", "result": "PASS", "evidence": "pre-commit passed"},
-                        {"id": "review", "result": "PASS", "evidence": "code-review: no blockers"},
+                        {"id": "review", "result": "PASS", "evidence": "code-review: no blockers", "head": "aaa111"},
                         {"id": "e2e", "result": "PASS", "evidence": "e2e.md: 7 of 7"}]
     return {"plan_version": 1, "head": "aaa111", "requirements": list(reqs), "checks": checks}
 
@@ -106,6 +108,32 @@ class Build(unittest.TestCase):
         p = check_task.problems(t, None, "build", repo={"head": "zzz999", "new_commits": None, "dirty": False})
         self.assertTrue(mentions(p, "not after"))
 
+    def test_outside_commits_under_the_saved_head_are_reported(self):
+        t = task(worktree={"path": "/w", "base": "000000", "head": "bbb222", "commits": ["bbb222"]})
+        repo = {"head": "bbb222", "new_commits": [], "all_commits": ["ccc333", "bbb222"], "dirty": False}
+        p = check_task.problems(t, None, "build", repo=repo)
+        self.assertTrue(mentions(p, "ccc333"))
+        self.assertFalse(mentions(p, "bbb222"))
+
+    def test_a_waiting_or_stopped_ticket_does_not_go_on(self):
+        for state in ("AWAITING_APPROVAL", "BLOCKED", "FAILED", "CANCELLED"):
+            for stage in ("build", "pr"):
+                self.assertTrue(mentions(check_task.problems(task(state=state), verification(), stage), state))
+
+    def test_a_ticket_without_requirements_is_refused(self):
+        self.assertTrue(mentions(check_task.problems(task(requirements=[]), None, "build"), "no requirements"))
+
+    def test_a_ticket_from_outside_the_project_needs_the_developers_approval(self):
+        for who in ("NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR"):
+            t = task(author_association=who)
+            self.assertTrue(mentions(check_task.problems(t, None, "build", plan=PLAN), "outside the project"), who)
+            t["approvals"] = [{"plan_version": 1, "risk": "low", "plan_sha256": check_task.sha256(PLAN),
+                               "session_approval": "approved"}]
+            self.assertEqual(check_task.problems(t, None, "build", plan=PLAN), [], who)
+        t = task()
+        del t["author_association"]
+        self.assertTrue(mentions(check_task.problems(t, None, "build"), "author_association"))
+
     def test_unreadable_worktree_is_reported(self):
         t = task(worktree={"path": "/gone", "head": "aaa111"})
         p = check_task.problems(t, None, "build", repo={"error": "not a git repository"})
@@ -113,12 +141,15 @@ class Build(unittest.TestCase):
 
     def test_wrong_types_give_messages_not_exceptions(self):
         for over in ({"worktree": "x"}, {"stages": ["a"]}, {"approvals": ["a"]}, {"waivers": ["a"]},
-                     {"requirements": "REQ-01"}, {"worktree": {"head": 123}}):
+                     {"requirements": "REQ-01"}, {"worktree": {"head": 123}}, {"risk": ["low"]},
+                     {"state": ["NEW"]}, {"waivers": [{"check": ["e2e"]}]}, {"index": {"status": ["ready"]}}):
             p = check_task.problems(task(**over), verification(), "pr")
             self.assertTrue(p, over)
         v = verification()
         v["requirements"] = {"REQ-01": "PASS"}
         self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "requirements"))
+        v = verification({"id": "REQ-01", "result": ["PASS"], "evidence": "x"})
+        self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "not one of"))
         v = verification({"id": ["REQ-01"], "result": "PASS", "evidence": "x"})
         self.assertTrue(check_task.problems(task(), v, "pr"))
 
@@ -171,10 +202,52 @@ class PullRequest(unittest.TestCase):
         self.assertTrue(mentions(p, "e2e"))
         self.assertTrue(mentions(p, "migrations"))
 
-    def test_blocked_with_a_reason_is_allowed(self):
+    def test_blocked_needs_a_waiver_even_with_a_reason(self):
         v = verification()
         v["checks"].append({"id": "studio_tests", "result": "BLOCKED", "reason": "MongoDB is down"})
+        self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "studio_tests"))
+        waived = task(waivers=[{"check": "studio_tests", "plan_version": 1, "reason": "developer: CI runs them"}])
+        self.assertEqual(check_task.problems(waived, v, "pr"), [])
+
+    def test_an_optional_check_that_does_not_apply_needs_only_a_reason(self):
+        v = verification()
+        v["checks"].append({"id": "migrations", "result": "NOT_APPLICABLE", "reason": "no model changed"})
         self.assertEqual(check_task.problems(task(), v, "pr"), [])
+
+    def test_required_results_that_did_not_pass_need_a_waiver(self):
+        for result in ("BLOCKED", "NOT_APPLICABLE", "NOT_RUN"):
+            for place, i, name in (("requirements", 0, "REQ-01"), ("checks", 0, "unit_tests"), ("checks", 1, "lint"),
+                                   ("checks", 2, "review")):
+                v = verification()
+                v[place][i] = {"id": name, "result": result, "reason": "why"}
+                self.assertTrue(mentions(check_task.problems(task(), v, "pr"), name), (name, result))
+                waived = task(waivers=[{"check": name, "plan_version": 1, "reason": "developer: fine"}])
+                self.assertEqual(check_task.problems(waived, v, "pr"), [], (name, result))
+
+    def test_a_failure_cannot_be_waived(self):
+        v = verification()
+        v["checks"][0] = {"id": "unit_tests", "result": "FAIL", "evidence": "1 failed"}
+        waived = task(waivers=[{"check": "unit_tests", "plan_version": 1, "reason": "developer: flaky"}])
+        self.assertTrue(mentions(check_task.problems(waived, v, "pr"), "FAILED"))
+
+    def test_unfinished_stages_stop_the_pr(self):
+        for name in ("build", "check", "e2e"):
+            t = task()
+            t["stages"][name] = {"status": "pending"}
+            self.assertTrue(mentions(check_task.problems(t, verification(), "pr"), f"stage {name}"), name)
+            del t["stages"][name]
+            self.assertTrue(mentions(check_task.problems(t, verification(), "pr"), f"stage {name}"), name)
+            self.assertEqual(check_task.problems(t, None, "build"), [])
+
+    def test_a_review_of_an_older_commit_is_refused(self):
+        v = verification()
+        for head in ("999999", None):
+            v["checks"][2]["head"] = head
+            self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "review the changes made since"), head)
+
+    def test_a_pr_needs_the_commit_the_run_started_from(self):
+        t = task(worktree={"path": "/w", "head": "aaa111"})
+        self.assertTrue(mentions(check_task.problems(t, verification(), "pr"), "worktree.base"))
 
     def test_e2e_must_pass_unless_the_developer_waives_it(self):
         waived = task(waivers=[{"check": "e2e", "plan_version": 1, "reason": "developer: README only"}])
@@ -192,7 +265,7 @@ class PullRequest(unittest.TestCase):
             self.assertTrue(mentions(check_task.problems(t, v, "pr"), "e2e"), waiver)
 
     def test_results_must_be_for_the_current_commit(self):
-        t = task(worktree={"path": "/w", "head": "bbb222", "commits": ["aaa111", "bbb222"]})
+        t = task(worktree={"path": "/w", "base": "000000", "head": "bbb222", "commits": ["aaa111", "bbb222"]})
         repo = {"head": "bbb222", "new_commits": [], "dirty": False}
         for tested, ok in (("bbb222", True), ("aaa111", False), (None, False)):
             v = dict(verification(), head=tested)
@@ -246,7 +319,9 @@ class CommandLine(unittest.TestCase):
         subprocess.run(["git", "init", "-q", path], check=True)
         subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
         head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
-        return task(worktree={"path": path, "head": head}), dict(verification(), head=head)
+        results = dict(verification(), head=head)
+        results["checks"][2]["head"] = head
+        return task(worktree={"path": path, "base": head, "head": head}), results
 
     def run_cli(self, folder, stage):
         r = subprocess.run([sys.executable, "-I", SCRIPT, folder, stage], capture_output=True, text=True)
@@ -292,6 +367,32 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(self.run_cli(d, "pr"), (0, "ok: pr may go on\n"))
         self.assertEqual(code, 1)
         self.assertIn("verification.json", out)
+
+    def test_a_commit_the_run_did_not_make_is_found_under_its_own(self):
+        with tempfile.TemporaryDirectory() as d:
+            saved, _ = self.repo_task(d)
+            path = saved["worktree"]["path"]
+            git = ["git", "-C", path, "-c", "user.name=t", "-c", "user.email=t@example.com"]
+            heads = []
+            for message in ("someone else", "the run"):
+                subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", message], check=True)
+                heads.append(subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip())
+            saved["worktree"].update(head=heads[1], commits=[heads[1]])
+            json.dump(saved, open(os.path.join(d, "task.json"), "w"))
+            open(os.path.join(d, "plan.md"), "w").write(PLAN)
+            code, out = self.run_cli(d, "build")
+        self.assertEqual(code, 1)
+        self.assertIn(heads[0][:12], out)
+        self.assertNotIn(heads[1][:12], out)
+
+    def test_plan_that_is_not_text_gives_a_clear_message(self):
+        with tempfile.TemporaryDirectory() as d:
+            json.dump(task(worktree={}), open(os.path.join(d, "task.json"), "w"))
+            open(os.path.join(d, "plan.md"), "wb").write(b"\xff\xfe")
+            code, out = self.run_cli(d, "build")
+        self.assertEqual(code, 1)
+        self.assertIn("plan.md: not UTF-8", out)
+        self.assertNotIn("Traceback", out)
 
     def test_unknown_stage_is_refused(self):
         with tempfile.TemporaryDirectory() as d:

@@ -1,0 +1,92 @@
+"""Tests for pr_guard.py. Run: python3 -m unittest skills/ticket/test_pr_guard.py"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pr_guard  # noqa: E402
+
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pr_guard.py")
+PLAN = "Plan version: 1\n\nREQ-01 it works\n"
+
+
+class Publishes(unittest.TestCase):
+    def test_pushes_and_new_pull_requests_are_seen(self):
+        for command in ("git push", "git -C /w push -u origin HEAD", "cd /w && git push", "git -c a=b push",
+                        "gh pr create --draft", "gh -R o/r pr create", "git add .\ngit push", "A=1 git push",
+                        "(cd /w; git push)", "echo it's; git push"):
+            self.assertTrue(pr_guard.publishes(command), command)
+
+    def test_other_commands_are_not(self):
+        for command in ("git status", "git commit -m 'fix git push'", 'git commit -m "x; git push"', "gh pr view 1",
+                        "gh pr checks 1 --watch", "git stash push", "git log --grep push", "ls"):
+            self.assertFalse(pr_guard.publishes(command), command)
+
+
+class Guard(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.workspace = os.path.realpath(temp.name)
+        self.worktree = os.path.join(self.workspace, ".worktrees", "app-1")
+        self.other = os.path.join(self.workspace, "other")
+        self.folder = os.path.join(self.workspace, ".tutor-agent", "local", "tasks", "app-1")
+        for path in (self.worktree, self.other, self.folder):
+            os.makedirs(path)
+        git = ["git", "-C", self.worktree, "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        self.task = {"ticket": "t", "risk": "low", "author_association": "OWNER", "state": "VERIFYING", "plan_version": 1,
+                     "requirements": ["REQ-01"], "sessions": ["s1"],
+                     "stages": {name: {"status": "done"} for name in ("build", "check", "e2e")},
+                     "worktree": {"path": self.worktree, "branch": "feat/1-x", "base": head, "head": head}}
+        ok = {"result": "PASS", "evidence": "ran", "head": head}
+        self.results = {"plan_version": 1, "head": head, "requirements": [{"id": "REQ-01", **ok}],
+                        "checks": [{"id": name, **ok} for name in ("unit_tests", "lint", "review", "e2e")]}
+        self.save("task.json", json.dumps(self.task))
+        self.save("plan.md", PLAN)
+
+    def save(self, name, text):
+        with open(os.path.join(self.folder, name), "w") as f:
+            f.write(text)
+
+    def run_hook(self, command, cwd=None, session="s2"):
+        data = {"cwd": cwd or self.workspace, "session_id": session, "tool_input": {"command": command}}
+        return subprocess.run([sys.executable, "-B", SCRIPT], input=json.dumps(data), capture_output=True, text=True)
+
+    def test_a_ticket_without_results_is_not_published(self):
+        for command, cwd in ((f"git -C {self.worktree} push -u origin HEAD", None), ("git push", self.worktree),
+                             ("cd .worktrees/app-1 && git push", None), ("cd .worktrees && cd app-1 && git push", None),
+                             (f"W={self.worktree}; git -C \"$W\" push", None),
+                             ("gh pr create --draft --head feat/1-x", self.other), ("gh pr create --head=feat/1-x", None),
+                             ("git -C other push origin feat/1-x:feat/1-x", None)):
+            r = self.run_hook(command, cwd)
+            self.assertEqual(r.returncode, 2, command)
+            self.assertIn("verification.json", r.stderr)
+
+    def test_a_folder_in_an_unknown_variable_counts_for_the_sessions_own_ticket(self):
+        self.assertEqual(self.run_hook('git -C "$W" push', session="s1").returncode, 2)
+        self.assertEqual(self.run_hook('git -C "$W" push', session="s2").returncode, 0)
+
+    def test_a_complete_ticket_is_published(self):
+        self.save("verification.json", json.dumps(self.results))
+        r = self.run_hook("git push", self.worktree)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+
+    def test_other_repositories_and_commands_are_left_alone(self):
+        for command, cwd in (("git push", self.other), ("git status", self.worktree), ("git push", "/")):
+            self.assertEqual(self.run_hook(command, cwd).returncode, 0, command)
+
+    def test_input_it_cannot_read_never_blocks(self):
+        for text in ("", "[]", "{}", '{"cwd": 1, "tool_input": {"command": "git push"}}'):
+            r = subprocess.run([sys.executable, "-B", SCRIPT], input=text, capture_output=True, text=True)
+            self.assertEqual((r.returncode, r.stderr), (0, ""), text)
+
+
+if __name__ == "__main__":
+    unittest.main()

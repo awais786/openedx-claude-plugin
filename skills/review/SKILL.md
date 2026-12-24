@@ -18,5 +18,6 @@ the one finding that mattered (paid-course reruns got a free mode) where a plan-
 3. Check each finding against the code: drop what does not hold, and say which you dropped. When a finding is
    about something the approved plan agreed to, name that decision, so the developer can decide again.
 4. Show the findings, most serious first, each marked with where it came from (code review or guidelines), and ask which to fix, post or drop. Post nothing until the developer says yes.
+   When the ticket workflow runs this (its step 6), do not ask: return the findings, and it fixes the blockers and majors.
    After the yes, post only those findings: run `code-review` again with `--comment`, or one comment with
    `gh pr review <link> --comment --body-file <file>`. Never approve or request changes.
