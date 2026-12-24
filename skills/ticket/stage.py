@@ -1,0 +1,104 @@
+"""Move a ticket to its next stage in one call. Standard library only.
+
+    python3 stage.py <task folder> --done define --start learn --session <Claude session id>
+
+--done marks a stage done, with the time and what it cost since it started. --start marks a stage as the current one, with
+the time, sets the ticket's `state` and adds the session; stages after it that were done go back to pending. Before
+`worktree` and `pr` it runs check_task.py, and does not start the stage when that finds problems. It prints the problems, or
+the ladder. Either option may be left out.
+"""
+
+import argparse
+import datetime
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_task  # noqa: E402
+import ladder  # noqa: E402
+import save_task  # noqa: E402
+import task_cost  # noqa: E402
+
+STATE = {"define": "UNDERSTANDING", "learn": "PROJECT_ANALYSIS", "research": "RESEARCHING", "plan": "PLANNING",
+         "worktree": "READY_TO_BUILD", "build": "IMPLEMENTING", "check": "VERIFYING", "e2e": "VERIFYING"}
+GATE = {"worktree": "build", "pr": "pr"}
+
+
+def _now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _plus(old, new):
+    """The cost of a stage that ran again: both runs together."""
+    out = dict(old) if isinstance(old, dict) else {}
+    for kind, now in new.items():
+        was = out.get(kind)
+        if not isinstance(was, dict):
+            out[kind] = now
+            continue
+        usd = None if was.get("usd") is None or now["usd"] is None else round(was["usd"] + now["usd"], 6)
+        models = sorted(set(was.get("unpriced_models") or []) | set(now["unpriced_models"]))
+        out[kind] = {"tokens": (was.get("tokens") or 0) + now["tokens"], "usd": usd, "unpriced_models": models}
+    return out
+
+
+def _cost(folder, session, since):
+    """What the session and its agents used since the stage started, or None when that cannot be read."""
+    path = task_cost.session_path(session, os.path.join(folder, *[os.pardir] * 4)) if session and since else None
+    try:
+        return task_cost.cost(path, since) if path and os.path.exists(path) else None
+    except (OSError, ValueError):
+        return None
+
+
+def finish(folder, task, name, session):
+    stage = (task.get("stages") or {}).get(name) or {}
+    if stage.get("status") == "done":
+        return []  # already counted
+    change = {"stages": {name: {"status": "done", "finished_at": _now()}}}
+    spent = _cost(folder, session, stage.get("started_at"))
+    if spent:
+        change["cost"] = {name: _plus((task.get("cost") or {}).get(name), spent)}
+    if name == "pr":
+        change["state"] = "PR_READY"
+    return save_task.save(folder, change)
+
+
+def start(folder, task, name, session):
+    if task.get("state") in check_task.STOPPED:
+        return [f"state is {task['state']}: settle that and save the new state first"]
+    found = check_task.check(folder, GATE[name]) if name in GATE else []
+    if found:
+        return found
+    change = {"stages": {name: {"status": "pending", "started_at": _now(), "finished_at": None}}}
+    # Going back: what was done after this stage has to be done again.
+    for later in ladder.STAGES[ladder.STAGES.index(name) + 1:]:
+        if ((task.get("stages") or {}).get(later) or {}).get("status") == "done":
+            change["stages"][later] = {"status": "pending", "started_at": None, "finished_at": None}
+    if name in STATE:
+        change["state"] = STATE[name]
+    if session:
+        change["sessions"] = [session]
+    return save_task.save(folder, change, add=True)
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description="Move a ticket to its next stage")
+    ap.add_argument("folder")
+    ap.add_argument("--done", choices=ladder.STAGES)
+    ap.add_argument("--start", choices=ladder.STAGES)
+    ap.add_argument("--session")
+    a = ap.parse_args(argv[1:])
+    for step, name in ((finish, a.done), (start, a.start)):
+        if name:
+            task, error = check_task._load(a.folder, "task.json")
+            wrong = [error] if error else check_task._types(task) or step(a.folder, task, name, a.session)
+            if wrong:
+                print(f"{name} not {'done' if step is finish else 'started'}:", *wrong, sep="\n")
+                return 1
+    ladder.main([a.folder])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
