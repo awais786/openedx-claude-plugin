@@ -1,7 +1,7 @@
 # Open edX plugin for Claude Code
 
-Take an Open edX ticket to a tested draft pull request, in a project that runs Open edX with Tutor. Or contribute to somebody
-else's open source project, with the same care.
+Take an Open edX ticket to a tested draft pull request, in a project that runs Open edX with Tutor. Or an issue of
+another open source project, with the same care.
 
 **Understand → Research → Plan (low risk goes on; high risk asks the reporter on the ticket) → Build → Check → Review → End to end → Pull request**
 
@@ -13,7 +13,7 @@ else's open source project, with the same care.
 | Command | What it does | Changes anything? | Details |
 |---|---|---|---|
 | `/openedx:ticket <issue link>` | Takes the ticket to a draft pull request | A new branch and a draft PR | [Ticket workflow](docs/workflows/ticket.md) |
-| `/openedx:contribute <issue link or owner/repo>` | Takes an issue of an open source project that is not yours to a draft pull request from your fork | A branch; a fork and a draft PR only after your yes | [Contribute](docs/workflows/contribute.md) |
+| `/openedx:opensource <issue link or owner/repo>` | Takes an issue of an open source project that is not Open edX to a draft pull request from your fork | A branch; a fork and a draft PR only after your yes | [Open source](docs/workflows/opensource.md) |
 | `/openedx:issues <owner/repo>` | Looks through an open source project's issues and recommends up to three that are free and worth doing | No | [Skill](skills/issues/SKILL.md) |
 | `/openedx:research <question>` | Answers a question about the code, with `path:line` references | No | [Research](docs/workflows/research.md) |
 | `/openedx:review <PR link>` | Reviews a PR with the built-in `/code-review` (high), and checks it against the plugin's coding and PR guidelines | Posts only the findings you pick | [Review](docs/workflows/review.md) |
@@ -40,8 +40,8 @@ separate agents on Sonnet with a fresh context. `/openedx:research` and `/opened
 | Component | Type | File | Started by |
 |---|---|---|---|
 | `ticket` | Skill, plus `stage.py`, `check_task.py`, `save_task.py`, `task_cost.py` and `ladder.py` | [`skills/ticket/SKILL.md`](skills/ticket/SKILL.md) | You only |
-| `contribute` | Skill, plus `sandbox.py` | [`skills/contribute/SKILL.md`](skills/contribute/SKILL.md) | You only |
-| `issues` | Skill | [`skills/issues/SKILL.md`](skills/issues/SKILL.md) | You, or `contribute` step 1 |
+| `opensource` | Skill, plus `sandbox.py` | [`skills/opensource/SKILL.md`](skills/opensource/SKILL.md) | You only |
+| `issues` | Skill | [`skills/issues/SKILL.md`](skills/issues/SKILL.md) | You, or `opensource` step 1 |
 | `research` | Skill, forked | [`skills/research/SKILL.md`](skills/research/SKILL.md) | You, or ticket step 3 |
 | `review` | Skill | [`skills/review/SKILL.md`](skills/review/SKILL.md) | You, or ticket step 6 |
 | `project-intelligence` | Skill, hidden | [`skills/project-intelligence/SKILL.md`](skills/project-intelligence/SKILL.md) | Ticket step 2, first run |
@@ -95,7 +95,7 @@ use one ([experiment 11](experiments/11-research-cost/README.md)).
 | The test agent runs only the commands it is given and changes no files | Its instructions only (it needs Bash); your permission prompts still apply |
 | No push from a contribution before you approved publishing that commit | `check_task.py`, run by the same hook |
 | An open source project's code sees none of your keys or files | `sandbox.py`; that it is always used is an instruction |
-| Only you can start `/openedx:ticket` and `/openedx:contribute` | `disable-model-invocation: true` |
+| Only you can start `/openedx:ticket` and `/openedx:opensource` | `disable-model-invocation: true` |
 | No merge, deploy, force push or running-site changes; the stops for your approval | The instructions only: keep Claude Code's permission prompts on |
 | No code before a high-risk plan, or any plan for a ticket from outside the project, is approved | `check_task.py`, which the instructions run before step 4 |
 | No push or PR from a ticket's worktree with a failed check, or with tests, lint, review, end to end or a requirement not passed, unless you waive it | `check_task.py`, run by a hook on `git push` and `gh pr create`. Claude writes the results it reads, so check the evidence |

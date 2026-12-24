@@ -1,16 +1,17 @@
-# Contribute to an open source project
+# Open source projects
 
-`/openedx:contribute` is for projects that are not yours. For your team's own Open edX work, use [`/openedx:ticket`](ticket.md).
+`/openedx:opensource` is for open source projects that are not Open edX. For everything in Open edX, your team's or the public
+repositories, use [`/openedx:ticket`](ticket.md).
 
-| | `/openedx:ticket` | `/openedx:contribute` |
+| | `/openedx:ticket` | `/openedx:opensource` |
 |---|---|---|
-| For | Your team's Open edX project | Somebody else's project |
+| For | Open edX | Any other open source project |
 | Starts with | A ticket | A project (it helps choose an issue) or an issue |
 | Before any work | Reads the installation | Checks the project's rules, and that nobody fixed it or is on it |
 | Project's code runs | In your Tutor containers | Only in a sandbox: no keys, no home folder, no network after the install |
-| Plan needs your yes | High risk, or a ticket from outside | Always |
-| Branch goes to | The project itself | Your fork |
-| Before it is public | Opens the draft pull request itself | Asks you, for that exact commit |
+| Plan needs your yes | High risk, a ticket from outside, or a repository you cannot push to | Always |
+| Branch goes to | The project itself, or your fork when you cannot push there | Your fork |
+| Before the pull request | Opens the draft itself; from a fork, asks you for that exact commit | Asks you, for that exact commit |
 
 Both use the same stages, scripts, review and evidence. What is particular to a type of project is in
 [a profile](../../skills/ticket/profiles/README.md): Open edX, Python, or documentation. Another type stops the run and says so.
@@ -24,8 +25,8 @@ mkdir -p ~/oss && cd ~/oss && claude
 ```
 
 ```text
-/openedx:contribute <owner>/<repo>          # choose an issue first
-/openedx:contribute <issue link>            # work on this one
+/openedx:opensource <owner>/<repo>          # choose an issue first
+/openedx:opensource <issue link>            # work on this one
 ```
 
 ## Where it stops for you
