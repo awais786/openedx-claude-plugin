@@ -13,7 +13,7 @@ task.json
     fork           true when the repository is somebody else's, so the pull request comes from a fork: the plan then needs
                    approval at every risk, and a push needs publish_approval
     publish_approval  {"head": "<commit>", "target": "<owner>/<repo>", "at": "<time>"}: the developer's yes to publish that commit
-    profile        the file in profiles/ the run follows, such as "openedx"
+    profile        "openedx", or "opensource": that workflow has no end-to-end stage, so e2e needs no result
     state          one of STATES; nothing may go on in one of STOPPED
     plan_version   integer, the "Plan version: N" line of plan.md
     requirements   ["REQ-01", ...], the REQ ids in plan.md, at least one
@@ -73,7 +73,7 @@ def _list_of_dicts(value):
 def _types(task):
     """Wrong types, reported once; the checks below rely on these."""
     out = []
-    for name in ("risk", "state", "author_association"):
+    for name in ("risk", "state", "author_association", "profile"):
         if not isinstance(task.get(name, ""), str):
             out.append(f"task.json: {name} must be text")
     if not isinstance(task.get("fork", False), bool):
@@ -257,7 +257,8 @@ def _verification_problems(task, v, repo):
     for rid in sorted(found - wanted):
         out.append(f"verification.json has {rid}, which is not a requirement in task.json")
     checks = {c.get("id") for c in v.get("checks") or [] if isinstance(c.get("id"), str)}
-    for cid in REQUIRED_CHECKS:
+    needed = [cid for cid in REQUIRED_CHECKS if not (cid == "e2e" and task.get("profile") == "opensource")]
+    for cid in needed:
         if cid not in checks:
             out.append(f"check {cid} has no result in verification.json")
     for r in v.get("requirements") or []:
