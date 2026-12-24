@@ -10,6 +10,9 @@ task.json
     risk           low | medium | high | critical
     author_association  who wrote the ticket: GitHub's value (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...), or
                    DEVELOPER when the developer typed the ticket in. Anyone not in TRUSTED needs the developer's approval
+    workflow       "contribute" for someone else's project; left out for the team's own. In "contribute" the plan needs
+                   approval at every risk, and a push needs publish_approval
+    publish_approval  {"head": "<commit>", "target": "<owner>/<repo>", "at": "<time>"}: the developer's yes to publish that commit
     profile        the file in profiles/ the run follows, such as "openedx"
     state          one of STATES; nothing may go on in one of STOPPED
     plan_version   integer, the "Plan version: N" line of plan.md
@@ -49,6 +52,7 @@ import sys
 STATES = {"NEW", "UNDERSTANDING", "PROJECT_ANALYSIS", "RESEARCHING", "PLANNING", "AWAITING_APPROVAL",
           "READY_TO_BUILD", "IMPLEMENTING", "VERIFYING", "REVIEWING", "PR_READY", "COMPLETED", "BLOCKED",
           "FAILED", "CANCELLED"}
+WORKFLOWS = {"ticket", "contribute"}
 RISKS = {"low", "medium", "high", "critical"}
 RESULTS = {"PASS", "FAIL", "NOT_APPLICABLE", "BLOCKED", "NOT_RUN"}
 STAGES = {"build", "pr"}
@@ -70,9 +74,11 @@ def _list_of_dicts(value):
 def _types(task):
     """Wrong types, reported once; the checks below rely on these."""
     out = []
-    for name in ("risk", "state", "author_association"):
+    for name in ("risk", "state", "author_association", "workflow"):
         if not isinstance(task.get(name, ""), str):
             out.append(f"task.json: {name} must be text")
+    if not isinstance(task.get("publish_approval", {}), dict):
+        out.append("task.json: publish_approval must be an object")
     for name in ("approvals", "waivers"):
         if not _list_of_dicts(task.get(name, [])):
             out.append(f"task.json: {name} must be a list of objects")
@@ -150,11 +156,26 @@ def _repo_problems(task, repo, stage):
     return out
 
 
+def _publish_problems(task, repo):
+    """In someone else's project a push is public, so the developer approves the exact commit."""
+    given = task.get("publish_approval") or {}
+    head = (repo or {}).get("head") or (task.get("worktree") or {}).get("head")
+    if not given.get("head") or not given.get("target"):
+        return ["publishing is not approved: show the pull request's text and diff, and ask the developer"]
+    if given["head"] != head:
+        return [f"publishing was approved for commit {str(given['head'])[:12]}, the worktree is at {str(head)[:12]}: ask again"]
+    return []
+
+
 def _task_problems(task, plan, repo, stage):
     out = _types(task)
     if out:
         return out
     risk = task.get("risk")
+    if task.get("workflow", "ticket") not in WORKFLOWS:
+        out.append(f"task.json: workflow {task['workflow']!r} is not one of {sorted(WORKFLOWS)}")
+    if stage == "pr" and task.get("workflow") == "contribute":
+        out += _publish_problems(task, repo)
     if risk not in RISKS:
         out.append(f"task.json: risk {risk!r} is not one of {sorted(RISKS)}")
     if task.get("state") not in STATES:
@@ -183,6 +204,8 @@ def _task_problems(task, plan, repo, stage):
         out.append("risk is critical: the critical operation is not run automatically; prepare a proposal for people")
     elif risk == "high":
         out += _approval_problems(task, plan, "high risk", True)
+    elif task.get("workflow") == "contribute":
+        out += _approval_problems(task, plan, "someone else's project", False)
     elif not task.get("author_association"):
         out.append("task.json: author_association is missing, so nothing shows who wrote the ticket")
     elif task["author_association"].upper() not in TRUSTED:
