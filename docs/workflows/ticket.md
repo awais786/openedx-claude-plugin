@@ -21,7 +21,7 @@ its own, and stops only when it is blocked, the ticket is really unclear, or the
 
 ```
                     ┌──────────────────────────────────────┐
-                    │  /openedx:ticket <issue link>         │
+                    │  /openedx:ticket <issue link>        │
                     └──────────────────┬───────────────────┘
                                        ▼
   1 Understand   requirements, gaps, risk (low to critical)

@@ -2,7 +2,7 @@
 
 [← Back to the README](../../README.md)
 
-`/openedx:research <question>` answers a question about the code, and step 3 of both workflows uses it to plan. It changes
+`/openedx:research <question>` answers a question about the code, and step 3 of a ticket uses it to plan. It changes
 nothing.
 
 ## Components
@@ -15,7 +15,7 @@ nothing.
 ## Flow
 
 ```
-   /openedx:research <question>      or      step 3 of a workflow
+   /openedx:research <question>      or      step 3 of a ticket
                  │                                     │
                  └──────────────────┬──────────────────┘
                                     ▼
