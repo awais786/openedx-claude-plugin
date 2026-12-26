@@ -11,6 +11,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_task  # noqa: E402
 
 PLAN = "Plan version: 1\n\nREQ-01 the field takes several courses\nREQ-02 saving stores all\n"
+NONE = "\n## Memory consulted\n\nNone. No note names this part.\n"
+HEAD = "| Note | Verification | Evidence | Effect |\n|---|---|---|---|\n"
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_task.py")
 
@@ -537,6 +539,46 @@ class DocsOnly(unittest.TestCase):
         self.assertTrue(left("review", "NOT_APPLICABLE", True))
         self.assertTrue(check_task._result_problems("requirement", {"id": "REQ-01", "result": "NOT_APPLICABLE", "reason": "x"},
                                                     set(), True))
+
+class TestMemoryConsulted(unittest.TestCase):
+    def ask(self, section, **over):
+        given = {"stages": {"plan": {"status": "done", "started_at": "2026-12-26T10:00:00Z"}}, **over}
+        return check_task.problems(task(**given), None, "build", plan=PLAN + section)
+
+    def test_none_with_a_reason_is_enough(self):
+        for section in (NONE, NONE.replace("\n", "\r\n"), "\n**Memory consulted:** None. No relevant note was found.\n",
+                        "\n**Memory consulted**\n\nNone: no notes.\n\n**Tests**\n\n| a | b |\n",
+                        "\n### Memory consulted\nNone: the team has no notes.\n\n## Tests\n| a | b |\n"):
+            self.assertEqual(self.ask(section), [], section)
+
+    def test_a_row_for_each_note_with_every_outcome(self):
+        rows = "".join(f"| note-{n} | {o} | `a.py:1` | what it changed |\n"
+                       for n, o in enumerate(("Confirmed", "**Outdated**", "contradicted", "Unverified", "Not applicable")))
+        self.assertEqual(self.ask("\n## Memory consulted\n\n" + HEAD + rows + "\n## Tests\n| x |\n"), [])
+
+    def test_a_missing_section_stops_the_build(self):
+        for section in ("", "\nMemory consulted was not needed.\n"):
+            self.assertTrue(mentions(self.ask(section), "no 'Memory consulted' section"), section)
+
+    def test_an_empty_or_unfinished_section_stops_the_build(self):
+        start = "\n## Memory consulted\n\n"
+        for body in ("", "None", "None.\n\n## Tests\nmore", "I read the notes.", HEAD, "| a | Confirmed | b | c |\n",
+                     HEAD + "| a | Confirmed | | c |\n", HEAD + "| a | Confirmed | c |\n", HEAD + "| a | Fine | b | c |\n"):
+            self.assertTrue(mentions(self.ask(start + body), "Memory consulted"), body)
+
+    def test_a_build_that_already_started_goes_on(self):
+        for build in ({"status": "pending", "started_at": "2026-12-26T11:00:00Z"}, {"status": "done"}):
+            stages = {"plan": {"status": "done", "started_at": "2026-12-26T10:00:00Z"}, "build": build}
+            self.assertEqual(self.ask("", stages=stages), [])
+
+    def test_a_new_plan_after_the_build_started_needs_the_section(self):
+        stages = {"plan": {"status": "done", "started_at": "2026-12-26T12:00:00Z"},
+                  "build": {"status": "pending", "started_at": "2026-12-26T11:00:00Z"}}
+        self.assertTrue(mentions(self.ask("", stages=stages), "Memory consulted"))
+
+    def test_it_is_not_asked_for_again_before_the_pull_request(self):
+        self.assertEqual(check_task.problems(task(), verification(), "pr", plan=PLAN), [])
+
 
 if __name__ == "__main__":
     unittest.main()
