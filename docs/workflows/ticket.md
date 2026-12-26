@@ -166,7 +166,7 @@ Each step's cost is saved in `task.json` under `cost`: the main session and each
 at API list prices (`skills/ticket/task_cost.py`; on a subscription it is not a bill). Run it yourself for any session:
 `python3 skills/ticket/task_cost.py --session <id> --workspace <folder>`.
 
-Measured on tutor-contrib-campus #9 (example/campus-plugin#25, a private repository): planning $1.60, then building, tests, review and PR text
+Measured on one ticket in a private repository: planning $1.60, then building, tests, review and PR text
 $3.51, 13 minutes. **About $5 a ticket** then. That run came before the
 built-in review at `high` ($1.46) and the end-to-end step ($0.33), so expect about $7; the whole current workflow has not been
 measured. Most of the cost is code Claude reads: keep tickets small and start a new session
