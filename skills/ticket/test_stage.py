@@ -1,4 +1,4 @@
-"""Tests for stage.py. Run: python3 -m unittest skills/openedx/test_stage.py"""
+"""Tests for stage.py. Run: python3 -m unittest skills/ticket/test_stage.py"""
 
 import contextlib
 import io

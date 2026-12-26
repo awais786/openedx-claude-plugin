@@ -1,14 +1,13 @@
 ---
 name: guidelines
-description: The plugin's coding and pull-request guidelines, for both workflows - tests, commits and PR text for any project, and for Open edX where code goes, Studio and LMS, settings and event receivers. Read before writing code (step 5), before opening a PR (step 7), and when reviewing one.
+description: The plugin's coding and pull-request guidelines for Open edX - where code goes, Studio and LMS, settings and event receivers, tests, commits and PR text. Read before writing code (step 5), before opening a PR (step 7), and when reviewing one.
 user-invocable: false
 ---
 
 # Guidelines
 
-Defaults for every project. The project's own `CLAUDE.md`, contributing guide and PR template win wherever they
+Defaults for every Open edX repository. The project's own `CLAUDE.md`, contributing guide and PR template win wherever they
 say otherwise, and so do the conventions its recent merged PRs show (`git log`, `gh pr list --state merged`).
-The Code section is for Open edX only: for a project that is not Open edX, skip it.
 
 ## Code
 

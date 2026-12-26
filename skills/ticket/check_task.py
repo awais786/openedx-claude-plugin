@@ -1,4 +1,4 @@
-"""Check a ticket's task folder before a step of /code:openedx. Standard library only.
+"""Check a ticket's task folder before a step of /openedx:ticket. Standard library only.
 
     python3 check_task.py <task-folder> build   # before step 4: may code be written?
     python3 check_task.py <task-folder> pr      # before step 7: may the draft PR be opened?
@@ -14,8 +14,6 @@ task.json
                    approval at every risk, and a push needs publish_approval
     publish_approval  {"head": "<commit>", "target": "<owner>/<repo>", "fork": "<login>/<repo>", "at": "<time>"}: the
                    developer's yes to push that commit to that fork, and to open the pull request in target
-    profile        "openedx", or "opensource": always somebody else's project, whatever fork says. It has no end-to-end
-                   stage, so e2e needs no result, and no reporter who must answer
     state          one of STATES; nothing may go on in one of STOPPED
     plan_version   integer, the "Plan version: N" line of plan.md
     requirements   ["REQ-01", ...], the REQ ids in plan.md, at least one
@@ -68,7 +66,7 @@ TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR", "DEVELOPER"}
 
 def foreign(task):
     """Somebody else's project: nothing is published without the developer's yes."""
-    return bool(task.get("fork")) or task.get("profile") == "opensource"
+    return bool(task.get("fork"))
 
 
 def sha256(text):
@@ -82,7 +80,7 @@ def _list_of_dicts(value):
 def _types(task):
     """Wrong types, reported once; the checks below rely on these."""
     out = []
-    for name in ("risk", "state", "author_association", "profile"):
+    for name in ("risk", "state", "author_association"):
         if not isinstance(task.get(name, ""), str):
             out.append(f"task.json: {name} must be text")
     if not isinstance(task.get("fork", False), bool):
@@ -211,7 +209,7 @@ def _task_problems(task, plan, repo, stage):
     if risk == "critical":
         out.append("risk is critical: the critical operation is not run automatically; prepare a proposal for people")
     elif risk == "high":
-        out += _approval_problems(task, plan, "high risk", task.get("profile") != "opensource")
+        out += _approval_problems(task, plan, "high risk", True)
     elif foreign(task):
         out += _approval_problems(task, plan, "someone else's project", False)
     elif not task.get("author_association"):
@@ -278,8 +276,7 @@ def _verification_problems(task, v, repo):
     for rid in sorted(found - wanted):
         out.append(f"verification.json has {rid}, which is not a requirement in task.json")
     checks = {c.get("id") for c in v.get("checks") or [] if isinstance(c.get("id"), str)}
-    needed = [cid for cid in REQUIRED_CHECKS if not (cid == "e2e" and task.get("profile") == "opensource")]
-    for cid in needed:
+    for cid in REQUIRED_CHECKS:
         if cid not in checks:
             out.append(f"check {cid} has no result in verification.json")
     for r in v.get("requirements") or []:

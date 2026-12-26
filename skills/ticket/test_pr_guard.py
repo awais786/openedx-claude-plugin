@@ -1,4 +1,4 @@
-"""Tests for pr_guard.py. Run: python3 -m unittest skills/openedx/test_pr_guard.py"""
+"""Tests for pr_guard.py. Run: python3 -m unittest skills/ticket/test_pr_guard.py"""
 
 import json
 import os
@@ -115,7 +115,7 @@ class Guard(unittest.TestCase):
     def test_in_somebody_elses_project_only_the_approved_push_and_pull_request(self):
         head = self.task["worktree"]["head"]
         approval = {"plan_version": 1, "risk": "low", "plan_sha256": pr_guard.check_task.sha256(PLAN), "session_approval": "approved"}
-        self.save("task.json", json.dumps({**self.task, "profile": "opensource", "approvals": [approval], "publish_approval": {
+        self.save("task.json", json.dumps({**self.task, "fork": True, "approvals": [approval], "publish_approval": {
             "head": head, "target": "org/app", "fork": "me/app"}}))
         self.save("verification.json", json.dumps(self.results))
         push, to = f"git -C {self.worktree} push", f"{head}:refs/heads/feat/1-x"

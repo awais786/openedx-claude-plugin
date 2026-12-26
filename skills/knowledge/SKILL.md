@@ -11,7 +11,7 @@ Two places. The project's `CLAUDE.md` names the shared one and loads its `map.md
 **Shared**, `.tutor-agent/` in a Git repository the team uses:
 
 - `project/map.md`: what the installation looks like now: where changes go, traps, test commands. Under 60 lines, nothing that
-  differs between machines. Can be generated again with `code:project-intelligence`.
+  differs between machines. Can be generated again with `openedx:project-intelligence`.
 - `memory/INDEX.md`: one line per entry: title, type, status, components.
 - `memory/entries/<slug>.md`: what people and agents learned. Kept across tasks and releases. One fact each, under 15 lines of
   text, with this header:
@@ -29,7 +29,6 @@ Two places. The project's `CLAUDE.md` names the shared one and loads its `map.md
 **Local**, `.tutor-agent/local/` in the workspace root, never committed:
 
 - `tasks/<repository>-<issue>/`: `task.json`, `plan.md`, `verification.json` and reports for one ticket.
-- `projects/<owner>-<repo>.md`: what `/code:opensource` learned about a project that is not Open edX. Only that workflow uses it.
 
 ## Use it
 

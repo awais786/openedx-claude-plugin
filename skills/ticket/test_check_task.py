@@ -1,4 +1,4 @@
-"""Tests for check_task.py. Run: python3 -m unittest skills/openedx/test_check_task.py"""
+"""Tests for check_task.py. Run: python3 -m unittest skills/ticket/test_check_task.py"""
 
 import json
 import os
@@ -84,26 +84,19 @@ class Fork(unittest.TestCase):
     def test_a_ticket_of_the_team_needs_no_approval_to_publish(self):
         self.assertEqual(check_task.problems(task(), verification(), "pr"), [])
 
-    def test_only_the_open_source_workflow_needs_no_end_to_end_result(self):
+    def test_a_fork_needs_an_end_to_end_result_too(self):
         checks = [c for c in verification()["checks"] if c["id"] != "e2e"]
         stages = {"build": {"status": "done"}, "check": {"status": "done"}, "e2e": {"status": "skipped", "reason": "no stage"}}
-        v = verification(checks=checks)
-        self.assertEqual(check_task.problems(contribution(profile="opensource", stages=stages), v, "pr", plan=PLAN), [])
-        found = check_task.problems(contribution(profile="openedx", stages=stages), v, "pr", plan=PLAN)
+        found = check_task.problems(contribution(stages=stages), verification(checks=checks), "pr", plan=PLAN)
         self.assertTrue(mentions(found, "check e2e has no result"))
 
-    def test_the_open_source_workflow_is_always_somebody_elses_project(self):
-        for fork in ({}, {"fork": False}):
-            t = task(profile="opensource", author_association="MEMBER", **fork)
-            self.assertTrue(mentions(check_task.problems(t, None, "build", plan=PLAN), "no approval for plan version 1"))
-            self.assertTrue(mentions(check_task.problems(t, verification(), "pr", plan=PLAN), "publishing is not approved"))
-
-    def test_high_risk_needs_no_reporter_in_the_open_source_workflow(self):
+    def test_high_risk_in_a_fork_needs_the_reporter_and_the_developer(self):
         approval = {**contribution()["approvals"][0], "risk": "high"}
-        t = contribution(risk="high", approvals=[approval], profile="opensource")
-        self.assertEqual(check_task.problems(t, None, "build", plan=PLAN), [])
-        self.assertTrue(mentions(check_task.problems({**t, "profile": "openedx"}, None, "build", plan=PLAN), "reporter"))
+        t = contribution(risk="high", approvals=[approval])
+        self.assertTrue(mentions(check_task.problems(t, None, "build", plan=PLAN), "reporter"))
         self.assertTrue(mentions(check_task.problems({**t, "approvals": []}, None, "build", plan=PLAN), "no approval"))
+        answered = {**approval, "reporter_answer": "https://github.com/org/repo/issues/10#issuecomment-1"}
+        self.assertEqual(check_task.problems({**t, "approvals": [answered]}, None, "build", plan=PLAN), [])
 
     def test_fork_must_be_true_or_false(self):
         self.assertTrue(mentions(check_task.problems(task(fork="yes"), None, "build"), "fork must be"))

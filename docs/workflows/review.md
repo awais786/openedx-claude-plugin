@@ -2,9 +2,8 @@
 
 [← Back to the README](../../README.md)
 
-`/code:review <PR link>` reviews a pull request with Claude Code's built-in `/code-review`, at `high`. Step 6 of
-both workflows runs it on the branch. For a project that is not Open edX, the plugin's Open edX coding rules are left out, and the
-review only reads: it does not run the project's code.
+`/openedx:review <PR link>` reviews a pull request with Claude Code's built-in `/code-review`, at `high`. Step 6 of
+a ticket runs it on the branch.
 
 ## Components
 
@@ -17,7 +16,7 @@ review only reads: it does not run the project's code.
 ## Flow
 
 ```
-   /code:review <PR link>      or      step 6 of a workflow (branch)
+   /openedx:review <PR link>      or      step 6 of a ticket (branch)
                  │                                     │
                  └──────────────────┬──────────────────┘
                                     ▼
