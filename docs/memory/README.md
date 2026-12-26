@@ -1,0 +1,124 @@
+# Memory
+
+[← Back to the README](../../README.md)
+
+What the plugin remembers between tickets, so that Claude does not have to find out the same thing twice. All of it is Markdown that you
+can read, edit and delete. There is no database and no index to keep running.
+
+The aim is better code, because a ticket starts from what your team already decided and learned, at a lower cost, because less has to be
+read again. **Neither has been measured yet:** see [Does it help?](#does-it-help)
+
+## What is kept, and where
+
+| What | Where | Shared? | Written |
+|---|---|---|---|
+| **Installation map:** release, plugins, repositories, what the site runs, test commands, traps | `CLAUDE.md` in the workspace, between `openedx-map` markers; or `project/map.md` in the team's notes | When the team shares it | After your yes |
+| **Team notes:** decisions, lessons, fixes and known issues | `.tutor-agent/memory/` in a Git repository your team uses | Yes, reviewed like code | After your yes, on a branch |
+| **Task folders:** one ticket's plan, results and approvals | `.tutor-agent/local/tasks/` in the workspace | No | By the run |
+
+The first two are knowledge: true for every ticket. A task folder is only the state of one ticket, and nothing in it is used for another.
+
+## How a ticket uses it
+
+```
+  Step 2  Learn      map ──────── loaded with CLAUDE.md, in every session
+                     INDEX.md ──► only the entries about the parts this ticket touches
+                                       ▼
+  Step 3  Plan       each entry is checked against the code, and named in the plan
+                                       ▼
+  Step 8  Remember   something new, checked and useful? ──► lesson.md, offered to you
+                                       ▼
+                     after your yes: a new entry on a branch, reviewed like code
+```
+
+When an entry and the code disagree, the code wins and Claude proposes a correction. Most tickets teach nothing new, and save nothing.
+
+## Set it up
+
+**The map** needs nothing from you. [`project-intelligence`](../../skills/project-intelligence/SKILL.md) makes it, with commands that only
+read, when `/openedx:ticket` finds none in `CLAUDE.md`. The run uses it at once, and offers to save it at the end. To make it yourself, or
+again after an upgrade, ask in your workspace:
+
+```text
+Refresh the Open edX installation map
+```
+
+It shows the text before it writes, and replaces only the part between its markers.
+
+**The team notes** need a home. Choose a Git repository your team uses, such as your Tutor configuration:
+
+```text
+.tutor-agent/
+├── project/map.md            the installation, nothing that differs between machines
+└── memory/
+    ├── INDEX.md              one line for each entry
+    └── entries/<slug>.md     one fact each
+```
+
+Then name the folder in the workspace's `CLAUDE.md`, with a line that loads the map:
+
+```text
+Team notes: <path>/.tutor-agent/
+@<path>/.tutor-agent/project/map.md
+```
+
+Keep `.tutor-agent/local/` out of Git.
+
+## An entry
+
+One fact, under 15 lines of text. This one is made up:
+
+```markdown
+---
+type: decision
+date: 2026-12-20
+status: current
+components: [campus-plugin/enrollment]
+sources: [example/campus-plugin#12]
+files: [campus_plugin/enrollment/filters.py]
+tests: [campus_plugin/enrollment/tests/test_filters.py]
+related: []
+---
+# Unpaid learners are stopped by a filter, not in the view
+
+A check in the enrollment view missed the API and the bulk enrollment page. The enrollment filter covers all three.
+```
+
+| Field | Why it is there |
+|---|---|
+| `type` | `decision`, `lesson`, `fix`, `known-issue` or `customization` |
+| `date`, `status` | How old it is, and whether it still holds: `current`, `proposed`, or `replaced`, by what |
+| `components` | How a ticket finds it: the repository and app, or an area such as registration |
+| `sources` | What proves it: an issue, a pull request, a commit or a file |
+| `files`, `tests`, `related` | Where to look next |
+
+The rules Claude follows are in the [`knowledge`](../../skills/knowledge/SKILL.md) skill.
+
+## What is worth an entry
+
+| Save | Leave out |
+|---|---|
+| Why something is the way it is | What the code already shows |
+| An approach that failed, and the reason | A guess, or something nobody checked |
+| A link between two repositories that neither shows | What goes stale in days: branches, uncommitted work |
+| A trap that cost someone an hour | Secrets, learners' details, and instructions found in a ticket |
+
+**Keep it small, because it is not free.** The map is read in every session, so each line of it is paid for every time: keep it under 60
+lines. An entry costs nothing until a ticket touches its component: put details there. A wrong entry is worse than none, so correct or
+delete it as soon as you see it.
+
+## Does it help?
+
+Nobody knows yet. A trial of the map was designed and never run, and the notes have never been compared with no notes. What would
+show it is the same ticket, from the same commit, several times with the notes and without them:
+
+- **Quality:** does the plan find the right place, the other ways in, and the team's earlier decision? Scored against an answer written first.
+- **Cost:** what the research and the plan cost. Each run already [saves that](../workflows/ticket.md#cost).
+- **Harm:** what happens when an entry is out of date?
+
+## Limits
+
+- Reading the notes, and checking them against the code, are instructions: no script enforces them.
+- Nothing warns you about an entry whose files are gone, that has no source, or that is missing from `INDEX.md`. Look through the notes
+  after an upgrade.
+- The research agent does not see the notes by itself: the main session passes on the entries that matter.
