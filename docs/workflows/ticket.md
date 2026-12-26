@@ -121,6 +121,12 @@ branch, and blocks the command when something is missing, or when the ticket's `
 written only by `skills/ticket/save_task.py`, so a crash cannot cut it off. It catches a skipped step. It does not prove the results: Claude
 writes them, so read the evidence in the PR.
 
+It also blocks what a run must never do. A ticket's worktree is pushed only to the ticket's own branch, never by force. And from the first
+stage until the ticket is `COMPLETED` or `CANCELLED`, the session that runs it cannot merge, push to a main branch or by force, or change the
+running site: `tutor ... launch`, `stop`, `restart` or `do`, `tutor config save`, `docker stop`, `migrate` and the like. The throwaway
+`e2e-` servers, and a Tutor root in a temporary folder, are left alone. When such a command is needed, run it in a terminal of your own.
+Sessions without a ticket are not limited.
+
 ## Clean up
 
 The run does not remove its worktree. Once the pull request is merged or closed, ask Claude to remove it, or do it yourself:
