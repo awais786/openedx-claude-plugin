@@ -34,7 +34,7 @@ where it goes through your fork.
 | 5. Build | Failing tests first, then the code |
 | 6. Check | Tests, lint and a code review, then end to end on a throwaway LMS and Studio |
 | 7. Draft pull request | With the proof, and what was not checked |
-| 8. Remember | Offers a lesson for the team, when there is one |
+| 8. Remember | Offers a lesson for the team, when there is one, and lists problems with the plugin itself |
 
 All the details: [the ticket workflow](docs/workflows/ticket.md).
 
@@ -47,7 +47,7 @@ someone already paid for. This plugin keeps what is worth knowing in Markdown fi
 |---|---|---|
 | **Installation map** | Release, plugins, repositories, test commands, traps | In every session |
 | **Team notes** | Decisions, lessons, fixes, known issues, and procedures for what went wrong twice | When a ticket touches that part |
-| **Task folder** | One ticket's plan, results and approvals | To go on with that ticket only |
+| **Task folder** | One ticket's plan, results, approvals and mistakes | To go on with that ticket. Later tickets read only its mistakes |
 
 **An example,** made up:
 
@@ -64,7 +64,7 @@ never saved.
 **The checks:** a script warns about notes that look out of date, and no code is written until the plan says which notes were used and whether
 the code still supports them.
 
-**Where it stands:** whether memory makes the code better or cheaper has not been measured yet. The [specification](docs/memory/spec.md) says
+**Where it stands:** on its first real ticket it wrote down three mistakes and offered one lesson. Whether memory makes the code better or cheaper has not been measured yet. The [specification](docs/memory/spec.md) says
 how it works and how it will be tested. To set it up: [Memory](docs/memory/README.md).
 
 ## What you need
@@ -180,8 +180,16 @@ Keep them out of Git. Keep a ticket's folders until its pull request is merged o
 
 ## Cost
 
-Expect about **$7 and 25 minutes a ticket,** at API prices. That is an estimate from parts measured on one ticket: the whole workflow has
-not been measured from start to finish. A review alone is about $1.50. Each run saves what it cost; see
+It depends on the ticket. Up to the open pull request, at API prices, on real tickets:
+
+| Ticket | Cost |
+|---|---|
+| A README change, version 0.14.0 | About $4.50, 19 minutes |
+| A medium change, an older version | About $8 |
+| A large change in two repositories, an older version | About $21 |
+
+Fixes after a person's review come on top. These are three tickets, not an average. On a subscription the work counts towards your plan's limits
+instead. The run does not stop at an amount: look at `/cost` after the plan. Each run saves what it cost; see
 [the numbers](docs/workflows/ticket.md#cost).
 
 Research and tests run in agents on Sonnet. Plans and code are written in your own session, on its model.
@@ -193,6 +201,8 @@ Research and tests run in agents on Sonnet. Plans and code are written in your o
 | No `/openedx:` commands | Restart Claude Code; check with `claude plugin list` |
 | `Plugin "code" not found`, or the commands still start with `/code:` | [Move from `code@code-agent`](docs/move-from-code.md) |
 | A push is refused with a list of problems | It is the hook. Let Claude fix what is listed, or answer its question |
+| `Not run: this session works on a ticket` | The command merges, forces a push or changes your running site. If you want it, run it in a terminal of your own |
+| The final message lists "Plugin problems" | The plugin does not change itself. [Open an issue](https://github.com/awais786/openedx-claude-plugin/issues), without private details |
 | A check is blocked because MySQL, MongoDB or Redis is down | Start your development site, and run the same command again |
 | End to end finds `e2e-` containers, or ports 8100 and 8101 in use | Another run is going on, or was cut off: check before you stop it |
 
