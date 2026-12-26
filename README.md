@@ -56,7 +56,21 @@ someone already paid for. This plugin keeps what is worth knowing in Markdown fi
 2. **Ticket B,** weeks later, in a new session: another enrollment rule. Claude finds the note, checks that the filter is still in the code,
    and plans the change there from the start.
 
-**It starts with mistakes:** your corrections and failed checks are written down as they happen, and looked at first when the ticket ends.
+### How it gets better
+
+It learns from mistakes. Each one is written down when it happens: you correct Claude, a check or the review finds a real mistake, a command is
+refused, or a note turns out to be wrong. When the ticket ends, Claude looks there first:
+
+| What went wrong | What it becomes | Who decides |
+|---|---|---|
+| Something a later ticket should know | A **lesson** in the team notes | You approve it, a person merges it |
+| The same cause in two tickets | A **procedure:** when to use it, the steps, and how to see that it worked | The same |
+| A note is out of date | A **correction** of that note | The same |
+| The plugin itself is at fault | A line under **"Plugin problems"** in the final message | You: it never changes its own instructions or checks |
+
+A test or an automatic check that stops the mistake is proposed before a procedure, because it works even when nobody reads the note.
+
+### Rules and limits
 
 **The rules:** nothing reaches the team notes without your yes. The code wins over a note. Secrets, learners' details and guesses are
 never saved.
