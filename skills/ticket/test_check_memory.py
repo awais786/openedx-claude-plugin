@@ -115,6 +115,11 @@ class TestCheckMemory(unittest.TestCase):
         self.index("ghost")
         self.assertEqual([kind for kind, _ in self.found("errors")], ["broken", "unlisted"])
 
+    def test_a_procedure_comes_from_two_tickets(self):
+        for sources, wrong in (("[example/shop#12, example/shop#15]", 0), ("[example/shop#12]", 1), ("[example/shop#12, example/shop#12]", 1)):
+            self.note(type="procedure", sources=sources)
+            self.assertEqual([kind for kind, _ in self.found("errors")], ["unsourced"] * wrong, sources)
+
     def test_a_damaged_or_missing_index(self):
         self.note()
         with open(os.path.join(self.memory, "INDEX.md"), "a") as f:
