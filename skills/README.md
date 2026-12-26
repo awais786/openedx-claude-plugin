@@ -14,7 +14,7 @@ starts, and the text says what Claude does.
 | [`e2e`](e2e/SKILL.md) | Throwaway LMS and Studio from the worktree, requirements checked over HTTP, test data deleted | You, or step 6 of `ticket` | Starts and stops its own containers; writes and deletes test data in the dev database | When another run is going on, or Chrome or Playwright is missing |
 | [`guidelines`](guidelines/SKILL.md) | Coding, test, commit and PR-text guidelines; the project's own rules win | Claude only (hidden from the `/` menu): `ticket` and `review` | Reads only | Never |
 | [`project-intelligence`](project-intelligence/SKILL.md) | Maps an installation: versions, repositories, customizations, what the site runs, test commands | Claude only (hidden from the `/` menu): step 2 of `ticket` when `CLAUDE.md` has no map | Read-only `tutor`, `git` and `docker` commands; no secrets | Before writing the map into `CLAUDE.md` |
-| [`knowledge`](knowledge/SKILL.md) | How to read and add to the team's `.tutor-agent/` memory: the map, decisions, lessons, fixes | Claude only (hidden from the `/` menu), from the other skills | Read the memory; add an entry | Before adding any entry |
+| [`knowledge`](knowledge/SKILL.md) | How to read, check, correct and add to the team's `.tutor-agent/` memory: the map, decisions, lessons, fixes | Claude only (hidden from the `/` menu), from the other skills | Read the memory; a draft pull request with an entry | Before writing any entry |
 
 ## Frontmatter used here
 

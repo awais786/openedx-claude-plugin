@@ -2,9 +2,12 @@
 
 import os
 import re
+import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import check_task  # noqa: E402
 
 
 def read(name):
@@ -21,8 +24,14 @@ class TestSkill(unittest.TestCase):
 
     def test_the_workflow_explains_what_the_checker_and_the_hook_ask_for(self):
         page = read("SKILL.md")
-        for word in ("publish_approval", "plan_sha256", "verification.json", "failed_before", "waivers", "save_task.py", "stage.py"):
+        for word in ("publish_approval", "plan_sha256", "verification.json", "failed_before", "waivers", "save_task.py", "stage.py",
+                     "check_memory.py", "## Memory consulted", "lesson.md"):
             self.assertIn(word, page)
+
+    def test_every_outcome_the_checker_accepts_is_explained(self):
+        page = read(os.path.join(os.pardir, "knowledge", "SKILL.md"))
+        table = {name.lower() for name in re.findall(r"^\| ([A-Z][a-z ]+) \|", page, re.M)} - {"outcome"}
+        self.assertEqual(table, check_task.OUTCOMES)
 
     def test_tutors_commands_are_only_in_tutor_md(self):
         page = read("SKILL.md")
