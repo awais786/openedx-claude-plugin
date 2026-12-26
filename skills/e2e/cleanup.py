@@ -2,12 +2,11 @@
 
 Both, in that order: some tables that point at libraries and users are known only to Studio, others only to the LMS.
 
-Deletes only the org E2E_ORG (default "E2E"), its courses and libraries and the rows that point at them, and users whose username
+Deletes only the org "E2E", its courses and libraries and the rows that point at them, and users whose username
 starts with "e2e-" and whose email ends with "@example.com". Prints "DELETED ...", "FAILED ..." for any step that did
 not work, and "LEFT ..." with the counts afterwards: all of them must be 0.
 """
 
-import os
 from functools import partial
 
 from common.djangoapps.course_action_state.models import CourseRerunState
@@ -24,7 +23,7 @@ from openedx.core.djangoapps.content_libraries.models import ContentLibrary
 from organizations.models import Organization, OrganizationCourse
 from xmodule.modulestore.django import modulestore
 
-org = os.environ.get("E2E_ORG", "E2E")
+org = "E2E"
 store = modulestore()
 studio = settings.ROOT_URLCONF.startswith("cms.")
 # Prerequisites are milestones, and deleting a course leaves them. A milestone's namespace is the prerequisite: a test
