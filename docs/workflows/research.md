@@ -36,17 +36,11 @@ nothing.
 
 - **It can only read.** Claude Code enforces its tools list: no edits, commands, pushes or web.
 - **It works apart.** The code it reads stays out of the main session, which stays small.
-- **It is cheaper.** On Sonnet, planning #18 cost $1.41 against $1.70 with no agent and $2.96 with an Opus agent.
+- **It is cheaper.** On one ticket, planning with this agent on Sonnet cost $1.41, against $1.70 without an agent.
 - **It answers the same way every time:** Summary, Path, Upstream or local, Where the change belongs, Other ways in, Tests,
   Notes, Rollout, Open questions, Not checked, Confidence. A missing section is easy to spot.
 
 The `research` skill exists because a skill can always be started, while Claude cannot always start an agent directly (in
 `claude -p` runs it could not).
 
-## Why there is no code index
-
-Version 0.7 gave the agent a CodeGraph index; 0.8.0 removed it. In a trial on two tickets, research cost about $0.50 with the index and
-without it, and the reports were about as accurate. Offered the index only for callers and impact, the agent never used it. Without Claude,
-"who calls this function?" for 20 functions gave the same 188 files with Grep and with CodeGraph.
-
-It was one run for each setup and ticket, so only a large difference would have shown.
+There is no code index: in a trial on two tickets it made research neither cheaper nor clearly better, so Grep and Read do the work.

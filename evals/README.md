@@ -1,7 +1,7 @@
 # Memory trials
 
 Eight practice cases that show whether Claude uses the team's notes well, and learns from mistakes. **They run Claude and cost money, and have not been run yet.** What
-they measure, and what counts as a pass: [the specification](../docs/memory/spec.md#how-it-will-be-tested).
+they measure, and what counts as a pass: [how it will be tested](../docs/memory/README.md#how-it-will-be-tested).
 
 | Case | The notes | Passes when |
 |---|---|---|

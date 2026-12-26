@@ -52,15 +52,6 @@ LMS and Studio from the worktree, next to your site, and leaves your site's code
 - **One run at a time:** the ports and container names are fixed. A second run stops before it starts anything.
 - **Releases:** used on Verawood (Tutor 22). The cleanup skips tables that older releases do not have, but has not been run there.
 
-## First run
+## Cost
 
-On a pull request in a private repository.
-
-$0.32 on Sonnet, 165 s: six checks passed (honor mode, learner enrolls as honor over HTTP, pencils image by checksum,
-own image kept, existing modes kept, free rerun). Its cleanup left the two test users and a rerun record, because it
-ran in Studio, which lacks some LMS tables that point at users, and its own final check failed silently. Fixed: the
-cleanup runs in the LMS and reports a `LEFT` line that must be all zeros. The run also missed the paid-rerun check,
-because the plan was older than that decision: the scenario now reads the PR's decisions too.
-
-Second run, after the fixes: $0.33, 136 s, seven checks passed, the paid-rerun check included; `LEFT` all zeros, confirmed
-by a separate count.
+Two runs on one pull request cost about $0.33 each on Sonnet, and took under three minutes.

@@ -58,17 +58,16 @@ someone already paid for. This plugin keeps what is worth knowing in Markdown fi
 
 ### How it gets better
 
-It learns from mistakes. Each one is written down when it happens: you correct Claude, a check or the review finds a real mistake, a command is
-refused, or a note turns out to be wrong. When the ticket ends, Claude looks there first:
+It learns from mistakes. Each one is written down when it happens, and when the ticket ends Claude looks there first:
 
-| What went wrong | What it becomes | Who decides |
-|---|---|---|
-| Something a later ticket should know | A **lesson** in the team notes | You approve it, a person merges it |
-| The same cause in two tickets | A **procedure:** when to use it, the steps, and how to see that it worked | The same |
-| A note is out of date | A **correction** of that note | The same |
-| The plugin itself is at fault | A line under **"Plugin problems"** in the final message | You: it never changes its own instructions or checks |
+| What went wrong | What it becomes |
+|---|---|
+| Something a later ticket should know | A **lesson** in the team notes |
+| The same cause in two tickets | A **procedure:** the steps, and how to see that they worked |
+| A note is out of date | A **correction** of that note |
+| The plugin itself is at fault | A line under **"Plugin problems"** in the final message: it never changes its own instructions or checks |
 
-A test or an automatic check that stops the mistake is proposed before a procedure, because it works even when nobody reads the note.
+You approve the first three, and a person merges them. [More](docs/memory/README.md#learning-from-mistakes).
 
 ### Rules and limits
 
@@ -78,8 +77,8 @@ never saved.
 **The checks:** a script warns about notes that look out of date, and no code is written until the plan says which notes were used and whether
 the code still supports them.
 
-**Where it stands:** on its first real ticket it wrote down three mistakes and offered one lesson. Whether memory makes the code better or cheaper has not been measured yet. The [specification](docs/memory/spec.md) says
-how it works and how it will be tested. To set it up: [Memory](docs/memory/README.md).
+**Where it stands:** on its first real ticket it wrote down three mistakes and offered one lesson. Whether memory makes the code better or cheaper has not been measured yet. How to set it up, how it
+works and how it will be tested: [Memory](docs/memory/README.md).
 
 ## What you need
 

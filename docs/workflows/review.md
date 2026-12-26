@@ -36,7 +36,5 @@ a ticket runs it on the branch.
 
 ## Why the built-in review alone
 
-Both were tried on a pull request in a private repository. The built-in review ($1.46) found the one finding that mattered: a
-rerun of a paid course gets a free mode, so learners earn certificates for free. A separate review that checked the PR
-against its plan ($0.29) missed it, because the plan had agreed to it, and found only minor gaps. That reviewer was
-removed.
+On one pull request the built-in review ($1.46) found the finding that mattered. A separate review against the plan ($0.29) missed it, because
+the plan had agreed to it, so that reviewer was removed.
