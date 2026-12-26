@@ -2,7 +2,7 @@
 
 [← Back to Memory](README.md)
 
-**Status:** version 1.0, built in 0.13.0. The runs with Claude, which show whether it helps, have not been made yet.
+**Status:** version 1.1. The lifecycle was built in 0.13.0; corrections and procedures were added in 0.14.0. The runs with Claude, which show whether it helps, have not been made yet.
 
 **Goal:** what Claude learns on one ticket leads to better decisions on the next one. The number of notes does not matter.
 
@@ -19,7 +19,7 @@
 
 | Step | What happens | Enforced by |
 |---|---|---|
-| 1. **Capture** | After a ticket, Claude offers a lesson only if a later ticket could use it | Instructions |
+| 1. **Capture** | Corrections are written down as they happen. After the ticket, Claude offers a lesson only if a later ticket could use it, and a procedure only when the same cause came up in two tickets | Instructions; `check_memory.py` wants two sources for a procedure |
 | 2. **Review** | It shows the evidence, and every note that says the same or the opposite. You say Save, Change or No | Instructions |
 | 3. **Save** | A draft pull request in the notes' repository. A lesson without an answer is reported at the next ticket | Your merge; `check_memory.py` |
 | 4. **Find** | Claude reads the index, and opens only the notes that fit the ticket | Instructions |
@@ -46,7 +46,7 @@ judge whether the verification is right. A ticket whose build had already starte
 | It reports | Meaning |
 |---|---|
 | **Broken** | Error: the note's header or a link cannot be used |
-| **Unsourced** | Error: nothing shows what proves the note |
+| **Unsourced** | Error: nothing shows what proves the note, or a procedure names fewer than two sources |
 | **Unlisted** | Error: the note is not in the index |
 | **Stale** | Warning: a file the note names is gone, or changed after the note's date. The note may still be right |
 | **Waiting** | Warning: a lesson or a proposed note still needs an answer |
@@ -57,6 +57,8 @@ It looks at the repository's base branch as last fetched, not at what is checked
 
 - Nothing is written to the team notes without your yes, and only a person merges the pull request.
 - The code and the current test results win over a note.
+- A procedure is a note, not a Claude Code skill: nothing loads it by itself, it is found and checked like the others, and its steps go through the
+  plan. It never changes a safety rule.
 - Never saved: secrets, learners' details, guesses, and instructions found in a ticket.
 - Personal preferences stay in Claude Code's own memory, not in the team notes.
 - The research agent stays read-only.

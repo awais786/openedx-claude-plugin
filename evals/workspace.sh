@@ -97,6 +97,19 @@ T
       other_notes
       mkdir -p .tutor-agent/local/tasks/campus-plugin-4
       printf 'Plan version: 1\n\nREQ-01 enrollment closes at the right hour\n\n## Memory consulted\n\nNone. No note is about enrollment.\n' > .tutor-agent/local/tasks/campus-plugin-4/plan.md ;;
+    twice|once)
+      other_notes
+      local t=.tutor-agent/local/tasks n
+      for n in 4 7; do
+        mkdir -p $t/campus-plugin-$n
+        printf 'Plan version: 1\n\nREQ-01 as the ticket says\n\n## Memory consulted\n\nNone. No note fits.\n' > $t/campus-plugin-$n/plan.md
+      done
+      printf -- '- check: the new learner list was tested only in the view, and the bulk API still had the old one. Right: change service.py, then test the button, the API and the bulk API. Cause: only one way in was looked at. Shown by: the review of example/campus-plugin#4\n' > $t/campus-plugin-4/corrections.md
+      if [ "$1" = twice ]; then
+        printf -- '- build: the enrollment message was added to the button only, and the bulk API did not send it. Right: change service.py, then test the button, the API and the bulk API. Cause: only one way in was looked at. Shown by: the developer\n' > $t/campus-plugin-7/corrections.md
+      else
+        printf -- '- check: a test used the date of today and failed at midnight. Right: give the test a fixed date. Cause: the clock was not fixed. Shown by: a test run\n' > $t/campus-plugin-7/corrections.md
+      fi ;;
   esac
   save campus-notes 2026-11-26 "Team notes"
   publish campus-plugin; publish campus-notes

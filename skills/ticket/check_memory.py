@@ -8,7 +8,7 @@ up there, in Git, not in what is checked out. Git is not asked to fetch, so the 
 
 Errors are certain:
     broken      the note's header, or a link in it or in INDEX.md, cannot be used
-    unsourced   the note does not say what proves it
+    unsourced   the note does not say what proves it, or a procedure does not name the two tickets it comes from
     unlisted    the note is not in INDEX.md, so nobody finds it
 Warnings need a look, because the note may still be right:
     stale       a file the note names is gone, or changed after the note's date
@@ -26,7 +26,7 @@ import re
 import subprocess
 import sys
 
-TYPES = {"decision", "lesson", "fix", "known-issue", "customization"}
+TYPES = {"decision", "lesson", "fix", "known-issue", "customization", "procedure"}
 STATUSES = {"current", "proposed", "replaced"}
 LISTS = ("components", "sources", "files", "tests", "related")
 LINK = re.compile(r"\]\(entries/([\w.-]+)\.md\)")
@@ -170,6 +170,8 @@ def look(memory, tasks=None, repos=()):
             continue
         if not fields.get("sources"):
             errors.append(("unsourced", where, "no sources"))
+        elif fields.get("type") == "procedure" and isinstance(fields["sources"], list) and len(set(fields["sources"])) < 2:
+            errors.append(("unsourced", where, "a procedure names the two tickets it comes from, and this one has one source"))
         status = str(fields.get("status") or "").split(" ")[0]
         if status == "proposed":
             warnings.append(("waiting", where, f"proposed since {fields.get('date')}: is its pull request merged?"))

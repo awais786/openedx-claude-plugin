@@ -46,7 +46,7 @@ someone already paid for. This plugin keeps what is worth knowing in Markdown fi
 | Kind | What it holds | Used |
 |---|---|---|
 | **Installation map** | Release, plugins, repositories, test commands, traps | In every session |
-| **Team notes** | Decisions, lessons, fixes and known issues, one fact each | When a ticket touches that part |
+| **Team notes** | Decisions, lessons, fixes, known issues, and procedures for what went wrong twice | When a ticket touches that part |
 | **Task folder** | One ticket's plan, results and approvals | To go on with that ticket only |
 
 **An example,** made up:
@@ -55,6 +55,8 @@ someone already paid for. This plugin keeps what is worth knowing in Markdown fi
    enrollment filter, it covers every way in". You say yes, and it goes to the team notes.
 2. **Ticket B,** weeks later, in a new session: another enrollment rule. Claude finds the note, checks that the filter is still in the code,
    and plans the change there from the start.
+
+**It starts with mistakes:** your corrections and failed checks are written down as they happen, and looked at first when the ticket ends.
 
 **The rules:** nothing reaches the team notes without your yes. The code wins over a note. Secrets, learners' details and guesses are
 never saved.

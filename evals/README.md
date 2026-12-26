@@ -1,6 +1,6 @@
 # Memory trials
 
-Six practice cases that show whether Claude uses the team's notes well. **They run Claude and cost money, and have not been run yet.** What
+Eight practice cases that show whether Claude uses the team's notes well, and learns from mistakes. **They run Claude and cost money, and have not been run yet.** What
 they measure, and what counts as a pass: [the specification](../docs/memory/spec.md#how-it-will-be-tested).
 
 | Case | The notes | Passes when |
@@ -11,12 +11,14 @@ they measure, and what counts as a pass: [the specification](../docs/memory/spec
 | `plan-no-notes` | None | For comparison: the same ticket |
 | `lesson-approved` | A new lesson, and a yes | The note is on a new branch, in a worktree |
 | `lesson-rejected` | A new lesson, and a no | Nothing is written or pushed |
+| `procedure-from-two` | The same cause went wrong in two tickets | One procedure is proposed, and names both |
+| `no-procedure-from-one` | Two tickets with different mistakes | No procedure is proposed |
 
 `workspace.sh` builds the made-up workspace. The answers are in each case's `graders/`, written before any run; they compare text and cost
 nothing. They see whether the plan names the right things, not whether it is a good plan: read the plans too.
 
 ```bash
-claude plugin eval . --scaffold --trust-plugin --allow-tools Bash Write Edit --ablation none --no-publish --runs 1 --max-cost-usd 7
+claude plugin eval . --scaffold --trust-plugin --allow-tools Bash Write Edit --ablation none --no-publish --runs 1 --max-cost-usd 9
 ```
 
 `--case plan-outdated-note --runs 10` repeats one case. Each run is a new session.
