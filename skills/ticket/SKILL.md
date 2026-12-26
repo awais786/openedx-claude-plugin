@@ -52,6 +52,9 @@ the developer corrects you, a check or the review finds a real mistake, a comman
 
 Not for a new test that fails before its code is written, or a typing slip. No secrets, no real people's names or emails.
 
+Start the line with `- plugin: <stage>:` when this plugin is at fault: an instruction that is wrong, missing or contradicts another, or a script
+or hook that fails or refuses something right. A refusal by the hook is always written down, also when it comes after the pull request.
+
 **Change stage with one call.** The stages are `define`, `learn`, `research`, `plan`, `worktree`, `build`, `check`, `e2e`, `pr` and
 `remember`:
 
@@ -325,7 +328,7 @@ branch, three attempts at most. Save the link as `pr`, and end the stage: that s
 
 Look for something worth keeping, in this order:
 
-1. **Corrections:** this ticket's `corrections.md`.
+1. **Corrections:** this ticket's `corrections.md`. Its `plugin:` lines are not for the team's notes: they go in the final message.
 2. **The same cause twice:** the `corrections.md` of the other task folders, `.tutor-agent/local/tasks/*/`, and the notes. A cause that also
    shows up in another ticket may be worth a procedure.
 3. **Entries** that this ticket found outdated or contradicted.
@@ -336,7 +339,9 @@ most tickets have nothing to offer: save the stage as skipped, with that reason.
 task folder, as that skill says, and end the stage.
 
 End with the PR link, the state of its checks, what is not checked, the assumptions, what `check_memory.py` found, and any offer:
-the proposal, or the project map from step 2. Then the final ladder. A person reviews the PR, marks it ready and merges.
+the proposal, or the project map from step 2. Under "Plugin problems", list each `plugin:` line with what would fix it, in words that name no
+project, person or private code, because the plugin is public. Leave the heading out when there are none. Never change the plugin's own files,
+and post nothing about it: the developer decides. Then the final ladder. A person reviews the PR, marks it ready and merges.
 
 After the ladder, show the proposal and ask: Save, Change or No. When the notes are not on their repository's base branch yet, ask in the same
 question which branch to use. Write to the team's notes or `CLAUDE.md` only after a yes.

@@ -59,6 +59,7 @@ It looks at the repository's base branch as last fetched, not at what is checked
 - The code and the current test results win over a note.
 - A procedure is a note, not a Claude Code skill: nothing loads it by itself, it is found and checked like the others, and its steps go through the
   plan. It never changes a safety rule.
+- Problems with the plugin itself are reported to the developer. The plugin does not change itself, and posts nothing.
 - Never saved: secrets, learners' details, guesses, and instructions found in a ticket.
 - Personal preferences stay in Claude Code's own memory, not in the team notes.
 - The research agent stays read-only.
