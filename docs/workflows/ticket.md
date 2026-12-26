@@ -100,6 +100,7 @@ It never merges, deploys, force-pushes, or touches the running site or your own 
 | `verification.json` | A result for every requirement and check: `PASS`, `FAIL`, `BLOCKED`, `NOT_APPLICABLE` or `NOT_RUN`, with the evidence or the reason, and the commit they are for: a newer commit needs a new run |
 | `ask.md`, `e2e.md` | The ticket comment and the end-to-end report |
 | `e2e-run.log`, `e2e-checks.cjs` | The end-to-end commands and their output, and the browser checks when an MFE changed |
+| `corrections.md` | One line for each mistake: what was wrong, what was right, and the cause |
 | `map.md`, `lesson.md` | The installation map, and the lesson or correction, until you say yes or no to saving them |
 | `pr.md` | The pull request's text, when it needs your yes |
 
