@@ -96,7 +96,7 @@ MFEs, XBlocks, Tutor and their plugins). For any other project, say so and stop.
 what is particular to Open edX on Tutor. The later steps name its sections.
 
 **May you push there?** When `gh repo view <owner>/<repo> --json viewerPermission` says `READ` or `TRIAGE`, the repository is somebody
-else's: save `fork` as `true`. Then the plan needs approval at every risk, and nothing becomes public without a yes: no fork, push, pull
+else's: save `fork` as `true`, otherwise as `false`. The checker refuses to go on without it. With `true`, the plan needs approval at every risk, and nothing becomes public without a yes: no fork, push, pull
 request or comment. Find out from `CONTRIBUTING` and the pull request template whether outside and AI-assisted work is accepted, whether AI help
 must be disclosed, and whether a CLA or DCO is needed. A rule that is not written down is unknown; name it in the plan. Only the
 developer signs a CLA or DCO. When the rules refuse the work, stop.
@@ -144,11 +144,13 @@ Discover, then find out:
 
 - **Which repository needs the change,** its base branch (what recent merged PRs target, not only the default branch), and
   how its CI runs tests and lint.
-- **What the team already knows:** if `CLAUDE.md` names a `.tutor-agent/` folder, look over its notes, with a `--repo` for each
-  repository of the project and its base branch:
+- **What the team already knows:** if `CLAUDE.md` names a `.tutor-agent/` folder, `git fetch` the repository that holds it, then look over its
+  notes, with a `--repo` for that repository and each repository of the project, and its base branch:
 
       python3 "${CLAUDE_SKILL_DIR}/check_memory.py" <that folder>/memory --tasks <workspace>/.tutor-agent/local/tasks --repo <path>=origin/<base>
 
+  Without such a folder, give only `--tasks`: it names the lessons that wait for an answer. When it says `behind`, the checkout lacks notes that
+  are already merged: read `INDEX.md` and the entries from the commit it names, with `git show`, do not pull, and tell the developer.
   It only reads, and what it finds never stops the ticket: be careful with the entries it warns about, and name the rest at the end.
   Then follow "Use it" in the `openedx:knowledge` skill.
 

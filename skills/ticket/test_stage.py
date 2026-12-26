@@ -22,7 +22,7 @@ class Stage(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.folder = os.path.join(temp.name, ".tutor-agent", "local", "tasks", "app-1")
         save_task.save(self.folder, {"ticket": "https://github.com/o/r/issues/1", "risk": "low", "state": "NEW",
-                                     "plan_version": 0, "author_association": "OWNER"})
+                                     "plan_version": 0, "author_association": "OWNER", "fork": False})
 
     def run_it(self, *args):
         out = io.StringIO()
