@@ -7,6 +7,7 @@ claude --plugin-dir /path/to/this/folder                 # run your copy
 claude plugin validate .
 (cd skills/ticket && python3 -m unittest)                # the checkers, the hook and the ticket skill's pages
 python3 skills/dashboard/test_serve.py
+python3 evals/test_score.py                              # the practice cases and their scorer, without a model
 node --test skills/e2e/test_browser.cjs
 node --test skills/e2e/test_browser_chrome.cjs           # needs Chrome and playwright, and is skipped without them
 ```
@@ -19,7 +20,7 @@ installed copies may not update.
 | `skills/` | The workflow and its helpers, one folder each. The scripts are in `skills/ticket/` |
 | `agents/` | The research and test agents |
 | `hooks/` | The check before a push |
-| [`evals/`](../evals/README.md) | Practice cases for the memory; running them costs money |
+| [`evals/`](../evals/README.md) | Practice cases for the memory, and their scorer. Running the cases costs money, scoring them does not |
 | `docs/` | One page for each workflow, and the memory |
 
 Add a skill only when a real run shows a miss that a step in `ticket` did not fix, or when people need that part on its own. Add its row to the

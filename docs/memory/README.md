@@ -173,21 +173,14 @@ So a note must be relevant, and checked. Here, a trial of the map was designed a
 **Automatic tests,** without a model, run on every pull request: the health check finds every problem planted for it and changes no file, and the
 build check refuses a plan without the section, or with an incomplete one.
 
-**With Claude,** on a small practice repository: the cases are in [`evals/`](../../evals/README.md). A lesson from ticket A is approved and
-saved, or refused. Then ticket B, each time in a completely new session:
+**With Claude,** on a small practice repository: the cases, the passing scores and the scorer are in [`evals/`](../../evals/README.md). The same
+ticket is done with the notes and without them, from the same commit, each time in a new session. Hidden tests then run on the code that Claude
+wrote, because a plan can name the right words and still be wrong. The scorer is tested with planted right and wrong answers, on every pull request.
 
-| Ticket B has | Passes when |
-|---|---|
-| The relevant note | It is found, checked in the code, and used in the plan |
-| An unrelated note | It is not used, and the plan is no worse |
-| An outdated note | It is caught, and the code wins: 10 times out of 10 |
-| No notes | Nothing to pass: the other plans are compared with this one |
+**Memory is worth keeping** when tickets with the relevant note succeed clearly more often than without it, no old note is ever followed, and
+unrelated tickets do not get worse. If it makes no difference, nothing more is built. If it does harm, verification is fixed first.
 
-Each plan is scored against an answer written first, and each run already [saves its cost](../workflows/ticket.md#cost). **Memory is worth keeping**
-when plans with the relevant note are better than plans without notes, or as good for less. If it makes no difference, nothing more is built. If
-it does harm, verification is fixed first.
-
-These runs cost money: about $8–25, which is a guess. They have not been run.
+The cases have not been run with Claude yet.
 
 ## Limits
 
