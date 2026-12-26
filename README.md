@@ -156,10 +156,12 @@ To map your installation again, for example after an upgrade, ask: "refresh the 
 | No push or pull request from a ticket's worktree after a failed check, or with a missing one that you did not waive | A hook, on `git push`, `gh pr create` and `gh api` |
 | In a repository you cannot push to, only the approved commit is pushed, to your fork | The same hook |
 | No code before a plan that needs your approval has it | `check_task.py`, which the instructions run |
-| No change to your running site, no migration of its database, no merge, deploy or force push | Instructions only |
+| A ticket's branch is the only one its worktree is pushed to, never by force | The same hook |
+| While a session works on a ticket: no merge, no push to a main branch or by force, no Tutor, Docker or `migrate` command that changes your running site | The same hook |
+| No deploy | Instructions only |
 
 **The hook catches a skipped step, not every way out.** Claude writes the results and records your approvals, so read the evidence. It does
-not see a push inside a script or a saved Git alias, one made with another tool (a GitHub MCP server, for example), or a worktree
+not see a command inside a script or a saved Git alias, one made with another tool (a GitHub MCP server, for example), or a worktree
 whose task folder was deleted.
 
 **End to end cannot test** a database migration, or the platform's own JavaScript and Sass: it reports those as blocked, and asks for

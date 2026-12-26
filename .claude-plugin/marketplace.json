@@ -6,7 +6,7 @@
     {
       "name": "openedx",
       "description": "Take an Open edX ticket to a tested draft pull request.",
-      "version": "0.13.0",
+      "version": "0.13.1",
       "source": "./",
       "author": { "name": "Awais Qureshi" }
     }

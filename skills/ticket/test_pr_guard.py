@@ -48,7 +48,7 @@ class Guard(unittest.TestCase):
         for path in (self.worktree, self.other, self.folder):
             os.makedirs(path)
         git = ["git", "-C", self.worktree, "-c", "user.name=t", "-c", "user.email=t@example.com"]
-        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "init", "-q", "-b", "feat/1-x"], check=True)
         subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
         head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
         self.task = {"ticket": "t", "risk": "low", "author_association": "OWNER", "state": "VERIFYING", "plan_version": 1,
@@ -104,7 +104,7 @@ class Guard(unittest.TestCase):
                                   check=True, capture_output=True, text=True).stdout.strip()
         second = os.path.join(self.workspace, "second")
         git("worktree", "add", "-q", "-b", "own", second)
-        git("checkout", "-q", "-b", "feat/1-x")
+        git("checkout", "-q", "feat/1-x")
         git("commit", "-q", "--allow-empty", "-m", "the ticket's")
         head = git("rev-parse", "HEAD")
         for what in ("feat/1-x", "refs/heads/feat/1-x", "+feat/1-x", f"{head}:refs/heads/x", f"{head[:10]}:x", "--all", "--mirror"):
@@ -174,6 +174,81 @@ class Guard(unittest.TestCase):
         self.assertEqual(self.run_hook("git push", mine).returncode, 0)
         self.save("task.json", "{")
         self.assertEqual(self.run_hook("git push", mine).returncode, 2)
+
+    def test_a_ticket_session_never_merges_or_changes_the_running_site(self):
+        self.save("verification.json", json.dumps(self.results))
+        for command in ("gh pr merge 5 --squash", "gh -R o/r pr merge 5", "gh api -X PUT repos/o/r/pulls/5/merge",
+                        "gh api repos/o/r/merges -f base=main", "gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=x",
+                        "tutor dev launch", "tutor local do init", "tutor dev stop lms",
+                        "tutor dev restart", "tutor dev dc down", "tutor -r /site config save --set X=1", "venv/bin/tutor images build openedx",
+                        "tutor plugins enable x", "tutor mounts add /x", "docker compose down -v", "docker-compose stop",
+                        "docker stop site-lms > e2e-lms", "docker stop $X", "docker rm -f e2e-lms site-mysql", "docker volume rm x", "docker system prune -f",
+                        "tutor dev exec lms ./manage.py lms migrate", "docker exec lms bash -c 'python manage.py cms migrate app'",
+                        "TUTOR_ROOT=/t tutor dev stop", "bash -c 'tutor dev launch'", "cd /x && tutor config save"):
+            r = self.run_hook(command, session="s1")
+            self.assertEqual(r.returncode, 2, command)
+            self.assertIn("the developer runs it", r.stderr)
+            self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
+
+    def test_a_ticket_session_still_runs_its_own_commands(self):
+        for command in ("tutor config printvalue LMS_HOST", "tutor plugins list", "tutor dev logs lms", "tutor dev start -d mysql",
+                        "tutor dev run --rm --no-deps -T -v /w:/mnt/app lms bash -c 'pytest /mnt/app/tests'",
+                        "tutor dev run --rm lms bash -c 'cd /mnt/app && make stop'",
+                        "tutor dev run --rm --no-deps -d --name e2e-lms -p 8100:8000 lms bash -c './manage.py lms runserver 0.0.0.0:8000'",
+                        "docker stop e2e-lms e2e-cms", "docker stop -t 2 e2e-lms >/dev/null & docker stop e2e-cms > /dev/null 2>&1; wait",
+                        "docker restart -t 5 e2e-lms 2>/dev/null", "docker stop -t 5 e2e-lms", "docker ps -a --filter name=e2e-", "docker logs e2e-lms", 'PW=$(<pw); docker exec -e P="$(<pw)" e2e-lms true',
+                        "docker cp a.py e2e-lms:/tmp/a.py", "docker exec e2e-lms python manage.py lms shell",
+                        "tutor dev run --rm lms ./manage.py lms makemigrations --check --dry-run", "python manage.py lms showmigrations",
+                        "gh pr view 5", "gh pr checks 5", "gh pr list --state merged", "gh api repos/o/r/pulls/5",
+                        "git commit -m 'explain tutor dev launch and gh pr merge'", "echo tutor dev launch", "rg 'tutor config save' docs"):
+            r = self.run_hook(command, session="s1")
+            self.assertEqual((r.returncode, r.stderr), (0, ""), command)
+
+    def test_only_a_throwaway_tutor_root_may_be_configured_and_built(self):
+        root = os.path.join(self.workspace, "tutor-root")
+        for command in (f"export TUTOR_ROOT={root}; tutor config save", f"N={self.workspace}; export PYTHONPATH=x TUTOR_ROOT=$N/tutor-root\n"
+                        "tutor plugins enable mfe && tutor config save && tutor images build mfe", f"TUTOR_ROOT={root} tutor images build mfe",
+                        f"tutor --root {root} config save"):
+            self.assertEqual(self.run_hook(command, session="s1").returncode, 0, command)
+        for command in ("export TUTOR_ROOT=/site; tutor config save", "export TUTOR_ROOT=$PWD/root; tutor config save",
+                        f"TUTOR_ROOT={root} true; tutor config save", f"tutor config save; export TUTOR_ROOT={root}",
+                        f"export TUTOR_ROOT={root}; tutor -r /site config save", f"export TUTOR_ROOT={root}; tutor dev stop",
+                        f"export TUTOR_ROOT={root}/../../../../../../../../site; tutor config save"):
+            self.assertEqual(self.run_hook(command, session="s1").returncode, 2, command)
+
+    def test_a_finished_ticket_no_longer_limits_the_session(self):
+        for state in ("COMPLETED", "CANCELLED"):
+            self.save("task.json", json.dumps({**self.task, "state": state}))
+            self.assertEqual(self.run_hook("tutor dev launch", session="s1").returncode, 0, state)
+
+    def test_a_checked_ticket_is_pushed_only_to_its_own_branch(self):
+        self.save("verification.json", json.dumps(self.results))
+        for session in ("s1", "s2"):
+            for push in ("push", "push -u origin HEAD", "push origin feat/1-x", "push origin HEAD:feat/1-x",
+                         "push origin HEAD:refs/heads/feat/1-x", "push -q -o ci.skip origin feat/1-x"):
+                r = self.run_hook(f"git -C {self.worktree} {push} 2>&1", session=session)
+                self.assertEqual((r.returncode, r.stderr), (0, ""), push)
+            for push in ("push --force origin feat/1-x", "push -f", "push -uf origin HEAD", "push --force-with-lease", "push origin +feat/1-x",
+                         "push origin HEAD:main", "push origin feat/1-x:main", "push origin HEAD:refs/heads/main", "push origin main",
+                         "push origin --delete main", "push -d origin feat/1-x", "push origin :feat/1-x", "push --all", "push --mirror",
+                         'push origin "HEAD:$B"', "push origin feat/1-x HEAD:other"):
+                self.assertEqual(self.run_hook(f"git -C {self.worktree} {push}", session=session).returncode, 2, push)
+
+    def test_the_branch_may_be_in_a_variable_that_the_command_sets(self):
+        self.save("verification.json", json.dumps(self.results))
+        for command, code in ((f'W={self.workspace}; B=feat/1-x; git -C "$W/.worktrees/app-1" push origin "HEAD:${{B}}"', 0),
+                              (f'W={self.worktree}; cd $W && git push origin HEAD', 0),
+                              (f"B=main; git -C {self.worktree} push origin HEAD:$B", 2),
+                              (f"B=feat/1-x; B=main; git -C {self.worktree} push origin HEAD:$B", 2),
+                              (f"B=$(cat b); git -C {self.worktree} push origin HEAD:$B", 2)):
+            self.assertEqual(self.run_hook(command, session="s1").returncode, code, command)
+
+    def test_a_ticket_session_pushes_another_repository_but_not_its_main_branch(self):
+        subprocess.run(["git", "init", "-q", "-b", "notes", self.other], check=True)
+        for push, code in (("push -u origin HEAD", 0), ("push origin notes", 0), ("push origin HEAD:main", 2),
+                           ("push origin develop", 2), ("switch main && git push", 2), ("push --force origin notes", 2)):
+            self.assertEqual(self.run_hook(f"git -C {self.other} {push}", session="s1").returncode, code, push)
+            self.assertEqual(self.run_hook(f"git -C {self.other} {push}", session="s2").returncode, 0, push)
 
     def test_input_it_cannot_read_never_blocks(self):
         for text in ("", "[]", "{}", '{"cwd": 1, "tool_input": {"command": "git push"}}'):
