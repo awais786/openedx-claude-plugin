@@ -31,6 +31,11 @@ task.json
     cost           optional {"<stage>": <task_cost.py output for that stage>}
     pr             optional, the draft PR's URL
 
+plan.md
+    Starts with "Plan version: N", and before a build it has a section "Memory consulted": either "None", with the reason, or a
+    table with a row for each note opened: note, verification (one of OUTCOMES), evidence, effect on the plan. Only its form is
+    checked, not whether the verification is right. A build that started after its plan did is not stopped for it.
+
 verification.json
     plan_version   the plan version the results are for
     head           the worktree's commit the checks ran on: results of an older commit do not count
@@ -61,6 +66,7 @@ REQUIRED_CHECKS = ("unit_tests", "lint", "review", "e2e")
 NOT_FOR_DOCS = ("unit_tests", "e2e")
 STOPPED = {"AWAITING_APPROVAL", "BLOCKED", "FAILED", "CANCELLED"}
 FINISHED_FOR_PR = ("build", "check", "e2e")
+OUTCOMES = {"confirmed", "outdated", "contradicted", "unverified", "not applicable"}
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR", "DEVELOPER"}
 
 
@@ -120,6 +126,39 @@ def _plan_problems(task, plan):
     for rid in sorted(in_task - in_plan):
         out.append(f"task.json lists {rid}, which plan.md does not have")
     return out
+
+
+def _memory_problems(plan):
+    """The section that says which of the team's notes were used. Its form only."""
+    found = re.search(r"^(?:#{1,6}[ \t]+|\*\*)Memory consulted\b[:* \t]*(.*?)(?=^#{1,6}[ \t]|^\*\*(?!None)|\Z)",
+                      plan.replace("\r\n", "\n"), re.M | re.S | re.I)
+    if not found:
+        return ["plan.md: no 'Memory consulted' section: name each note you opened, or write None and why"]
+    body = found.group(1).strip()
+    rows = [[cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+            for line in body.splitlines() if line.strip().startswith("|")]
+    if not rows:
+        if re.match(r"None\b\W*\w", body, re.I):
+            return []
+        return ["plan.md: Memory consulted needs a table of the notes, or None and the reason"]
+    out = []
+    if len(rows) < 3 or not all(re.fullmatch(r":?-+:?", cell) for cell in rows[1]):
+        return ["plan.md: the Memory consulted table needs a header, a line of dashes and a row for each note"]
+    for row in rows[2:]:
+        name = row[0] if row and row[0] else "a note without a name"
+        if len(row) != 4 or not all(row):
+            out.append(f"plan.md: Memory consulted, {name}: fill in note, verification, evidence and effect on the plan")
+        elif row[1].strip("*_` ").lower() not in OUTCOMES:
+            out.append(f"plan.md: Memory consulted, {name}: verification {row[1]!r} is not one of {', '.join(sorted(OUTCOMES))}")
+    return out
+
+
+def _build_started(task):
+    """Did the build start after the plan did? Then its plan was accepted, perhaps before this section was asked for."""
+    stages = task.get("stages") or {}
+    build, plan = stages.get("build") or {}, stages.get("plan") or {}
+    began = str(build.get("started_at") or "")
+    return bool(began or build.get("status") == "done") and (not began or began >= str(plan.get("started_at") or ""))
 
 
 def _approval_problems(task, plan, why, needs_reporter):
@@ -205,6 +244,8 @@ def _task_problems(task, plan, repo, stage):
             out.append("task.json: worktree.base is missing, so commits made outside the run cannot be found")
     if plan is not None:
         out += _plan_problems(task, plan)
+        if stage == "build" and not _build_started(task):
+            out += _memory_problems(plan)
     out += _repo_problems(task, repo, stage)
     if risk == "critical":
         out.append("risk is critical: the critical operation is not run automatically; prepare a proposal for people")

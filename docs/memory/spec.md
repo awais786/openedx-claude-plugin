@@ -2,7 +2,7 @@
 
 [← Back to Memory](README.md)
 
-**Status:** version 1.0. The requirements are agreed; the parts marked "planned" are not built yet.
+**Status:** version 1.0, built in 0.13.0. The runs with Claude, which show whether it helps, have not been made yet.
 
 **Goal:** what Claude learns on one ticket leads to better decisions on the next one. The number of notes does not matter.
 
@@ -17,18 +17,16 @@
                                                 (your yes)     out of date
 ```
 
-| Step | Works today | Planned |
+| Step | What happens | Enforced by |
 |---|---|---|
-| 1. **Capture** | After a ticket, Claude offers a lesson that a later ticket could use | |
-| 2. **Review** | You say yes or no | It shows the evidence, and any note that says the same or the opposite |
-| 3. **Save** | A branch in the notes' repository, reviewed like code | A draft pull request; a list of lessons that still wait for your answer |
-| 4. **Find** | Claude reads the index, and opens only the notes about the parts the ticket touches | |
-| 5. **Verify** | An instruction: check the note against the code, and the code wins | The result is written in every plan, and no code is written without it |
-| 6. **Refresh** | An instruction: propose a correction | A proposed update or retirement, with the evidence |
+| 1. **Capture** | After a ticket, Claude offers a lesson only if a later ticket could use it | Instructions |
+| 2. **Review** | It shows the evidence, and every note that says the same or the opposite. You say Save, Change or No | Instructions |
+| 3. **Save** | A draft pull request in the notes' repository. A lesson without an answer is reported at the next ticket | Your merge; `check_memory.py` |
+| 4. **Find** | Claude reads the index, and opens only the notes that fit the ticket | Instructions |
+| 5. **Verify** | Each note is checked in the code, and the plan records the result | `check_task.py`: no build without the record |
+| 6. **Refresh** | For an outdated note, Claude proposes an update, or marks it as replaced, after your yes | `check_memory.py` warns; the rest is instructions |
 
-"Works today" means that the instructions are there. No script checks them yet.
-
-## What is planned
+## The two checks
 
 ### Every plan says which notes it used
 
@@ -38,21 +36,22 @@
 | Old enrollment workaround | Outdated | The function was removed | Not used; a correction is proposed |
 
 This example is made up. The results are `Confirmed`, `Outdated`, `Contradicted`, `Unverified` or `Not applicable`. "None", with the reason,
-is a valid answer. `check_task.py` will refuse to start the build when the section is missing or incomplete. It cannot judge whether the
-verification is right.
+is a valid answer. [`check_task.py`](../../skills/ticket/check_task.py) refuses to start the build when the section is missing or incomplete. It cannot
+judge whether the verification is right. A ticket whose build had already started is left alone.
 
 ### A health check for the notes
 
-A script that only reads, at the start of each ticket. It never blocks the ticket.
+[`check_memory.py`](../../skills/ticket/check_memory.py) runs at the start of each ticket. It only reads, and never blocks the ticket.
 
 | It reports | Meaning |
 |---|---|
-| **Stale** | A file the note names is gone, or changed since the note's date |
-| **Unsourced** | Nothing shows where the note comes from |
-| **Unlisted** | The note is not in the index, or the index names a note that does not exist |
-| **Waiting** | A lesson or a proposed note still needs an answer |
+| **Broken** | Error: the note's header or a link cannot be used |
+| **Unsourced** | Error: nothing shows what proves the note |
+| **Unlisted** | Error: the note is not in the index |
+| **Stale** | Warning: a file the note names is gone, or changed after the note's date. The note may still be right |
+| **Waiting** | Warning: a lesson or a proposed note still needs an answer |
 
-It looks at the repository's base branch, not at what is checked out. What it cannot look up is "not checked", never "stale".
+It looks at the repository's base branch as last fetched, not at what is checked out. What it cannot look up is "not checked", never "stale".
 
 ## Rules
 
@@ -69,11 +68,11 @@ index does not need them. If finding the right note becomes the problem, this is
 
 ## How it will be tested
 
-**Automatic tests,** without a model: the health check finds every problem planted for it, and changes no file. The build check refuses a plan
-without the section, or with an incomplete one.
+**Automatic tests,** without a model, on every pull request: the health check finds every problem planted for it, and changes no file. The build
+check refuses a plan without the section, or with an incomplete one.
 
-**With Claude,** on a small practice repository. In ticket A it finds a constraint, and the lesson is approved and saved. Then ticket B, each time
-in a completely new session:
+**With Claude,** on a small practice repository: the cases are in [`evals/`](../../evals/README.md). A lesson from ticket A is approved and
+saved, or refused. Then ticket B, each time in a completely new session:
 
 | Ticket B has | Passes when |
 |---|---|
@@ -86,10 +85,3 @@ in a completely new session:
 nothing more is built. If it does harm, verification is fixed first.
 
 These runs cost money: about $8–25, which is a guess. They have not been run.
-
-## Order
-
-1. The health check, with its tests.
-2. The section in the plan, and the check before the build.
-3. The review, the draft pull request and the refresh of notes.
-4. The runs with Claude, and a decision from their results.

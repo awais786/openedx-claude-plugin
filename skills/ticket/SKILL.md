@@ -29,7 +29,7 @@ Rules for the whole run:
 - Follow the Safety section of `${CLAUDE_SKILL_DIR}/tutor.md` (step 1).
 - Never print or commit secrets.
 - Keep real people's names and emails out of code, tests, commits and the PR.
-- Publish only your own new branch and one draft pull request. Never push to another branch, force push or merge.
+- Publish only your own new branch and one draft pull request; after a yes in step 8, one more of each for the team's notes. Never push to another branch, force push or merge.
 - If a command is refused, do not look for another way to run it: tell the developer.
 - Say "passed" only for a command you ran on the final code. Anything else goes under "Not checked".
 - Never turn a missing or failed result into a pass, in `verification.json` or in the PR.
@@ -131,18 +131,24 @@ Discover, then find out:
 
 - **Which repository needs the change,** its base branch (what recent merged PRs target, not only the default branch), and
   how its CI runs tests and lint.
-- **What the team already knows:** if `CLAUDE.md` names a `.tutor-agent/` folder, follow "Use it" in the `openedx:knowledge`
-  skill. Name the entries you used in the plan.
+- **What the team already knows:** if `CLAUDE.md` names a `.tutor-agent/` folder, look over its notes, with a `--repo` for each
+  repository of the project and its base branch:
+
+      python3 "${CLAUDE_SKILL_DIR}/check_memory.py" <that folder>/memory --tasks <workspace>/.tutor-agent/local/tasks --repo <path>=origin/<base>
+
+  It only reads, and what it finds never stops the ticket: be careful with the entries it warns about, and name the rest at the end.
+  Then follow "Use it" in the `openedx:knowledge` skill.
 
 ## 3. Research, then plan
 
 **Research.** Run the `openedx:research` skill; do not research in this session first. Its read-only agent cannot see this
 conversation, so pass the ticket text, the requirements and risk, and the facts from step 2: what `tutor.md` lists
-under Research, each repository with its path and base branch, and the knowledge entries. If the skill cannot run, say so in the plan
+under Research, each repository with its path and base branch, and the knowledge entries you chose, each with its slug, what it
+claims and its files. If the skill cannot run, say so in the plan
 and research here. When its report comes back:
 
 - Read the few `path:line` references the plan rests on yourself (usually three to five), not everything again. Fix or drop
-  what does not hold. Check the ticket's own claims against the code.
+  what does not hold. Check the ticket's own claims against the code, and the line behind every knowledge entry the plan uses.
 - Get what you can of its "Not checked" list, such as `git log -- <file>` for the history it names.
 - If a section is missing or mostly guesses, start the agent again with what was missing.
 
@@ -156,6 +162,13 @@ requirements by id, and says:
   there. Include what a stranger or an ordinary signed-in user could do with it.
 - **Tests** for each requirement.
 - **Assumptions** you made where the ticket is silent.
+- **Memory consulted,** under the heading `## Memory consulted`. The checker refuses to go on without it. A row for each entry you
+  opened, also one that changed nothing; the outcomes are in the `openedx:knowledge` skill. Or `None.` and why: no entry fits, or
+  the team has no notes.
+
+      | Note | Verification | Evidence | Effect on the plan |
+      |---|---|---|---|
+      | <slug> | Confirmed | `<path:line>` | <what it changed, or "none"> |
 - **Rollout:** migrations, settings, secrets, image rebuild, restart, and what happens to existing data.
 - **Questions** that block the work, each with your recommendation.
 
@@ -299,9 +312,15 @@ branch, three attempts at most. Save the link as `pr`, and end the stage: that s
 
 ## 8. Remember
 
-Most tickets teach nothing new: save the stage as skipped, with that reason. Otherwise write the proposed entry ("Add to it" in
-the `openedx:knowledge` skill) to `lesson.md` in the task folder, and end the stage. Do not wait for an answer.
+Two things are worth an offer: something new ("Add to it" in the `openedx:knowledge` skill), and an entry that this ticket found
+outdated or contradicted ("Correct it"). Most tickets have neither: save the stage as skipped, with that reason. Otherwise write
+the proposal to `lesson.md` in the task folder, as that skill says, and end the stage.
 
-End with the PR link, the state of its checks, what is not checked, the assumptions, and any offer: the lesson, or the project
-map from step 2. Write those to the team's notes or `CLAUDE.md` only after a yes, now or later. Last, the final ladder. A person
-reviews the PR, marks it ready and merges.
+End with the PR link, the state of its checks, what is not checked, the assumptions, what `check_memory.py` found, and any offer:
+the proposal, or the project map from step 2. Last, the final ladder. A person reviews the PR, marks it ready and merges.
+
+Then show the proposal and ask: Save, Change or No. Write to the team's notes or `CLAUDE.md` only after a yes.
+
+- **Save:** follow "Publish it" in the `openedx:knowledge` skill, then delete `lesson.md`.
+- **No:** delete `lesson.md`. The notes stay as they are.
+- **No answer:** leave `lesson.md`. The next ticket reports it as waiting.

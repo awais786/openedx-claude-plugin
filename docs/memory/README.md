@@ -6,7 +6,7 @@ What the plugin remembers between tickets, so that Claude does not have to find 
 can read, edit and delete. There is no database and no index to keep running.
 
 The aim is better code, because a ticket starts from what your team already decided and learned, at a lower cost, because less has to be
-read again. **Neither has been measured yet:** see [Does it help?](#does-it-help) What comes next is in the [specification](spec.md).
+read again. **Neither has been measured yet:** see [Does it help?](#does-it-help) How it is checked is in the [specification](spec.md).
 
 ## What is kept, and where
 
@@ -22,16 +22,26 @@ The first two are knowledge: true for every ticket. A task folder is only the st
 
 ```
   Step 2  Learn      map ──────── loaded with CLAUDE.md, in every session
+                     check_memory.py ──► warns about stale, unlisted and waiting notes
                      INDEX.md ──► only the entries about the parts this ticket touches
                                        ▼
-  Step 3  Plan       each entry is checked against the code, and named in the plan
+  Step 3  Plan       each entry is checked against the code; "Memory consulted" in the
+                     plan records the result, and no build starts without it
                                        ▼
-  Step 8  Remember   something new, checked and useful? ──► lesson.md, offered to you
+  Step 8  Remember   something new, checked and useful? ──► lesson.md, offered to you,
+                     or an entry that is out of date              with its evidence
                                        ▼
-                     after your yes: a new entry on a branch, reviewed like code
+                     after your yes: a draft pull request, reviewed like code
 ```
 
-When an entry and the code disagree, the code wins and Claude proposes a correction. Most tickets teach nothing new, and save nothing.
+When an entry and the code disagree, the code wins and Claude proposes a correction. Most tickets teach nothing new, and save nothing. An
+offer you do not answer is reported at the next ticket.
+
+To check the notes yourself, from your workspace, with a `--repo` for each repository they name (it changes nothing):
+
+```bash
+python3 <plugin folder>/skills/ticket/check_memory.py <path>/.tutor-agent/memory --repo <repository folder>=origin/<base branch>
+```
 
 ## Set it up
 
@@ -87,7 +97,7 @@ A check in the enrollment view missed the API and the bulk enrollment page. The 
 | Field | Why it is there |
 |---|---|
 | `type` | `decision`, `lesson`, `fix`, `known-issue` or `customization` |
-| `date`, `status` | How old it is, and whether it still holds: `current`, `proposed`, or `replaced`, by what |
+| `date`, `status` | How old it is, and whether it still holds: `current`, `proposed`, or `replaced`, by what or why |
 | `components` | How a ticket finds it: the repository and app, or an area such as registration |
 | `sources` | What proves it: an issue, a pull request, a commit or a file |
 | `files`, `tests`, `related` | Where to look next |
@@ -126,9 +136,8 @@ never been compared with no notes. What would show whether it helps is the same 
 
 ## Limits
 
-The [specification](spec.md) plans a fix for the first two.
-
-- Reading the notes, and checking them against the code, are instructions: no script enforces them.
-- Nothing warns you about an entry whose files are gone, that has no source, or that is missing from `INDEX.md`. Look through the notes
-  after an upgrade.
+- `check_task.py` sees that every plan records its notes. It cannot see whether Claude really checked them: read the evidence.
+- `check_memory.py` compares files and dates, not meaning. A changed file does not prove that a note is wrong, and an unchanged one does not
+  prove that it is right.
+- Your yes to a note is an instruction to Claude, not something a script can prove. The second safeguard is that only a person merges it.
 - The research agent does not see the notes by itself: the main session passes on the entries that matter.

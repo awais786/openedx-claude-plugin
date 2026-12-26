@@ -59,8 +59,11 @@ someone already paid for. This plugin keeps what is worth knowing in Markdown fi
 **The rules:** nothing reaches the team notes without your yes. The code wins over a note. Secrets, learners' details and guesses are
 never saved.
 
-**Where it stands:** sessions can already save and read notes. Whether that makes the code better or cheaper has not been measured yet. The
-[specification](docs/memory/spec.md) says what comes next and how it will be tested. To set it up: [Memory](docs/memory/README.md).
+**The checks:** a script warns about notes that look out of date, and no code is written until the plan says which notes were used and whether
+the code still supports them.
+
+**Where it stands:** whether memory makes the code better or cheaper has not been measured yet. The [specification](docs/memory/spec.md) says
+how it works and how it will be tested. To set it up: [Memory](docs/memory/README.md).
 
 ## What you need
 

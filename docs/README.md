@@ -17,7 +17,7 @@ Nothing here is loaded by Claude Code: the plugin itself is in `skills/` and `ag
 | Page | What it covers |
 |---|---|
 | [`memory/`](memory/README.md) | What the plugin remembers between tickets, how to share it with your team, what is worth saving, and what is not known yet |
-| [`memory/spec.md`](memory/spec.md) | The specification: the memory lifecycle, what works today, what is planned, and how it will be tested |
+| [`memory/spec.md`](memory/spec.md) | The specification: the memory lifecycle, its two checks, the rules, and how it will be tested |
 
 ## Using and changing the plugin
 

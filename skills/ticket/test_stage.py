@@ -85,6 +85,11 @@ class Stage(unittest.TestCase):
         with open(os.path.join(self.folder, "plan.md"), "w") as f:
             f.write("Plan version: 1\nREQ-01\n")
         code, out, task = self.run_it("--start", "worktree")
+        self.assertEqual((code, task["state"]), (1, "NEW"))
+        self.assertIn("Memory consulted", out)
+        with open(os.path.join(self.folder, "plan.md"), "a") as f:
+            f.write("\n## Memory consulted\n\nNone. The team has no notes.\n")
+        code, out, task = self.run_it("--start", "worktree")
         self.assertEqual((code, task["state"]), (0, "READY_TO_BUILD"), out)
 
     def test_a_waiting_ticket_does_not_go_on_by_itself(self):
