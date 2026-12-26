@@ -43,6 +43,14 @@ Rules for the whole run:
 
 - `task.json`: the state of the ticket. Its fields are described at the top of `${CLAUDE_SKILL_DIR}/check_task.py`.
 - `plan.md` (step 3), `verification.json` (step 6), and the reports `ask.md` and `e2e.md`.
+- `corrections.md`: what went wrong, and what was right.
+
+**Write a correction down when it happens,** because step 8 may run in a later session. Add one line to `corrections.md`, in any stage, when
+the developer corrects you, a check or the review finds a real mistake, a command is refused, or a note turns out to be wrong:
+
+    - <stage>: <what was wrong>. Right: <what is right>. Cause: <why it happened>. Shown by: <the developer, a test, path:line>
+
+Not for a new test that fails before its code is written, or a typing slip. No secrets, no real people's names or emails.
 
 **Change stage with one call.** The stages are `define`, `learn`, `research`, `plan`, `worktree`, `build`, `check`, `e2e`, `pr` and
 `remember`:
@@ -314,9 +322,17 @@ branch, three attempts at most. Save the link as `pr`, and end the stage: that s
 
 ## 8. Remember
 
-Two things are worth an offer: something new ("Add to it" in the `openedx:knowledge` skill), and an entry that this ticket found
-outdated or contradicted ("Correct it"). Most tickets have neither: save the stage as skipped, with that reason. Otherwise write
-the proposal to `lesson.md` in the task folder, as that skill says, and end the stage.
+Look for something worth keeping, in this order:
+
+1. **Corrections:** this ticket's `corrections.md`.
+2. **The same cause twice:** the `corrections.md` of the other task folders, `.tutor-agent/local/tasks/*/`, and the notes. A cause that also
+   shows up in another ticket may be worth a procedure.
+3. **Entries** that this ticket found outdated or contradicted.
+4. **Facts** that took long to find, and that the code does not show.
+
+Offer what passes the test in the `openedx:knowledge` skill: "Add to it", "Make a procedure" or "Correct it". Most corrections do not pass, and
+most tickets have nothing to offer: save the stage as skipped, with that reason. Otherwise write the proposal to `lesson.md` in the
+task folder, as that skill says, and end the stage.
 
 End with the PR link, the state of its checks, what is not checked, the assumptions, what `check_memory.py` found, and any offer:
 the proposal, or the project map from step 2. Last, the final ladder. A person reviews the PR, marks it ready and merges.

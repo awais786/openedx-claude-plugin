@@ -13,10 +13,11 @@ read again. **Neither has been measured yet:** see [Does it help?](#does-it-help
 | What | Where | Shared? | Written |
 |---|---|---|---|
 | **Installation map:** release, plugins, repositories, what the site runs, test commands, traps | `CLAUDE.md` in the workspace, between `openedx-map` markers; or `project/map.md` in the team's notes | When the team shares it | After your yes |
-| **Team notes:** decisions, lessons, fixes and known issues | `.tutor-agent/memory/` in a Git repository your team uses | Yes, reviewed like code | After your yes, on a branch |
+| **Team notes:** decisions, lessons, fixes, known issues and procedures | `.tutor-agent/memory/` in a Git repository your team uses | Yes, reviewed like code | After your yes, on a branch |
 | **Task folders:** one ticket's plan, results and approvals | `.tutor-agent/local/tasks/` in the workspace | No | By the run |
 
-The first two are knowledge: true for every ticket. A task folder is only the state of one ticket, and nothing in it is used for another.
+The first two are knowledge: true for every ticket. A task folder is only the state of one ticket. Another ticket
+reads one file of it, `corrections.md`, to see whether the same mistake came back.
 
 ## How a ticket uses it
 
@@ -30,6 +31,7 @@ The first two are knowledge: true for every ticket. A task folder is only the st
                                        ▼
   Step 8  Remember   something new, checked and useful? ──► lesson.md, offered to you,
                      or an entry that is out of date              with its evidence
+                     the same cause in two tickets? ──► a procedure, offered the same way
                                        ▼
                      after your yes: a draft pull request, reviewed like code
 ```
@@ -96,13 +98,25 @@ A check in the enrollment view missed the API and the bulk enrollment page. The 
 
 | Field | Why it is there |
 |---|---|
-| `type` | `decision`, `lesson`, `fix`, `known-issue` or `customization` |
+| `type` | `decision`, `lesson`, `fix`, `known-issue`, `customization` or `procedure` |
 | `date`, `status` | How old it is, and whether it still holds: `current`, `proposed`, or `replaced`, by what or why |
 | `components` | How a ticket finds it: the repository and app, or an area such as registration |
 | `sources` | What proves it: an issue, a pull request, a commit or a file |
 | `files`, `tests`, `related` | Where to look next |
 
 The rules Claude follows are in the [`knowledge`](../../skills/knowledge/SKILL.md) skill.
+
+## Learning from mistakes
+
+During a ticket Claude writes one line in the task folder's `corrections.md` each time you correct it, a check finds a real mistake, a command is
+refused or a note is wrong. At the end it looks there first:
+
+- **Once** may become a lesson, when a later ticket would need it.
+- **The same cause in two tickets** may become a `procedure`: when to use it, the steps, and how to see that it worked. It is a note like the
+  others: you approve it, a person merges it, and a ticket that uses it puts the steps in its plan.
+
+The health check refuses a procedure that names fewer than two sources. The files are on one machine, so a mistake that two developers each make
+once is only seen when the first one was saved as a note.
 
 ## What is worth an entry
 
@@ -139,5 +153,6 @@ never been compared with no notes. What would show whether it helps is the same 
 - `check_task.py` sees that every plan records its notes. It cannot see whether Claude really checked them: read the evidence.
 - `check_memory.py` compares files and dates, not meaning. A changed file does not prove that a note is wrong, and an unchanged one does not
   prove that it is right.
+- `corrections.md` is written by instruction: a mistake that Claude did not write down is not found later.
 - Your yes to a note is an instruction to Claude, not something a script can prove. The second safeguard is that only a person merges it.
 - The research agent does not see the notes by itself: the main session passes on the entries that matter.
