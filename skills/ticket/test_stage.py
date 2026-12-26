@@ -62,6 +62,26 @@ class Stage(unittest.TestCase):
         self.assertEqual(task["cost"]["define"]["main"]["usd"], 4)
         self.assertEqual((code, "learn" in unknown["cost"]), (0, False))
 
+    def test_the_first_stage_counts_from_the_command(self):
+        def line(kind, at, **message):
+            return json.dumps({"type": kind, "timestamp": at, "message": message}) + "\n"
+        config = os.path.join(self.folder, "claude")
+        os.makedirs(os.path.join(config, "projects", "x"))
+        usage = {"model": "claude-opus-5-6", "usage": {"input_tokens": 1_000_000}}
+        asked = "<command-message>openedx:ticket</command-message>\n<command-name>/openedx:ticket</command-name>"
+        with open(os.path.join(config, "projects", "x", "s1.jsonl"), "w") as f:
+            f.write(line("assistant", "2026-01-01T10:00:00Z", id="before", **usage) + line("user", "2026-01-01T10:01:00.524Z", content=asked)
+                    + line("assistant", "2026-01-01T10:02:00Z", id="reads the ticket", **usage)
+                    + line("user", "2026-01-01T10:03:00Z", content=[{"type": "text", "text": asked}]))
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": config}):
+            self.run_it("--start", "define", "--session", "s1")
+            _, _, task = self.run_it("--done", "define", "--start", "learn", "--session", "s1")
+            self.assertEqual(task["cost"]["define"]["main"]["usd"], 4)
+            self.assertEqual(task["stages"]["define"]["started_at"], "2026-01-01T10:01:00.524Z")
+            self.assertGreater(task["stages"]["learn"]["started_at"], "2026-06")
+            _, _, again = self.run_it("--start", "define", "--session", "s1")
+        self.assertGreater(again["stages"]["define"]["started_at"], "2026-06")
+
     def test_the_cost_of_a_stage_that_two_sessions_worked_on_is_both(self):
         def cost(_, session, __):
             return {"s1": COST, "s2": COST}.get(session)
