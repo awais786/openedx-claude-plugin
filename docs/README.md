@@ -25,10 +25,3 @@ Nothing here is loaded by Claude Code: the plugin itself is in `skills/` and `ag
 |---|---|
 | [`move-from-code.md`](move-from-code.md) | From `code@code-agent`, the name until 0.11 |
 | [`development.md`](development.md) | Run your copy, the tests, a release, and what is in each folder |
-
-## Older records
-
-The trials and the earlier designs were removed to keep this repository small. They are in its history:
-[`experiments/`](https://github.com/awais786/openedx-claude-plugin/tree/680b1d7/experiments),
-[`docs/history/`](https://github.com/awais786/openedx-claude-plugin/tree/680b1d7/docs/history) and
-[`docs/architecture/`](https://github.com/awais786/openedx-claude-plugin/tree/680b1d7/docs/architecture).
