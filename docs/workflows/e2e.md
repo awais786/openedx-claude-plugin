@@ -52,9 +52,9 @@ LMS and Studio from the worktree, next to your site, and leaves your site's code
 - **One run at a time:** the ports and container names are fixed. A second run stops before it starts anything.
 - **Releases:** used on Verawood (Tutor 22). The cleanup skips tables that older releases do not have, but has not been run there.
 
-## First run, example/campus-plugin#25
+## First run
 
-That repository is private.
+On a pull request in a private repository.
 
 $0.32 on Sonnet, 165 s: six checks passed (honor mode, learner enrolls as honor over HTTP, pencils image by checksum,
 own image kept, existing modes kept, free rerun). Its cleanup left the two test users and a rerun record, because it

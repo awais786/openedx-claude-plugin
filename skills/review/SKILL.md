@@ -6,7 +6,7 @@ argument-hint: <PR link, or a branch before its PR exists>
 
 # Review
 
-This is the built-in `code-review` skill, run the way this plugin needs it. On example/campus-plugin#25 it found
+This is the built-in `code-review` skill, run the way this plugin needs it. On a pull request in a private repository it found
 the one finding that mattered (paid-course reruns got a free mode) where a plan-only review did not.
 
 1. Run the built-in `code-review` skill with the Skill tool, with `high` and the PR link (or the branch) as its argument.
