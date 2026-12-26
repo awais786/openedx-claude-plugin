@@ -24,7 +24,8 @@ nothing.
              tutor-research-agent: Read, Grep, Glob only
                1 find where it starts      4 extension points
                2 follow the real path      5 every other way in
-               3 stock or local code       6 existing tests
+               3 stock or local code       6 the notes it was given
+                                           7 existing tests
                                     ▼
              Fixed report, each claim with a path:line
                                     ▼
@@ -37,7 +38,7 @@ nothing.
 - **It works apart.** The code it reads stays out of the main session, which stays small.
 - **It is cheaper.** On Sonnet, planning #18 cost $1.41 against $1.70 with no agent and $2.96 with an Opus agent.
 - **It answers the same way every time:** Summary, Path, Upstream or local, Where the change belongs, Other ways in, Tests,
-  Rollout, Open questions, Not checked, Confidence. A missing section is easy to spot.
+  Notes, Rollout, Open questions, Not checked, Confidence. A missing section is easy to spot.
 
 The `research` skill exists because a skill can always be started, while Claude cannot always start an agent directly (in
 `claude -p` runs it could not).

@@ -11,7 +11,7 @@ its own, and stops only when it is blocked, the ticket is really unclear, or the
 |---|---|---|
 | [`ticket`](../../skills/ticket/SKILL.md) | Skill, started by you only | Runs the eight steps below in the main session, under your permission prompts |
 | [`project-intelligence`](../../skills/project-intelligence/SKILL.md) | Skill, hidden | When `CLAUDE.md` has no map: maps the installation, its repositories and the platform checkout. The map goes into `CLAUDE.md` only after your yes, at the end ([Memory](../memory/README.md)) |
-| [`knowledge`](../../skills/knowledge/SKILL.md) | Skill, hidden | Reads the team notes in `.tutor-agent/` in step 2; saves a lesson in step 8 after your yes |
+| [`knowledge`](../../skills/knowledge/SKILL.md) | Skill, hidden | Reads the team notes in `.tutor-agent/` in step 2 and checks them against the code; in step 8, after your yes, opens a draft pull request with a lesson or a correction |
 | [`research`](../../skills/research/SKILL.md) → [`tutor-research-agent`](../../agents/tutor-research-agent.md) | Skill → Agent | Step 3: read-only research in a fresh context ([Research](research.md)) |
 | [`test-run`](../../skills/test-run/SKILL.md) → [`tutor-test-agent`](../../agents/tutor-test-agent.md) | Skill → Agent, Sonnet | Steps 5 and 6: runs tests, lint and migration checks in a fresh Tutor container and returns a short summary |
 | [`e2e`](../../skills/e2e/SKILL.md) | Skill, Sonnet | Step 6: the requirements against a throwaway LMS and Studio from the worktree ([End to end](e2e.md)) |
@@ -100,7 +100,7 @@ It never merges, deploys, force-pushes, or touches the running site or your own 
 | `verification.json` | A result for every requirement and check: `PASS`, `FAIL`, `BLOCKED`, `NOT_APPLICABLE` or `NOT_RUN`, with the evidence or the reason, and the commit they are for: a newer commit needs a new run |
 | `ask.md`, `e2e.md` | The ticket comment and the end-to-end report |
 | `e2e-run.log`, `e2e-checks.cjs` | The end-to-end commands and their output, and the browser checks when an MFE changed |
-| `map.md`, `lesson.md` | The installation map and the lesson, until you say yes or no to saving them |
+| `map.md`, `lesson.md` | The installation map, and the lesson or correction, until you say yes or no to saving them |
 | `pr.md` | The pull request's text, when it needs your yes |
 
 **Resume:** run `/openedx:ticket` on the same ticket again. It reads `task.json`, checks that the worktree has not moved,
@@ -109,7 +109,8 @@ pull request is open, it reads the review and takes a change through the checks 
 
 **The checker,** `skills/ticket/check_task.py`, stops the run when the files say it must:
 - before step 4: a high-risk plan without the reporter's answer and your approval for its current version, a ticket from
-  outside the project or for a repository you cannot push to without your approval, critical risk, a ticket that is waiting or blocked, or no requirements;
+  outside the project or for a repository you cannot push to without your approval, critical risk, a ticket that is waiting or blocked,
+  no requirements, or a plan without a complete "Memory consulted" section;
 - before step 7: a `FAIL`; a requirement, unit tests, lint, review or end to end that is not `PASS` and that you have not
   waived; `PASS` without evidence; an unfinished stage; results or a review for an older commit; or commits the run did not make. For a
   repository you cannot push to, also your approval of the exact commit.
