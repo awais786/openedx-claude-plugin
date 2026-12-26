@@ -36,15 +36,15 @@ SHELLS = {"sh", "bash", "zsh", "dash", "eval"}
 MAKES_COMMITS = {"commit", "merge", "rebase", "pull", "cherry-pick", "revert", "am", "reset", "commit-tree", "update-ref",
                  "checkout", "switch"}
 READERS = {"echo", "printf", "grep", "rg"}  # their words are text, unless a shell reads the output
-# <<'EOF' ... EOF: text that the shell does not expand, such as a commit message.
-TEXT = re.compile(r"""<<-?[ \t]*(['"])([\w-]+)\1[^\n]*\n(?:.*?\n)??[ \t]*\2[ \t]*(?=\n|\)|$)""", re.S)
+# <<'EOF' ... EOF: text, such as a commit message. Without the quotes, the shell still runs the $(...) and `...` in it.
+TEXT = re.compile(r"""(?<!<)<<-?[ \t]*(['"]?)([\w-]+)\1[^\n]*\n(?:.*?\n)??[ \t]*\2[ \t]*(?=\n|\)|$)""", re.S)
 RUNS_ITS_INPUT = re.compile(r"(?<![.\w-])(?:sh|bash|zsh|dash|xargs|ssh)\b")
 EVERYTHING = {"--all", "--branches", "--mirror"}
 MAIN_BRANCHES = {"main", "master", "develop", "trunk"}
 PUSH_OPTIONS_WITH_VALUE = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
 # Tutor's commands that change the running site or its settings, and the ones after which the words are somebody else's.
-SITE = {"launch", "stop", "restart", "reboot", "upgrade", "do"}
-HARMLESS = {"copyfrom", "exec", "hosts", "logs", "run", "start", "status"}
+SITE = {"launch", "stop", "restart", "reboot", "upgrade", "do", "init", "delete", "scale", "apply"}  # the last four: k8s
+HARMLESS = {"copyfrom", "exec", "hosts", "logs", "run", "start", "status", "wait"}
 TUTOR = {"config": {"save", "edit"}, "images": {"build"}, "plugins": {"enable", "disable", "install", "upgrade"},
          "mounts": {"add", "remove"}}
 COMPOSE = {"down", "stop", "rm", "kill", "restart", "up", "pause"}
@@ -71,10 +71,14 @@ def parts(command):
 
 
 def _without_text(command):
-    """The command without the bodies of its quoted here-documents, except those that a shell runs."""
+    """The command without the bodies of its here-documents, except those that a shell runs, and what the shell runs in them."""
     def body(found):
         start, end = command.rfind("\n", 0, found.start()) + 1, command.index("\n", found.start())
-        return found.group() if RUNS_ITS_INPUT.search(command[start:end]) else command[found.start():end]
+        if RUNS_ITS_INPUT.search(command[start:end]):
+            return found.group()
+        # Quotes mean nothing in a here-document: "it's" does not start one.
+        runs = [] if found.group(1) else _substitutions(re.sub("['\"]", "", command[end:found.end()]))
+        return "\n".join([command[found.start():end], *runs])
     return TEXT.sub(body, command)
 
 
@@ -140,6 +144,14 @@ def _api_publishes(rest):
     return bool(writes) and any(re.search(r"repos/[^/]+/[^/]+/(pulls/?$|git/|contents/|merges|merge-upstream)", w) for w in rest)
 
 
+def _pr_command(rest):
+    """What `gh pr` is asked to do, also with options first: "merge" of `pr -R o/r merge 5`. Empty for another command."""
+    rest = rest[rest.index("pr") + 1:] if "pr" in rest else []
+    while rest and rest[0].startswith("-"):
+        rest = rest[2:] if rest[0] in ("-R", "--repo") else rest[1:]
+    return rest[0] if rest else ""
+
+
 def _publishes(words):
     for i, word in enumerate(words):
         rest, name = words[i + 1:], os.path.basename(word)
@@ -147,7 +159,7 @@ def _publishes(words):
             if _git_command(rest)[:1] in (["push"], ["send-pack"]) or any(w.startswith("alias.") for w in rest):
                 return True
         elif name == "gh":
-            if "pr" in rest and rest[rest.index("pr") + 1:][:1] in (["create"], ["new"]):
+            if _pr_command(rest) in ("create", "new"):
                 return True
             if "api" in rest and _api_publishes(rest[rest.index("api") + 1:]):
                 return True
@@ -355,7 +367,7 @@ def site_problems(command):
         given = next((w.split("=", 1)[1] for w in words if w.startswith("TUTOR_ROOT=")), "")
         exported = given if given and words[0] == "export" else exported
         for rest in _after(words, "gh"):
-            if "pr" in rest and rest[rest.index("pr") + 1:][:1] == ["merge"] or "api" in rest and _api_merges(rest):
+            if _pr_command(rest) == "merge" or "api" in rest and _api_merges(rest):
                 out.append("it merges: a person does that")
             elif "api" in rest and _api_writes_a_branch(rest[rest.index("api") + 1:]):
                 out.append("it writes a branch through the API: use `git push`")
@@ -456,6 +468,8 @@ def push_problems(command, cwd, branch=None):
         for target in _targets(place, words, switches):
             if target is None:
                 out.append("the branch it writes to cannot be told: write the folder and the branch out, without variables")
+            elif not target or "*" in target:
+                out.append("it pushes every branch that matches")
             elif branch and target != branch:
                 out.append(f"it writes to {target}, and this ticket's branch is {branch}")
             elif not branch and target in MAIN_BRANCHES | {main} - {""}:

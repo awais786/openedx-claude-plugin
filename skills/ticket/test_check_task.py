@@ -27,6 +27,7 @@ def task(**over):
         "approvals": [],
         "waivers": [],
         "author_association": "MEMBER",
+        "fork": False,
         "stages": {"build": {"status": "done"}, "check": {"status": "done"}, "e2e": {"status": "done"}},
         "worktree": {"path": "/w", "base": "000000", "head": "aaa111"},
     }
@@ -102,6 +103,12 @@ class Fork(unittest.TestCase):
 
     def test_fork_must_be_true_or_false(self):
         self.assertTrue(mentions(check_task.problems(task(fork="yes"), None, "build"), "fork must be"))
+
+    def test_a_ticket_that_does_not_say_whose_repository_it_is_stops(self):
+        t = task()
+        del t["fork"]
+        for stage, results in (("build", None), ("pr", verification())):
+            self.assertTrue(mentions(check_task.problems(t, results, stage), "fork is missing"), stage)
 
 
 class Build(unittest.TestCase):

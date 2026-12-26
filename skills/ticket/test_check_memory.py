@@ -37,6 +37,9 @@ class TestCheckMemory(unittest.TestCase):
         subprocess.run(["git", "-C", self.shop, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
                         *args], check=True, env=env, capture_output=True)
 
+    def head(self):
+        return subprocess.run(["git", "-C", self.shop, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+
     def commit(self, day, name, text):
         path = os.path.join(self.shop, name)
         if text is None:
@@ -149,6 +152,37 @@ class TestCheckMemory(unittest.TestCase):
         self.write(os.path.join(self.tasks, "shop-7", "lesson.md"), "x")
         self.assertEqual([kind for kind, _ in self.found("warnings")], ["waiting", "waiting"])
         self.assertIn("shop-7", check_memory.report(self.look()))
+
+    def test_a_lesson_waits_also_when_the_team_has_no_notes(self):
+        os.makedirs(os.path.join(self.tasks, "shop-7"))
+        self.write(os.path.join(self.tasks, "shop-7", "lesson.md"), "x")
+        for args, code in (([], 0), (["/nowhere"], 1)):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(check_memory.main(["x", *args, "--tasks", self.tasks]), code)
+            self.assertIn("shop-7/lesson.md", out.getvalue())
+
+    def test_notes_that_are_behind_their_base_branch_are_said(self):
+        self.memory = os.path.join(self.shop, "notes")
+        os.makedirs(os.path.join(self.memory, "entries"))
+        self.note()
+        self.commit("2026-12-02", "x", "x")
+        start = self.head()
+        self.git("remote", "add", "origin", "/nowhere")
+        self.commit("2026-12-03", "shop/other.py", "code only")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("reset", "-q", "--hard", start)
+        self.assertEqual(self.found("warnings", ref="origin/main"), [])
+        self.git("reset", "-q", "--hard", "origin/main")
+        self.commit("2026-12-04", "notes/entries/b.md", "a lesson that was merged")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("reset", "-q", "--hard", start)
+        self.assertEqual([kind for kind, _ in self.found("warnings", ref="origin/main")], ["behind"])
+        self.assertIn("git -C", check_memory.report(self.look("origin/main")))
+        # Without a --repo for the notes' own repository: its default branch. Without that one, it is not known.
+        self.assertIn("up to date", check_memory.look(self.memory)["unchecked"][0][1])
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        self.assertEqual([kind for kind, _, _ in check_memory.look(self.memory)["warnings"]], ["behind"])
 
     def test_a_replaced_note_is_history(self):
         self.note(status="replaced (the page was removed)")

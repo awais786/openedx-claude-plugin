@@ -111,7 +111,7 @@ pull request is open, it reads the review and takes a change through the checks 
 **The checker,** `skills/ticket/check_task.py`, stops the run when the files say it must:
 - before step 4: a high-risk plan without the reporter's answer and your approval for its current version, a ticket from
   outside the project or for a repository you cannot push to without your approval, critical risk, a ticket that is waiting or blocked,
-  no requirements, or a plan without a complete "Memory consulted" section;
+  no requirements, no record of whether you can push to the repository, or a plan without a complete "Memory consulted" section;
 - before step 7: a `FAIL`; a requirement, unit tests, lint, review or end to end that is not `PASS` and that you have not
   waived; `PASS` without evidence; an unfinished stage; results or a review for an older commit; or commits the run did not make. For a
   repository you cannot push to, also your approval of the exact commit.

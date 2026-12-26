@@ -1,10 +1,12 @@
 """Look over the team's notes at the start of a ticket. It only reads, uses no network, and never stops the ticket.
 Standard library only.
 
-    python3 check_memory.py <.tutor-agent/memory folder> [--tasks <.tutor-agent/local/tasks>] [--repo <path>=<branch or commit>]...
+    python3 check_memory.py [<.tutor-agent/memory folder>] [--tasks <.tutor-agent/local/tasks>] [--repo <path>=<branch or commit>]...
 
 Give each repository the notes may name with its base branch, such as `--repo campus-plugin=origin/main`: a note's files are looked
 up there, in Git, not in what is checked out. Git is not asked to fetch, so the answer is as fresh as the last fetch.
+
+Without the folder, or when it is not there, it still names the lessons in --tasks that wait for an answer.
 
 Errors are certain:
     broken      the note's header, or a link in it or in INDEX.md, cannot be used
@@ -12,6 +14,7 @@ Errors are certain:
     unlisted    the note is not in INDEX.md, so nobody finds it
 Warnings need a look, because the note may still be right:
     stale       a file the note names is gone, or changed after the note's date
+    behind      the base branch has newer notes than the ones checked out, which are the ones looked at here
     waiting     the note is still `proposed`, or a ticket's lesson.md has no answer yet
 "Not checked" is what could not be looked up. It says nothing about the note.
 
@@ -136,9 +139,32 @@ def _files(fields, repos):
     return stale, unknown
 
 
+def _behind(memory, repos):
+    """(warning, not checked) about whether the notes that are checked out are the ones on their base branch; one is None."""
+    where = ("rev-parse", "--path-format=absolute", "--git-common-dir")
+    mine = _git(memory, *where)
+    if not mine:
+        return None, None
+    base = next((commit for _, path, commit in repos if _git(path, *where) == mine), None) or \
+        _git(memory, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD^{commit}")
+    if not base:
+        return None, "whether they are up to date: give their own repository with --repo" if _git(memory, "remote") else None
+    new = _git(memory, "rev-list", "--count", f"HEAD..{base}", "--", ".")
+    if new in (None, "0") or _git(memory, "diff", "--quiet", base, "--", ".") is not None:
+        return None, None
+    top, inside = _git(memory, "rev-parse", "--show-toplevel"), _git(memory, "rev-parse", "--show-prefix")
+    return (f"{new} newer commits on the base branch are not checked out, so notes are missing or old here. Read them with: "
+            f"git -C {top} show {base[:12]}:{inside}INDEX.md"), None
+
+
 def look(memory, tasks=None, repos=()):
     """{"notes": how many, "errors": [(kind, where, what)], "warnings": [...], "unchecked": [...]}"""
     errors, warnings, unchecked = [], [], []
+    behind, unknown = _behind(memory, repos)
+    if behind:
+        warnings.append(("behind", "the notes", behind))
+    if unknown:
+        unchecked.append(("the notes", unknown))
     paths = sorted(glob.glob(os.path.join(glob.escape(memory), "entries", "*.md")))
     slugs = {os.path.basename(p)[:-3] for p in paths}
     try:
@@ -183,11 +209,14 @@ def look(memory, tasks=None, repos=()):
         stale, unknown = _files(fields, repos)
         warnings += [("stale", where, what) for what in stale]
         unchecked += [(where, what) for what in unknown]
-    if tasks:
-        for path in sorted(glob.glob(os.path.join(glob.escape(tasks), "*", "lesson.md"))):
-            name = os.path.basename(os.path.dirname(path))
-            warnings.append(("waiting", f"{name}/lesson.md", "a lesson without an answer yet"))
+    warnings += waiting(tasks)
     return {"notes": len(paths), "errors": errors, "warnings": warnings, "unchecked": unchecked}
+
+
+def waiting(tasks):
+    """The lessons that nobody said yes or no to."""
+    paths = sorted(glob.glob(os.path.join(glob.escape(tasks), "*", "lesson.md"))) if tasks else []
+    return [("waiting", f"{os.path.basename(os.path.dirname(path))}/lesson.md", "a lesson without an answer yet") for path in paths]
 
 
 def report(found):
@@ -205,13 +234,15 @@ def report(found):
 
 def main(argv):
     ap = argparse.ArgumentParser(description="Look over the team's notes; changes nothing")
-    ap.add_argument("memory")
+    ap.add_argument("memory", nargs="?")
     ap.add_argument("--tasks")
     ap.add_argument("--repo", action="append", default=[], metavar="PATH=REF")
     a = ap.parse_args(argv[1:])
-    if not os.path.isdir(a.memory):
-        print(f"{a.memory}: no such folder")
-        return 1
+    if not a.memory or not os.path.isdir(a.memory):
+        if a.memory:
+            print(f"{a.memory}: no such folder")
+        print(report({"notes": 0, "errors": [], "warnings": waiting(a.tasks), "unchecked": []}))
+        return 1 if a.memory else 0
     repos = [repository(value) for value in a.repo]
     wrong = [r for r in repos if isinstance(r, str)]
     if wrong:

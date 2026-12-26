@@ -10,7 +10,7 @@ task.json
     risk           low | medium | high | critical
     author_association  who wrote the ticket: GitHub's value (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...), or
                    DEVELOPER when the developer typed the ticket in. Anyone not in TRUSTED needs the developer's approval
-    fork           true when the repository is somebody else's, so the pull request comes from a fork: the plan then needs
+    fork           true or false, always there: true when the repository is somebody else's, so the pull request comes from a fork: the plan then needs
                    approval at every risk, and a push needs publish_approval
     publish_approval  {"head": "<commit>", "target": "<owner>/<repo>", "fork": "<login>/<repo>", "at": "<time>"}: the
                    developer's yes to push that commit to that fork, and to open the pull request in target
@@ -219,6 +219,8 @@ def _task_problems(task, plan, repo, stage):
     if out:
         return out
     risk = task.get("risk")
+    if "fork" not in task:
+        out.append("task.json: fork is missing, so nothing shows whether you may push there: look, and save true or false")
     if stage == "pr" and foreign(task):
         out += _publish_problems(task, repo)
     if risk not in RISKS:

@@ -23,7 +23,7 @@ reads one file of it, `corrections.md`, to see whether the same mistake came bac
 
 ```
   Step 2  Learn      map ──────── loaded with CLAUDE.md, in every session
-                     check_memory.py ──► warns about stale, unlisted and waiting notes
+                     check_memory.py ──► warns about stale, unlisted, waiting and unpulled notes
                      INDEX.md ──► only the entries about the parts this ticket touches
                                        ▼
   Step 3  Plan       each entry is checked against the code; "Memory consulted" in the
@@ -39,7 +39,7 @@ reads one file of it, `corrections.md`, to see whether the same mistake came bac
 When an entry and the code disagree, the code wins and Claude proposes a correction. Most tickets teach nothing new, and save nothing. An
 offer you do not answer is reported at the next ticket.
 
-To check the notes yourself, from your workspace, with a `--repo` for each repository they name (it changes nothing):
+To check the notes yourself, from your workspace, with a `--repo` for their own repository and each one they name (it changes nothing):
 
 ```bash
 python3 <plugin folder>/skills/ticket/check_memory.py <path>/.tutor-agent/memory --repo <repository folder>=origin/<base branch>
