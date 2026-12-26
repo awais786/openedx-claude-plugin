@@ -1,0 +1,35 @@
+"""The ticket skill, SKILL.md and tutor.md, agrees with itself and with the scripts. Run: python3 test_skill.py"""
+
+import os
+import re
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def read(name):
+    with open(os.path.join(HERE, name), encoding="utf-8") as f:
+        return f.read()
+
+
+class TestSkill(unittest.TestCase):
+    def test_tutor_md_has_every_section_and_none_is_empty(self):
+        parts = re.split(r"^## (.+)$", read("tutor.md"), flags=re.M)
+        self.assertEqual(parts[1::2], ["Detect", "Safety", "Risk", "Discover", "Research", "Commands", "Checks", "End to end"])
+        for name, text in zip(parts[1::2], parts[2::2]):
+            self.assertTrue(text.strip(), name)
+
+    def test_the_workflow_explains_what_the_checker_and_the_hook_ask_for(self):
+        page = read("SKILL.md")
+        for word in ("publish_approval", "plan_sha256", "verification.json", "failed_before", "waivers", "save_task.py", "stage.py"):
+            self.assertIn(word, page)
+
+    def test_tutors_commands_are_only_in_tutor_md(self):
+        page = read("SKILL.md")
+        self.assertIn("${CLAUDE_SKILL_DIR}/tutor.md", page)
+        for word in ("tutor dev", "tutor config", "TUTOR_ROOT", "lms.envs", "Studio", "openedx:e2e"):
+            self.assertNotIn(word, page)
+
+
+if __name__ == "__main__":
+    unittest.main()
