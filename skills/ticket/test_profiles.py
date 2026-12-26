@@ -36,9 +36,9 @@ class TestProfiles(unittest.TestCase):
 
     def test_each_workflow_stands_on_its_own(self):
         skills = os.path.dirname(HERE)
-        pages = {name: read(os.path.join(skills, name, "SKILL.md")) for name in ("openedx", "opensource")}
-        self.assertNotIn("opensource/SKILL.md", pages["openedx"])
-        self.assertNotIn("openedx/SKILL.md", pages["opensource"])
+        pages = {name: read(os.path.join(skills, name, "SKILL.md")) for name in ("ticket", "opensource")}
+        self.assertNotIn("opensource/SKILL.md", pages["ticket"])
+        self.assertNotIn("ticket/SKILL.md", pages["opensource"])
         self.assertNotIn("ticket workflow", pages["opensource"])
         for name, page in pages.items():  # what the checker and the hook ask for is explained on both
             for word in ("publish_approval", "plan_sha256", "verification.json", "failed_before", "waivers", "save_task.py", "stage.py"):
@@ -57,7 +57,7 @@ class TestProfiles(unittest.TestCase):
 
     def test_the_workflow_has_no_commands_of_one_project_type(self):
         text = read(os.path.join(HERE, "SKILL.md"))
-        for word in ("tutor dev", "tutor config", "TUTOR_ROOT", "lms.envs", "Studio", "code:e2e"):
+        for word in ("tutor dev", "tutor config", "TUTOR_ROOT", "lms.envs", "Studio", "openedx:e2e"):
             self.assertNotIn(word, text)
 
 

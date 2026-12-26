@@ -26,6 +26,6 @@ jobs:
         with:
           node-version: 24
       - run: python3 -m unittest
-        working-directory: skills/openedx
+        working-directory: skills/ticket
       - run: python3 skills/dashboard/test_serve.py
       - run: node --test skills/e2e/test_browser.cjs

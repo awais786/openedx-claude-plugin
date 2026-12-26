@@ -1,6 +1,6 @@
 ---
 name: opensource
-description: Contribute to an open source project that is not Open edX - explore its issues and choose one, learn the project at run time, reproduce, plan, fix in isolation, and open a draft pull request from your fork. For anything in Open edX, use /code:openedx.
+description: Contribute to an open source project that is not Open edX - explore its issues and choose one, learn the project at run time, reproduce, plan, fix in isolation, and open a draft pull request from your fork. For anything in Open edX, use /openedx:ticket.
 argument-hint: <owner/repo to explore its issues, or an issue link>
 disable-model-invocation: true
 ---
@@ -10,7 +10,7 @@ disable-model-invocation: true
 Contribute to: $ARGUMENTS
 
 If that is empty, ask for the project and stop. If the project is Open edX (the platform, an MFE, an XBlock, Tutor or
-one of their plugins), stop and name `/code:openedx <issue link>`.
+one of their plugins), stop and name `/openedx:ticket <issue link>`.
 
 Three things differ from your own project: the code is a stranger's, the rules are the maintainers', and everything you publish is
 public and in the developer's name.
@@ -32,12 +32,12 @@ before anything becomes public. Use `AskUserQuestion`, your recommendation first
 ## The task folder
 
 `.tutor-agent/local/tasks/<owner>-<repo>-<issue>/` in the workspace holds `task.json` (its fields are described at the top of
-`check_task.py`), `baseline.md`, `plan.md`, `verification.json` and `pr.md`. The scripts are in `${CLAUDE_SKILL_DIR}/../openedx/`; everything
+`check_task.py`), `baseline.md`, `plan.md`, `verification.json` and `pr.md`. The scripts are in `${CLAUDE_SKILL_DIR}/../ticket/`; everything
 you need to know about this workflow is on this page.
 
 **Create `task.json`** when the issue is chosen:
 
-    python3 "${CLAUDE_SKILL_DIR}/../openedx/save_task.py" <task folder> <<'JSON'
+    python3 "${CLAUDE_SKILL_DIR}/../ticket/save_task.py" <task folder> <<'JSON'
     {"ticket": "<issue URL>", "state": "UNDERSTANDING", "plan_version": 0, "profile": "opensource", "fork": true,
      "author_association": "<gh api repos/<owner>/<repo>/issues/<number> --jq .author_association>",
      "stages": {"e2e": {"status": "skipped", "reason": "not part of the open source workflow"}}}
@@ -48,7 +48,7 @@ of your own commits: `--add` with `{"worktree": {"head": "<commit>", "commits": 
 
 **Change stage with one call.** The stages are `define`, `learn`, `research`, `plan`, `worktree`, `build`, `check`, `pr` and `remember`:
 
-    python3 "${CLAUDE_SKILL_DIR}/../openedx/stage.py" <task folder> --done <stage> --start <next stage> --session ${CLAUDE_SESSION_ID}
+    python3 "${CLAUDE_SKILL_DIR}/../ticket/stage.py" <task folder> --done <stage> --start <next stage> --session ${CLAUDE_SESSION_ID}
 
 Before `worktree`, `build` and `pr` it runs the checker and does not start the stage while there are problems. Fix what you can; for an approval, a
 waiver, or commits it calls "made outside the run", ask the developer. Never edit the files only to make it pass.
@@ -62,7 +62,7 @@ redoing finished work. When every stage is done, go to step 8.
 
 ## 1. Explore the issues (`define`)
 
-**Given a project:** run the `code:issues` skill, show what it found, and let the developer choose. **Given an issue,** put that one
+**Given a project:** run the `openedx:issues` skill, show what it found, and let the developer choose. **Given an issue,** put that one
 through the same checks, and say if you saw a better one. Answer each question from `CONTRIBUTING`, the pull request template, the
 README, the issue and its timeline:
 
@@ -112,8 +112,8 @@ Change none of its code before the plan is approved.
 Then **prove the setup:** install it in the sandbox and run the project's tests. Save the output in the task folder as `baseline.md`,
 with the commit and the name of each test that fails: those failed before you.
 
-    python3 "${CLAUDE_SKILL_DIR}/../openedx/sandbox.py" <worktree> --image <image> --network -- "<install command>"
-    python3 "${CLAUDE_SKILL_DIR}/../openedx/sandbox.py" <worktree> --image <image> -- "<test command>"
+    python3 "${CLAUDE_SKILL_DIR}/../ticket/sandbox.py" <worktree> --image <image> --network -- "<install command>"
+    python3 "${CLAUDE_SKILL_DIR}/../ticket/sandbox.py" <worktree> --image <image> -- "<test command>"
 
 `--network` is for installing only: the project's code can then reach the internet and this machine's network. A test
 that needs the network, an account or a service is reported as not run. A project that cannot be set up this way stops here, with the reason. For a change to text only, run nothing: check each statement against its source.
@@ -122,7 +122,7 @@ that needs the network, an account or a service is reported as not run. A projec
 
 - **Reproduce the problem first,** in the sandbox, on the unchanged code, and keep the command and its output. If it does not happen,
   say what you tried and stop: that is worth more to the project than a guess.
-- Research with the `code:research` skill. Pass the issue, "not Open edX", what you learned in step 2, and the related pull requests,
+- Research with the `openedx:research` skill. Pass the issue, "not Open edX", what you learned in step 2, and the related pull requests,
   closed and rejected ones too, with what the maintainers said. A change belongs where their own recent fixes of this kind went.
 - Check the few `path:line` references the plan rests on yourself.
 - Write `plan.md`, short. It starts with `Plan version: N` and lists the requirements by id; save `plan_version` and `requirements` to match.
@@ -141,8 +141,8 @@ The worktree is there already. `--done plan --start worktree` checks that the pl
 ## 5. Build (`build`)
 
 Write the test for each requirement first, and see it fail for the right reason. Then make the smallest change that passes, in the style of
-the code around it. From the `code:guidelines` skill follow Tests, Commits and Pull request text, not Code; the project's own style comes
-first. Give the `code:test-run` skill the worktree and the full `sandbox.py` commands, never the command inside, and commit.
+the code around it. From the `openedx:guidelines` skill follow Tests, Commits and Pull request text, not Code; the project's own style comes
+first. Give the `openedx:test-run` skill the worktree and the full `sandbox.py` commands, never the command inside, and commit.
 
 ## 6. Check (`check`)
 
@@ -150,7 +150,7 @@ On the last commit, and again after every fix:
 
 1. The project's whole test suite, its lint and its type check, in the sandbox.
 2. **The reproduction from step 3 again:** the problem must be gone. That is the evidence for its requirement.
-3. The `code:review` skill on the branch, for this workflow, with "not Open edX: only read, do not run the project's code". Fix the blockers
+3. The `openedx:review` skill on the branch, for this workflow, with "not Open edX: only read, do not run the project's code". Fix the blockers
    and majors that hold. Code written after a review needs a review too.
 4. Try to break it: odd input, old data, the other ways to reach the code.
 

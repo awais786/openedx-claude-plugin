@@ -1,4 +1,4 @@
-"""Check a ticket's task folder before a step of /code:openedx. Standard library only.
+"""Check a ticket's task folder before a step of /openedx:ticket. Standard library only.
 
     python3 check_task.py <task-folder> build   # before step 4: may code be written?
     python3 check_task.py <task-folder> pr      # before step 7: may the draft PR be opened?

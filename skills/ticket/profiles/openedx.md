@@ -18,13 +18,13 @@ Also high: a change to Tutor settings.
 ## Discover
 
 `CLAUDE.md` and the README give the environment variables Tutor needs. If `CLAUDE.md` has no Open edX installation map, run the
-`code:project-intelligence` skill, but do not ask about writing the map now: keep it as `map.md` in the task folder, use it,
+`openedx:project-intelligence` skill, but do not ask about writing the map now: keep it as `map.md` in the task folder, use it,
 and offer it at the end. Then find out:
 
 - **Release, plugins and mounts:** `tutor config printvalue OPENEDX_COMMON_VERSION`, `tutor plugins list`,
   `tutor config printvalue MOUNTS`. If Tutor is not set up, say so and go on from the code.
 - **Where every repository is,** from the map. If the platform checkout is missing or its path no longer exists, ask for it as
-  `code:project-intelligence` says: without it, research can only guess how Open edX behaves.
+  `openedx:project-intelligence` says: without it, research can only guess how Open edX behaves.
 
 The environment for every command: the virtualenv, `TUTOR_ROOT` and `TUTOR_PLUGINS_ROOT` from `CLAUDE.md`.
 
@@ -60,6 +60,6 @@ Their ids in `verification.json`: `migrations` and `studio_tests`.
 
 ## End to end
 
-Run the `code:e2e` skill with the worktree and the task folder. It checks the requirements on a throwaway LMS and Studio and
+Run the `openedx:e2e` skill with the worktree and the task folder. It checks the requirements on a throwaway LMS and Studio and
 deletes its test data. It is `BLOCKED` when the servers cannot start or the change needs a migration: they share the dev
 database, which is never migrated.

@@ -1,10 +1,10 @@
 ---
 name: test-run
-description: Runs the tutor-test-agent on Sonnet to execute given test, lint and migration commands against a worktree, and returns a short summary. Used by /code:openedx and /code:opensource in steps 5 and 6.
+description: Runs the tutor-test-agent on Sonnet to execute given test, lint and migration commands against a worktree, and returns a short summary. Used by /openedx:ticket and /openedx:opensource in steps 5 and 6.
 user-invocable: false
 argument-hint: <worktree path, environment, and the exact commands to run>
 context: fork
-agent: code:tutor-test-agent
+agent: openedx:tutor-test-agent
 background: false
 ---
 

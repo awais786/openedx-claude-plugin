@@ -2,14 +2,14 @@
 
 [← Back to the README](../../README.md)
 
-`/code:openedx <issue link>` takes one Open edX ticket to a tested draft pull request. You can also type the ticket's text. It works on
+`/openedx:ticket <issue link>` takes one Open edX ticket to a tested draft pull request. You can also type the ticket's text. It works on
 its own, and stops only when it is blocked, the ticket is really unclear, or the work needs your approval.
 
 ## Components
 
 | Component | Type | Role |
 |---|---|---|
-| [`openedx`](../../skills/openedx/SKILL.md) | Skill, started by you only | Runs the eight steps below in the main session, under your permission prompts |
+| [`ticket`](../../skills/ticket/SKILL.md) | Skill, started by you only | Runs the eight steps below in the main session, under your permission prompts |
 | [`project-intelligence`](../../skills/project-intelligence/SKILL.md) | Skill, hidden | When `CLAUDE.md` has no map: maps the installation, its repositories and the platform checkout. The map goes into `CLAUDE.md` only after your yes, at the end ([Project knowledge](../project-knowledge.md)) |
 | [`knowledge`](../../skills/knowledge/SKILL.md) | Skill, hidden | Reads the team notes in `.tutor-agent/` in step 2; saves a lesson in step 8 after your yes |
 | [`research`](../../skills/research/SKILL.md) → [`tutor-research-agent`](../../agents/tutor-research-agent.md) | Skill → Agent | Step 3: read-only research in a fresh context ([Research](research.md)) |
@@ -21,7 +21,7 @@ its own, and stops only when it is blocked, the ticket is really unclear, or the
 
 ```
                     ┌──────────────────────────────────────┐
-                    │  /code:openedx <issue link>        │
+                    │  /openedx:ticket <issue link>         │
                     └──────────────────┬───────────────────┘
                                        ▼
   1 Understand   requirements, gaps, risk (low to critical)
@@ -67,7 +67,7 @@ It goes from the ticket to a draft pull request without asking whether to go on.
 - **The work needs approval:**
   - **high risk** (login, permissions, payments, certificates, grades, learner data, migration code, settings): Claude writes a
     comment for the ticket that tags its reporter, and you choose Post, Change or Skip (decide yourself). Run
-    `/code:openedx` again once the reporter has answered; it still needs your approval of the plan before any code. An
+    `/openedx:ticket` again once the reporter has answered; it still needs your approval of the plan before any code. An
     approval holds for that plan version only;
   - **critical** (a destructive or irreversible production operation): you get a written proposal, and it never runs;
   - **a ticket from outside the project** (not an owner, member or collaborator): you approve the plan, at any risk;
@@ -84,7 +84,7 @@ Claude Code's permission prompts are separate from these stops. In
 
     claude --permission-mode auto
 
-Then start `/code:openedx <issue link>`. When nobody answers a question, the run saves it in the ticket's task folder and
+Then start `/openedx:ticket <issue link>`. When nobody answers a question, the run saves it in the ticket's task folder and
 ends; start the same ticket again to answer it. Nobody has measured a whole unattended run yet: watch the first few.
 
 It never merges, deploys, force-pushes, or touches the running site or your own checkout.
@@ -103,11 +103,11 @@ It never merges, deploys, force-pushes, or touches the running site or your own 
 | `map.md`, `lesson.md` | The installation map and the lesson, until you say yes or no to saving them |
 | `pr.md` | The pull request's text, when it needs your yes |
 
-**Resume:** run `/code:openedx` on the same ticket again. It reads `task.json`, checks that the worktree has not moved,
+**Resume:** run `/openedx:ticket` on the same ticket again. It reads `task.json`, checks that the worktree has not moved,
 reads new ticket comments, and goes on from the first stage that is not done, without redoing finished research or code. When the
 pull request is open, it reads the review and takes a change through the checks again.
 
-**The checker,** `skills/openedx/check_task.py`, stops the run when the files say it must:
+**The checker,** `skills/ticket/check_task.py`, stops the run when the files say it must:
 - before step 4: a high-risk plan without the reporter's answer and your approval for its current version, a ticket from
   outside the project or for a repository you cannot push to without your approval, critical risk, a ticket that is waiting or blocked, or no requirements;
 - before step 7: a `FAIL`; a requirement, unit tests, lint, review or end to end that is not `PASS` and that you have not
@@ -115,9 +115,9 @@ pull request is open, it reads the review and takes a change through the checks 
   repository you cannot push to, also your approval of the exact commit.
   A waived result is named in the PR, which then never says "fully verified".
 
-**The hook,** `skills/openedx/pr_guard.py`, runs the second check before a `git push`, `gh pr create` or `gh api` call that publishes a ticket's
+**The hook,** `skills/ticket/pr_guard.py`, runs the second check before a `git push`, `gh pr create` or `gh api` call that publishes a ticket's
 branch, and blocks the command when something is missing, or when the ticket's `task.json` is damaged. That file is
-written only by `skills/openedx/save_task.py`, so a crash cannot cut it off. It catches a skipped step. It does not prove the results: Claude
+written only by `skills/ticket/save_task.py`, so a crash cannot cut it off. It catches a skipped step. It does not prove the results: Claude
 writes them, so read the evidence in the PR.
 
 ## Clean up
@@ -131,13 +131,13 @@ Until then keep the worktree and the task folder: resuming needs both, and witho
 
 ## See where a ticket is
 
-`skills/openedx/ladder.py` turns `task.json` into one line:
+`skills/ticket/ladder.py` turns `task.json` into one line:
 
     #10  ✔ define → ✔ learn → ✔ research → ✔ plan → ✔ worktree → ▶ build → ○ check → ○ e2e → ○ pr → ○ remember
 
 The ladder has ten stages for the eight steps: `research` and `plan` are both step 3, `check` and `e2e` both step 6.
 
-`✔` done, `–` skipped, `▶` now, `⏸` waiting for people, `○` to do. One script, `skills/openedx/stage.py`, ends a stage and starts
+`✔` done, `–` skipped, `▶` now, `⏸` waiting for people, `○` to do. One script, `skills/ticket/stage.py`, ends a stage and starts
 the next: it saves the times, the state and the cost, runs the checker before the worktree, the build and the pull request, and prints
 this line.
 
@@ -156,15 +156,15 @@ The times include waiting for you. To keep the one-line ladder
 at the bottom of the terminal, add this to `~/.claude/settings.json`, with the path of your clone of this repository (the
 installed plugin's folder changes with each version):
 
-    "statusLine": {"type": "command", "command": "python3 \"<clone>/skills/openedx/ladder.py\""}
+    "statusLine": {"type": "command", "command": "python3 \"<clone>/skills/ticket/ladder.py\""}
 
 It shows the ticket the session runs, otherwise the newest unfinished ticket of the workspace, otherwise nothing.
 
 ## Cost
 
 Each step's cost is saved in `task.json` under `cost`: the main session and each agent, tokens and an estimate in dollars
-at API list prices (`skills/openedx/task_cost.py`; on a subscription it is not a bill). Run it yourself for any session:
-`python3 skills/openedx/task_cost.py --session <id> --workspace <folder>`.
+at API list prices (`skills/ticket/task_cost.py`; on a subscription it is not a bill). Run it yourself for any session:
+`python3 skills/ticket/task_cost.py --session <id> --workspace <folder>`.
 
 Measured on tutor-contrib-campus #9 (example/campus-plugin#25, a private repository): planning $1.60, then building, tests, review and PR text
 $3.51, 13 minutes. **About $5 a ticket** then. That run came before the

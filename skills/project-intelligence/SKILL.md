@@ -51,7 +51,7 @@ Read the existing `CLAUDE.md` and README. Find the virtualenv, `TUTOR_ROOT` and 
   changes how someone works: where each kind of change goes, what is live, traps, test commands, "Not verified". On a
   refresh, replace only that section. If an older map without markers exists, propose replacing it.
 
-If the team shares a `.tutor-agent/` folder (see the `code:knowledge` skill), team-wide facts go in its `project/map.md`
+If the team shares a `.tutor-agent/` folder (see the `openedx:knowledge` skill), team-wide facts go in its `project/map.md`
 and `CLAUDE.md` only loads it with `@<path>/.tutor-agent/project/map.md`, plus facts about this machine.
 
 Leave out what goes stale in days, such as uncommitted changes and current feature branches: name the command that shows it.

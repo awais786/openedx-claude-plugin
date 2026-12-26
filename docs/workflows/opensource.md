@@ -2,10 +2,10 @@
 
 [← Back to the README](../../README.md)
 
-`/code:opensource` is for open source projects that are not Open edX. For everything in Open edX, your team's or the public
-repositories, use [`/code:openedx`](ticket.md).
+`/openedx:opensource` is for open source projects that are not Open edX. For everything in Open edX, your team's or the public
+repositories, use [`/openedx:ticket`](ticket.md).
 
-| | `/code:openedx` | `/code:opensource` |
+| | `/openedx:ticket` | `/openedx:opensource` |
 |---|---|---|
 | For | Open edX | Any other open source project |
 | Starts with | A ticket | Exploring the project's issues |
@@ -33,14 +33,14 @@ mkdir -p ~/oss && cd ~/oss && claude
 ```
 
 ```text
-/code:opensource <owner>/<repo>          # choose an issue first
-/code:opensource <issue link>            # work on this one
+/openedx:opensource <owner>/<repo>          # choose an issue first
+/openedx:opensource <issue link>            # work on this one
 ```
 
 ## Flow
 
 ```
-  1 Choose       /code:issues ──► up to three issues        ► STOP: you choose
+  1 Choose       /openedx:issues ──► up to three issues        ► STOP: you choose
                                        ▼
   2 Learn        guide, build files, CI ──► notes on the project
                                                             ► STOP: downloads

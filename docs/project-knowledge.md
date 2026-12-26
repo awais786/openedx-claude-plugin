@@ -14,7 +14,7 @@ What the plugin remembers between issues, where it is, and who may change it. Al
 ## The installation map
 
 [`project-intelligence`](../skills/project-intelligence/SKILL.md) makes it, with commands that only read. It starts by itself when
-`/code:openedx` finds no map in `CLAUDE.md`; the run uses the map at once, and offers to save it at the end.
+`/openedx:ticket` finds no map in `CLAUDE.md`; the run uses the map at once, and offers to save it at the end.
 
 It is not in the `/` menu. To make or refresh the map, for example after an upgrade, ask in your workspace:
 
@@ -43,7 +43,7 @@ Team notes: <path>/.tutor-agent/
 @<path>/.tutor-agent/project/map.md
 ```
 
-Step 2 of `/code:openedx` reads the entries about the parts a ticket touches, and checks them against the code. Step 8 offers a new entry
+Step 2 of `/openedx:ticket` reads the entries about the parts a ticket touches, and checks them against the code. Step 8 offers a new entry
 when there is something worth keeping. The format is in the [`knowledge`](../skills/knowledge/SKILL.md) skill.
 
 Never put secrets or learners' details in any of these files. Keep `.tutor-agent/local/` out of Git.

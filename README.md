@@ -7,10 +7,10 @@ record of what was proved and what was not. You review it, mark it ready and mer
 
 | Your project | Command | Pull request |
 |---|---|---|
-| **Open edX with Tutor:** the platform, an MFE, an XBlock, Tutor or a plugin, your team's or a public repository | `/code:openedx <issue link>`, or the ticket's text | A draft in your repository; from your fork when you cannot push there |
-| **Any other open source project** that installs and tests in one container | `/code:opensource <owner>/<repo>` to choose an issue, or `<issue link>` | A draft from your fork |
+| **Open edX with Tutor:** the platform, an MFE, an XBlock, Tutor or a plugin, your team's or a public repository | `/openedx:ticket <issue link>`, or the ticket's text | A draft in your repository; from your fork when you cannot push there |
+| **Any other open source project** that installs and tests in one container | `/openedx:opensource <owner>/<repo>` to choose an issue, or `<issue link>` | A draft from your fork |
 
-Not sure what to work on? `/code:issues <owner>/<repo>` recommends up to three free issues, in Open edX too, and changes nothing.
+Not sure what to work on? `/openedx:issues <owner>/<repo>` recommends up to three free issues, in Open edX too, and changes nothing.
 
 ## Before you install
 
@@ -42,14 +42,14 @@ export E2E_PLAYWRIGHT="$(npm root -g)/playwright"
 In Claude Code:
 
 ```text
-/plugin install code --marketplace awais786/code-agent
+/plugin install openedx --marketplace awais786/code-agent
 ```
 
 On an older Claude Code, in a terminal: `claude plugin marketplace add awais786/code-agent`, then
-`claude plugin install code@code-agent`. Restart Claude Code, type `/code:`, and you should see the commands.
+`claude plugin install openedx@code-agent`. Restart Claude Code, type `/openedx:`, and you should see the commands.
 
-- **Update:** `claude plugin marketplace update code-agent`, then `claude plugin update code@code-agent`, and restart.
-- **Remove:** `claude plugin uninstall code@code-agent`.
+- **Update:** `claude plugin marketplace update code-agent`, then `claude plugin update openedx@code-agent`, and restart.
+- **Remove:** `claude plugin uninstall openedx@code-agent`.
 - **From before 0.11** (`/openedx:ticket`): first `claude plugin uninstall openedx@openedx-claude-plugin`, then
   `claude plugin marketplace remove openedx-claude-plugin`.
 
@@ -64,7 +64,7 @@ cd <your workspace> && claude
 ```
 
 ```text
-/code:openedx https://github.com/<owner>/<repo>/issues/<number>
+/openedx:ticket https://github.com/<owner>/<repo>/issues/<number>
 ```
 
 The first run maps your installation and offers, at the end, to save the map in your `CLAUDE.md`.
@@ -76,7 +76,7 @@ mkdir -p ~/oss && cd ~/oss && claude
 ```
 
 ```text
-/code:opensource <owner>/<repo>
+/openedx:opensource <owner>/<repo>
 ```
 
 **To go on later,** run the same command on the same issue: after your answer, a closed session, or a review of the pull request.
@@ -84,7 +84,7 @@ It continues where it stopped, and posts no answer without your yes.
 
 ## What happens
 
-| Step | `/code:openedx` | `/code:opensource` |
+| Step | `/openedx:ticket` | `/openedx:opensource` |
 |---|---|---|
 | 1 | **Understand:** requirements, gaps, risk | **Choose the issue:** free, wanted, and allowed by the project's rules |
 | 2 | **Learn** your installation and your team's notes | **Learn** the project from its guide and CI; clone it, and prove that its tests run |
@@ -95,7 +95,7 @@ It continues where it stopped, and posts no answer without your yes.
 | 7 | **Draft pull request** | **Draft pull request** |
 | 8 | **Remember:** offers a lesson for the team | **After it is open:** the maintainers' review |
 
-| It stops for you | `/code:openedx` | `/code:opensource` |
+| It stops for you | `/openedx:ticket` | `/openedx:opensource` |
 |---|---|---|
 | To choose the issue, and before downloads | No | Always |
 | To approve the plan | High risk, a ticket from outside the project, or a repository you cannot push to | Always |
@@ -108,11 +108,11 @@ All the details: [Open edX](docs/workflows/ticket.md), [open source](docs/workfl
 
 | Command | What it does | Changes anything? |
 |---|---|---|
-| `/code:issues <owner>/<repo>` | Recommends up to three issues worth doing | No |
-| [`/code:research <question>`](docs/workflows/research.md) | Answers a question about the code, with `path:line` references | No |
-| [`/code:review <PR link>`](docs/workflows/review.md) | Runs Claude Code's `/code-review` at high, and checks the plugin's guidelines | Posts only the findings you pick |
-| [`/code:e2e <worktree>`](docs/workflows/e2e.md) | Open edX only: checks a change on a throwaway LMS and Studio | Test data in your dev database, deleted at the end |
-| [`/code:dashboard`](docs/workflows/dashboard.md) | A local page of this workspace's sessions and agents | No |
+| `/openedx:issues <owner>/<repo>` | Recommends up to three issues worth doing | No |
+| [`/openedx:research <question>`](docs/workflows/research.md) | Answers a question about the code, with `path:line` references | No |
+| [`/openedx:review <PR link>`](docs/workflows/review.md) | Runs Claude Code's `/code-review` at high, and checks the plugin's guidelines | Posts only the findings you pick |
+| [`/openedx:e2e <worktree>`](docs/workflows/e2e.md) | Open edX only: checks a change on a throwaway LMS and Studio | Test data in your dev database, deleted at the end |
+| [`/openedx:dashboard`](docs/workflows/dashboard.md) | A local page of this workspace's sessions and agents | No |
 
 ## How it works
 
@@ -161,13 +161,13 @@ whose task folder was deleted.
 Neither workflow has been measured from start to finish. The sandbox was tried on macOS, not on Linux.
 
 Expect about **$7 and 25 minutes an Open edX ticket,** at API prices: an estimate from parts measured on one ticket. A review alone is
-about $1.50. `/code:opensource` has not been measured. Each run saves what it cost; see [the numbers](docs/workflows/ticket.md#cost).
+about $1.50. `/openedx:opensource` has not been measured. Each run saves what it cost; see [the numbers](docs/workflows/ticket.md#cost).
 
 ## When something goes wrong
 
 | You see | Do |
 |---|---|
-| No `/code:` commands | Restart Claude Code; check with `claude plugin list` |
+| No `/openedx:` commands | Restart Claude Code; check with `claude plugin list` |
 | A push is refused with a list of problems | It is the hook. Let Claude fix what is listed, or answer its question |
 | `The image ... is not on this machine, or Docker is not running` | Start Docker, or say yes to the download |
 | `STOP: a Git repository is inside the worktree` | Run no `git` command there; look at the path it names first |
@@ -179,7 +179,7 @@ about $1.50. `/code:opensource` has not been measured. Each run saves what it co
 ```bash
 claude --plugin-dir /path/to/this/folder                 # run your copy
 claude plugin validate .
-(cd skills/openedx && python3 -m unittest)               # the checker, hook, sandbox and workflow pages
+(cd skills/ticket && python3 -m unittest)               # the checker, hook, sandbox and workflow pages
 python3 skills/dashboard/test_serve.py
 node --test skills/e2e/test_browser.cjs
 ```
@@ -189,7 +189,7 @@ installed copies may not update.
 
 | Folder | What is in it |
 |---|---|
-| [`skills/`](skills/README.md) | The workflows and their helpers, one folder each. The shared scripts are in `skills/openedx/` |
+| [`skills/`](skills/README.md) | The workflows and their helpers, one folder each. The shared scripts are in `skills/ticket/` |
 | `agents/` | The research and test agents |
 | `hooks/` | The check before a push |
 | [`docs/`](docs/README.md) | One page for each workflow |
