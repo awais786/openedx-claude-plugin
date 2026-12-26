@@ -10,7 +10,7 @@ its own, and stops only when it is blocked, the ticket is really unclear, or the
 | Component | Type | Role |
 |---|---|---|
 | [`ticket`](../../skills/ticket/SKILL.md) | Skill, started by you only | Runs the eight steps below in the main session, under your permission prompts |
-| [`project-intelligence`](../../skills/project-intelligence/SKILL.md) | Skill, hidden | When `CLAUDE.md` has no map: maps the installation, its repositories and the platform checkout. The map goes into `CLAUDE.md` only after your yes, at the end ([Project knowledge](../project-knowledge.md)) |
+| [`project-intelligence`](../../skills/project-intelligence/SKILL.md) | Skill, hidden | When `CLAUDE.md` has no map: maps the installation, its repositories and the platform checkout. The map goes into `CLAUDE.md` only after your yes, at the end ([Memory](../memory/README.md)) |
 | [`knowledge`](../../skills/knowledge/SKILL.md) | Skill, hidden | Reads the team notes in `.tutor-agent/` in step 2; saves a lesson in step 8 after your yes |
 | [`research`](../../skills/research/SKILL.md) → [`tutor-research-agent`](../../agents/tutor-research-agent.md) | Skill → Agent | Step 3: read-only research in a fresh context ([Research](research.md)) |
 | [`test-run`](../../skills/test-run/SKILL.md) → [`tutor-test-agent`](../../agents/tutor-test-agent.md) | Skill → Agent, Sonnet | Steps 5 and 6: runs tests, lint and migration checks in a fresh Tutor container and returns a short summary |

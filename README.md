@@ -124,7 +124,7 @@ It goes on without asking, except:
 | [`/openedx:dashboard`](docs/workflows/dashboard.md) | A local page of this workspace's sessions and agents | No |
 
 To map your installation again, for example after an upgrade, ask: "refresh the Open edX installation map".
-More in [Project knowledge](docs/project-knowledge.md), with the notes your team can share.
+What it remembers between tickets, and how your team can share it: [Memory](docs/memory/README.md).
 
 ## Safety
 

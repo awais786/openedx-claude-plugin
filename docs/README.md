@@ -12,11 +12,11 @@ Nothing here is loaded by Claude Code: the plugin itself is in `skills/` and `ag
 | [`workflows/e2e.md`](workflows/e2e.md) | `/openedx:e2e`: the PR's code on a throwaway LMS and Studio |
 | [`workflows/dashboard.md`](workflows/dashboard.md) | `/openedx:dashboard`: a local page of the running sessions and agents |
 
-## Knowledge
+## Memory
 
 | Page | What it covers |
 |---|---|
-| [`project-knowledge.md`](project-knowledge.md) | What the plugin remembers: the installation map, the team's notes and the local notes, and how to refresh them |
+| [`memory/`](memory/README.md) | What the plugin remembers between tickets, how to share it with your team, what is worth saving, and what is not known yet |
 
 ## Older records
 
