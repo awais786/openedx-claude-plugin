@@ -6,7 +6,7 @@ What the plugin remembers between tickets, so that Claude does not have to find 
 can read, edit and delete. There is no database and no index to keep running.
 
 The aim is better code, because a ticket starts from what your team already decided and learned, at a lower cost, because less has to be
-read again. **Neither has been measured yet:** see [Does it help?](#does-it-help)
+read again. **Neither has been measured yet:** see [Does it help?](#does-it-help) What comes next is in the [specification](spec.md).
 
 ## What is kept, and where
 
@@ -109,14 +109,24 @@ delete it as soon as you see it.
 
 ## Does it help?
 
-Nobody knows yet. A trial of the map was designed and never run, and the notes have never been compared with no notes. What would
-show it is the same ticket, from the same commit, several times with the notes and without them:
+Nobody has measured it here yet. Elsewhere the results are mixed:
+
+- **For:** GitHub reports that with memory [90% of the pull requests of its Copilot coding agent were merged, and 83% without](https://github.blog/ai-and-ml/github-copilot/building-an-agentic-memory-system-for-github-copilot/).
+  Its agent checks the code that a memory names before using it.
+- **Against:** a study of [context files such as `AGENTS.md`](https://arxiv.org/abs/2602.11988) found no general gain, at over 20% more cost.
+- **Both:** [a benchmark on real repository histories](https://arxiv.org/abs/2610.27524) found more correct code with memory, but also failures on tasks
+  the agent could have solved, mainly when it reused a memory without checking that it applies.
+
+So a note must be relevant, and checked. Here, a trial of the map was designed and never run, and the notes have
+never been compared with no notes. What would show whether it helps is the same ticket, from the same commit, several times with the notes and without them:
 
 - **Quality:** does the plan find the right place, the other ways in, and the team's earlier decision? Scored against an answer written first.
 - **Cost:** what the research and the plan cost. Each run already [saves that](../workflows/ticket.md#cost).
 - **Harm:** what happens when an entry is out of date?
 
 ## Limits
+
+The [specification](spec.md) plans a fix for the first two.
 
 - Reading the notes, and checking them against the code, are instructions: no script enforces them.
 - Nothing warns you about an entry whose files are gone, that has no source, or that is missing from `INDEX.md`. Look through the notes

@@ -11,6 +11,57 @@ You review it, mark it ready and merge it: the plugin never merges or deploys.
 It works for the platform, an MFE, an XBlock, Tutor or a Tutor plugin: in your team's repositories, and in the public Open edX ones,
 where it goes through your fork.
 
+## How it works
+
+```text
+  Your ticket
+      │
+      ▼
+  Understand ──► Learn ──► Research and plan ──► Build ──► Check ──► Draft pull request ──► You review
+                   ▲            (you approve                                 │               and merge
+                   │             risky plans)                                ▼
+                   │                                                     Remember
+                   │                                                         │ after your yes
+                   └────────────────── Memory: what your team knows ◄────────┘
+```
+
+| Step | What happens |
+|---|---|
+| 1. Understand | Requirements, gaps, and the risk: low, medium, high or critical |
+| 2. Learn | Your installation, and your team's notes |
+| 3. Research and plan | A read-only agent traces the code; then the plan, with the tests for each requirement |
+| 4. Worktree | A separate copy to work in: your own checkouts are left alone |
+| 5. Build | Failing tests first, then the code |
+| 6. Check | Tests, lint and a code review, then end to end on a throwaway LMS and Studio |
+| 7. Draft pull request | With the proof, and what was not checked |
+| 8. Remember | Offers a lesson for the team, when there is one |
+
+All the details: [the ticket workflow](docs/workflows/ticket.md).
+
+## Memory
+
+Without memory, every session starts from zero: Claude finds out again what your team already decided, and can repeat a mistake that
+someone already paid for. This plugin keeps what is worth knowing in Markdown files that you can read and edit, shared through Git.
+
+| Kind | What it holds | Used |
+|---|---|---|
+| **Installation map** | Release, plugins, repositories, test commands, traps | In every session |
+| **Team notes** | Decisions, lessons, fixes and known issues, one fact each | When a ticket touches that part |
+| **Task folder** | One ticket's plan, results and approvals | To go on with that ticket only |
+
+**An example,** made up:
+
+1. **Ticket A:** a check in the enrollment view stops unpaid learners, but the API still lets them in. Claude offers a lesson: "use the
+   enrollment filter, it covers every way in". You say yes, and it goes to the team notes.
+2. **Ticket B,** weeks later, in a new session: another enrollment rule. Claude finds the note, checks that the filter is still in the code,
+   and plans the change there from the start.
+
+**The rules:** nothing reaches the team notes without your yes. The code wins over a note. Secrets, learners' details and guesses are
+never saved.
+
+**Where it stands:** sessions can already save and read notes. Whether that makes the code better or cheaper has not been measured yet. The
+[specification](docs/memory/spec.md) says what comes next and how it will be tested. To set it up: [Memory](docs/memory/README.md).
+
 ## What you need
 
 | You need | For |
@@ -47,24 +98,7 @@ On an older Claude Code, in a terminal: `claude plugin marketplace add awais786/
 
 - **Update:** `claude plugin marketplace update openedx-claude-plugin`, then `claude plugin update openedx@openedx-claude-plugin`, and restart.
 - **Remove:** `claude plugin uninstall openedx@openedx-claude-plugin`.
-
-### Move from `code@code-agent`
-
-In 0.11 the plugin was called `code`, its marketplace `code-agent`, and this command `/code:openedx`. An update does not rename them. In a
-terminal:
-
-```bash
-claude plugin uninstall code@code-agent
-claude plugin marketplace remove code-agent
-claude plugin marketplace add awais786/openedx-claude-plugin
-claude plugin install openedx@openedx-claude-plugin
-```
-
-Then restart Claude Code. An older `openedx@openedx-claude-plugin`, from before 0.11, needs only the update above.
-
-- **Unfinished tickets go on:** run `/openedx:ticket` on the same issue, in the same workspace. The task folders and worktrees stay as they are.
-- **The status line,** if you use it: change `skills/openedx/ladder.py` to `skills/ticket/ladder.py` in `~/.claude/settings.json`.
-- **Removed in 0.12.0:** the workflow for open source projects outside Open edX; finish its open issues with 0.11 first.
+- **From `code@code-agent`,** the name until 0.11: an update does not rename it. [Move to `openedx`](docs/move-from-code.md).
 
 ## Your first run
 
@@ -83,21 +117,6 @@ The first run maps your installation and offers, at the end, to save the map in 
 
 **To go on later,** run the same command on the same issue: after your answer, a closed session, or a review of the pull request.
 It continues where it stopped, and posts no answer without your yes.
-
-## The steps
-
-| Step | What happens |
-|---|---|
-| 1. Understand | Requirements, gaps, and the risk: low, medium, high or critical |
-| 2. Learn | Your installation, and your team's notes |
-| 3. Research and plan | A read-only agent traces the code; then the plan, with the tests for each requirement |
-| 4. Worktree | A separate copy to work in: your own checkouts are left alone |
-| 5. Build | Failing tests first, then the code |
-| 6. Check | Tests, lint and a code review, then end to end on a throwaway LMS and Studio |
-| 7. Draft pull request | With the proof, and what was not checked |
-| 8. Remember | Offers a lesson for the team, when there is one |
-
-All the details: [the ticket workflow](docs/workflows/ticket.md).
 
 ## Where it stops for you
 
@@ -124,7 +143,6 @@ It goes on without asking, except:
 | [`/openedx:dashboard`](docs/workflows/dashboard.md) | A local page of this workspace's sessions and agents | No |
 
 To map your installation again, for example after an upgrade, ask: "refresh the Open edX installation map".
-What it remembers between tickets, and how your team can share it: [Memory](docs/memory/README.md).
 
 ## Safety
 
@@ -166,29 +184,9 @@ Research and tests run in agents on Sonnet. Plans and code are written in your o
 | You see | Do |
 |---|---|
 | No `/openedx:` commands | Restart Claude Code; check with `claude plugin list` |
-| `Plugin "code" not found`, or the commands still start with `/code:` | [Move from `code@code-agent`](#move-from-codecode-agent) |
+| `Plugin "code" not found`, or the commands still start with `/code:` | [Move from `code@code-agent`](docs/move-from-code.md) |
 | A push is refused with a list of problems | It is the hook. Let Claude fix what is listed, or answer its question |
 | A check is blocked because MySQL, MongoDB or Redis is down | Start your development site, and run the same command again |
 | End to end finds `e2e-` containers, or ports 8100 and 8101 in use | Another run is going on, or was cut off: check before you stop it |
 
-## Changing the plugin
-
-```bash
-claude --plugin-dir /path/to/this/folder                 # run your copy
-claude plugin validate .
-(cd skills/ticket && python3 -m unittest)                # the checker, the hook and the ticket skill's pages
-python3 skills/dashboard/test_serve.py
-node --test skills/e2e/test_browser.cjs
-```
-
-GitHub runs all but the first two on every pull request. To release, raise `version` in both files under `.claude-plugin/`: without it,
-installed copies may not update.
-
-| Folder | What is in it |
-|---|---|
-| [`skills/`](skills/README.md) | The workflow and its helpers, one folder each. The scripts are in `skills/ticket/` |
-| `agents/` | The research and test agents |
-| `hooks/` | The check before a push |
-| [`docs/`](docs/README.md) | One page for each workflow |
-
-MIT license: [LICENSE](LICENSE).
+To change the plugin itself: [Development](docs/development.md). MIT license: [LICENSE](LICENSE).
