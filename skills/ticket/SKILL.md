@@ -30,6 +30,8 @@ Rules for the whole run:
 - Never print or commit secrets.
 - Keep real people's names and emails out of code, tests, commits and the PR.
 - Publish only your own new branch and one draft pull request; after a yes in step 8, one more of each for the team's notes. Never push to another branch, force push or merge.
+- A hook refuses pushes, merges and commands that change the running site. When it does, do not look for another way: fix what it names,
+  or tell the developer which command is needed and why, and they run it themselves.
 - If a command is refused, do not look for another way to run it: tell the developer.
 - Say "passed" only for a command you ran on the final code. Anything else goes under "Not checked".
 - Never turn a missing or failed result into a pass, in `verification.json` or in the PR.

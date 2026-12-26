@@ -85,7 +85,8 @@ The servers write links with the running site's ports. Before following a link o
   on the throwaway LMS as above, and send the same cookies to `:8101` with the header `USE-JWT-COOKIE: true`. A save also
   needs Studio's own CSRF token, or it gets a 401: `GET :8101/csrf/api/v1/token` with the same cookie jar, then send its
   `csrfToken` as `X-CSRFToken`. The LMS's token does not work.
-- **An MFE change:** build the MFE from the change (never under the running site's image tag), and run it in Chrome with
+- **An MFE change:** build the MFE from the change (never under the running site's image tag; a
+  Tutor root of its own goes in a temporary folder, and a container made to copy files out is named `e2e-copy`), and run it in Chrome with
   `browser.cjs`, below. It signs in and sends the page's LMS and Studio calls to `:8100` and `:8101`.
 - **Studio's older pages:** their sign-in goes through the running LMS, so they cannot be used here. Run the function the view
   calls, in the throwaway Studio (`docker exec e2e-cms ... python manage.py cms shell`), for example
