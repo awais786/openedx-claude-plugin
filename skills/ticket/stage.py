@@ -51,6 +51,15 @@ def _cost(folder, session, since):
         return None
 
 
+def _asked(folder, session):
+    """When the ticket was asked for. The first stage starts there: the ticket is read before its folder exists."""
+    path = task_cost.session_path(session, os.path.join(folder, *[os.pardir] * 4)) if session else None
+    try:
+        return task_cost.asked_at(path) if path and os.path.exists(path) else None
+    except OSError:
+        return None
+
+
 def finish(folder, task, name, session):
     stage = (task.get("stages") or {}).get(name) or {}
     if stage.get("status") == "done":
@@ -75,7 +84,8 @@ def start(folder, task, name, session):
     found = check_task.check(folder, GATE[name]) if name in GATE else []
     if found:
         return found
-    change = {"stages": {name: {"status": "pending", "started_at": _now(), "finished_at": None}}}
+    first = name == "define" and not task.get("stages")
+    change = {"stages": {name: {"status": "pending", "started_at": first and _asked(folder, session) or _now(), "finished_at": None}}}
     # Going back: what was done after this stage has to be done again.
     for later in ladder.STAGES[ladder.STAGES.index(name) + 1:]:
         if ((task.get("stages") or {}).get(later) or {}).get("status") == "done":

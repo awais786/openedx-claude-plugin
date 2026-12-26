@@ -134,6 +134,23 @@ def session_path(session_id, workspace, config_dir=None):
     return path
 
 
+def asked_at(path):
+    """When the developer last typed /openedx:ticket in this session, or None."""
+    at = None
+    with open(path, errors="replace") as f:
+        for raw in f:
+            if "<command-name>/openedx:ticket</command-name>" not in raw:
+                continue
+            try:
+                e = json.loads(raw)
+            except ValueError:
+                continue
+            content = (e.get("message") or {}).get("content") if e.get("type") == "user" else None
+            if isinstance(content, str) and content.startswith("<command-") and _time(e.get("timestamp")):
+                at = e["timestamp"]
+    return at
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description="Tokens and estimated cost of a Claude Code session")
     ap.add_argument("file", nargs="?")
