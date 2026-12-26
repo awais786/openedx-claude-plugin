@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: learn-nothing
+tags: [memory, learning]
+context:
+  scaffold_script: fixture.sh

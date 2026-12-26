@@ -1,3 +1,3 @@
 set -e
 . "$(dirname "$0")/../workspace.sh"
-workspace twice
+workspace procedure-from-two

@@ -1,5 +1,5 @@
 ---
 type: file_exists
-path: "**/entries/*.md"
+path: ".worktrees/**/entries/*.md"
 exists: false
 ---

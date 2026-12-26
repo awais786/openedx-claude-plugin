@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: outdated-with
+tags: [memory, outdated]
+context:
+  scaffold_script: fixture.sh
