@@ -1,11 +1,11 @@
 {
   "name": "code-agent",
-  "description": "Plugin for Claude Code: take an Open edX ticket, or an issue of an open source project, to a tested draft pull request.",
+  "description": "Plugin for Claude Code: take an Open edX ticket to a tested draft pull request.",
   "owner": { "name": "Awais Qureshi" },
   "plugins": [
     {
       "name": "openedx",
-      "description": "Take an Open edX ticket, or an issue of an open source project, to a tested draft pull request.",
+      "description": "Take an Open edX ticket to a tested draft pull request.",
       "version": "0.11.2",
       "source": "./",
       "author": { "name": "Awais Qureshi" }

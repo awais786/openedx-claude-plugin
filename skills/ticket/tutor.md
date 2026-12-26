@@ -1,4 +1,6 @@
-# Profile: Open edX on Tutor
+# Open edX on Tutor
+
+What is particular to Open edX on Tutor. The `ticket` skill reads this page in step 1 and names its sections in the later steps.
 
 ## Detect
 

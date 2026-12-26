@@ -1,6 +1,6 @@
 ---
 name: tutor-test-agent
-description: Runs the test, lint and migration commands it is given against a worktree, in a fresh Tutor container or through sandbox.py, and returns a short summary of the results. Changes no files.
+description: Runs the test, lint and migration commands it is given against a worktree, in a fresh Tutor container, and returns a short summary of the results. Changes no files.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 maxTurns: 30
@@ -18,9 +18,6 @@ virtualenv) and the commands to run.
   format code (black, ruff format, isort) may rewrite files when you run them. Name every file they changed in the report.
   Never install a tool: if one is missing, report it under "Not run". Never commit, push, stash, switch branches
   or change Git state.
-- A command that starts with `python3 .../sandbox.py` runs a stranger's code: run it exactly as given, and never run the part after
-  `--` without it. Add no test options to it; only filter its output. The Tutor rules below do not apply to it. If it ends with
-  exit code 3, run nothing more, no `git` command either, open no file that it names, and report what it printed.
 - Never change the running site: no `tutor ... launch`, `start`, `stop`, `down`, `restart`, `config save`, `images build`,
   `do init`, and no `tutor dev exec` (it tests the developer's own checkout, not the worktree). Tests run in a new
   container: `tutor dev run --rm --no-deps -T -v "<worktree>:/mnt/<name>" <service> bash -c "<command>"`.
