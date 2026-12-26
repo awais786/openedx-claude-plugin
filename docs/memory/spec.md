@@ -49,9 +49,10 @@ judge whether the verification is right. A ticket whose build had already starte
 | **Unsourced** | Error: nothing shows what proves the note, or a procedure names fewer than two sources |
 | **Unlisted** | Error: the note is not in the index |
 | **Stale** | Warning: a file the note names is gone, or changed after the note's date. The note may still be right |
+| **Behind** | Warning: the base branch has newer notes than the ones checked out |
 | **Waiting** | Warning: a lesson or a proposed note still needs an answer |
 
-It looks at the repository's base branch as last fetched, not at what is checked out. What it cannot look up is "not checked", never "stale".
+It looks for those files on the repository's base branch as last fetched, not at what is checked out. What it cannot look up is "not checked", never "stale".
 
 ## Rules
 
