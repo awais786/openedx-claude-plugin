@@ -273,9 +273,10 @@ def tickets(command, cwd, session):
         task, _ = check_task._load(folder, "task.json")
         worktree = (task or {}).get("worktree")
         if not isinstance(worktree, dict) or not worktree.get("path"):
-            # A file that cannot be read may be any worktree's. One that has no worktree yet is only its own name's.
+            # A file that cannot be read may be any worktree's. One that has no worktree yet, or a folder without the file, such as
+            # one from an older version, is only its own name's.
             names = _worktree_names(places, folder)
-            if os.path.basename(folder) in names or (names and task is None):
+            if os.path.basename(folder) in names or (names and task is None and os.path.lexists(os.path.join(folder, "task.json"))):
                 unreadable.append(folder)
             continue
         root, branch = worktree.get("path"), worktree.get("branch")

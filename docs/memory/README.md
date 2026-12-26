@@ -118,6 +118,9 @@ refused or a note is wrong. At the end it looks there first:
 The health check refuses a procedure that names fewer than two sources. The files are on one machine, so a mistake that two developers each make
 once is only seen when the first one was saved as a note.
 
+**When the plugin itself is at fault,** the line starts with `plugin:`, and the final message lists it under "Plugin problems". Claude never changes
+its own instructions, scripts or hooks: you decide what to do with the list, and a fix goes through a pull request with a test.
+
 ## What is worth an entry
 
 | Save | Leave out |

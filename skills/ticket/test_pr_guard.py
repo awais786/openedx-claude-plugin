@@ -175,6 +175,13 @@ class Guard(unittest.TestCase):
         self.save("task.json", "{")
         self.assertEqual(self.run_hook("git push", mine).returncode, 2)
 
+    def test_an_old_task_folder_without_its_file_blocks_only_its_own_worktree(self):
+        old, notes = (os.path.join(self.workspace, ".worktrees", name) for name in ("old-9", "notes-lesson"))
+        for path in (old, notes, os.path.join(os.path.dirname(self.folder), "old-9")):
+            os.makedirs(path)
+        for path, code in ((notes, 0), (old, 2), (self.worktree, 2)):
+            self.assertEqual(self.run_hook(f"git -C {path} push -u origin a-branch").returncode, code, path)
+
     def test_a_ticket_session_never_merges_or_changes_the_running_site(self):
         self.save("verification.json", json.dumps(self.results))
         for command in ("gh pr merge 5 --squash", "gh -R o/r pr merge 5", "gh api -X PUT repos/o/r/pulls/5/merge",

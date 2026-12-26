@@ -26,7 +26,7 @@ class TestSkill(unittest.TestCase):
     def test_the_workflow_explains_what_the_checker_and_the_hook_ask_for(self):
         page = read("SKILL.md")
         for word in ("publish_approval", "plan_sha256", "verification.json", "failed_before", "waivers", "save_task.py", "stage.py",
-                     "check_memory.py", "## Memory consulted", "lesson.md", "corrections.md"):
+                     "check_memory.py", "## Memory consulted", "lesson.md", "corrections.md", "- plugin: ", "Plugin problems"):
             self.assertIn(word, page)
 
     def test_every_outcome_the_checker_accepts_is_explained(self):

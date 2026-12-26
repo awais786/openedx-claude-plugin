@@ -52,6 +52,9 @@ the developer corrects you, a check or the review finds a real mistake, a comman
 
 Not for a new test that fails before its code is written, or a typing slip. No secrets, no real people's names or emails.
 
+Start the line with `- plugin: <stage>:` when this plugin is at fault: an instruction that is wrong, missing or contradicts another, or a script
+or hook that fails or refuses something right. A refusal by the hook is always written down, also when it comes after the pull request.
+
 **Change stage with one call.** The stages are `define`, `learn`, `research`, `plan`, `worktree`, `build`, `check`, `e2e`, `pr` and
 `remember`:
 
@@ -75,7 +78,7 @@ an approval or a waiver, ask the developer. Commits it calls "made outside the r
 `worktree.commits` only after the developer accepts them. Never edit the files only to make it pass. The plugin's hook runs
 the same check before a `git push` or `gh pr create` from the worktree, and blocks the command.
 
-**Show the final ladder once,** as the last thing in your message, whenever the run ends or stops to wait for people:
+**Show the final ladder once,** at the end of your message, with only an offer from step 8 after it, whenever the run ends or stops to wait for people:
 
     python3 "${CLAUDE_SKILL_DIR}/ladder.py" <task folder> --final
 
@@ -152,7 +155,7 @@ Discover, then find out:
 ## 3. Research, then plan
 
 **Research.** Run the `openedx:research` skill; do not research in this session first. Its read-only agent cannot see this
-conversation, so pass the ticket text, the requirements and risk, and the facts from step 2: what `tutor.md` lists
+conversation, so pass all of it as the skill's arguments: the ticket text, the requirements and risk, and the facts from step 2: what `tutor.md` lists
 under Research, each repository with its path and base branch, and the knowledge entries you chose, each with its slug, what it
 claims and its files. If the skill cannot run, say so in the plan
 and research here. When its report comes back:
@@ -259,7 +262,8 @@ Commit first, and again after every fix: a result counts only for the commit it 
    - the repository's whole test suite the way its CI runs it, with coverage if CI requires it;
    - its lint (`pre-commit run --files <changed files>` where it is configured);
    - the extra checks under Checks in `tutor.md`.
-2. **Review:** run the `openedx:review` skill on the branch, saying it is for the ticket workflow. Fix blockers and majors that
+2. **Review:** run the `openedx:review` skill on the branch, saying it is for the ticket workflow. It may run in the
+   background: wait for its findings before you end the stage. Fix blockers and majors that
    hold, commit, and rerun the tests. Post nothing from it here. Code written after a review is not reviewed: review
    `<reviewed commit>..HEAD` after any later fix. Record the last commit reviewed as the `head` of the `review` check.
 3. **Try to break it:** what a stranger or ordinary user could learn or do, the "other ways in" from step 3, old data, and stock
@@ -324,7 +328,7 @@ branch, three attempts at most. Save the link as `pr`, and end the stage: that s
 
 Look for something worth keeping, in this order:
 
-1. **Corrections:** this ticket's `corrections.md`.
+1. **Corrections:** this ticket's `corrections.md`. Its `plugin:` lines are not for the team's notes: they go in the final message.
 2. **The same cause twice:** the `corrections.md` of the other task folders, `.tutor-agent/local/tasks/*/`, and the notes. A cause that also
    shows up in another ticket may be worth a procedure.
 3. **Entries** that this ticket found outdated or contradicted.
@@ -335,9 +339,12 @@ most tickets have nothing to offer: save the stage as skipped, with that reason.
 task folder, as that skill says, and end the stage.
 
 End with the PR link, the state of its checks, what is not checked, the assumptions, what `check_memory.py` found, and any offer:
-the proposal, or the project map from step 2. Last, the final ladder. A person reviews the PR, marks it ready and merges.
+the proposal, or the project map from step 2. Under "Plugin problems", list each `plugin:` line with what would fix it, in words that name no
+project, person or private code, because the plugin is public. Leave the heading out when there are none. Never change the plugin's own files,
+and post nothing about it: the developer decides. Then the final ladder. A person reviews the PR, marks it ready and merges.
 
-Then show the proposal and ask: Save, Change or No. Write to the team's notes or `CLAUDE.md` only after a yes.
+After the ladder, show the proposal and ask: Save, Change or No. When the notes are not on their repository's base branch yet, ask in the same
+question which branch to use. Write to the team's notes or `CLAUDE.md` only after a yes.
 
 - **Save:** follow "Publish it" in the `openedx:knowledge` skill, then delete `lesson.md`.
 - **No:** delete `lesson.md`. The notes stay as they are.
