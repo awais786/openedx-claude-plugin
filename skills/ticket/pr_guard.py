@@ -1,14 +1,19 @@
 """Claude Code hook, before each Bash command: a ticket's branch is pushed, or its pull request opened, only when
-`check_task.py <task folder> pr` says ok. Standard library only.
+`check_task.py <task folder> pr` says ok, and a session that runs a ticket never merges, never pushes over other work and never
+changes the running site. Standard library only.
 
 In somebody else's project (check_task.foreign) the command must also be one of two exact forms, alone on its line: a push of the
 approved commit to the approved fork, or `gh pr create` into the approved repository.
 
-It reads the hook's JSON (cwd, session_id, tool_input.command) on standard input. Exit 2 blocks the command and shows the
-reason to Claude; exit 0 leaves it to the normal permission prompts. Only a command that publishes (a push, a new pull request, or
-`gh api` doing the same) and belongs to a ticket's worktree is checked; every other command and repository is left alone.
+A ticket's worktree is pushed only to the ticket's own branch. In a session that worked on a ticket which is not COMPLETED or
+CANCELLED, whatever its checks say, these are blocked everywhere: merging a pull request; a push that forces, deletes, sends every
+branch, or goes to a main branch; and the Tutor, Docker and `migrate` commands that change the running site. The end-to-end servers,
+named `e2e-...`, may be stopped. A person can still run any of these in a terminal of their own.
 
-It stops a forgotten or skipped check, not someone who wants past it: a push inside a script or a saved Git alias, a tool other
+It reads the hook's JSON (cwd, session_id, tool_input.command) on standard input. Exit 2 blocks the command and shows the
+reason to Claude; exit 0 leaves it to the normal permission prompts. Other commands, and sessions without a ticket, are left alone.
+
+It stops a forgotten or skipped check, not someone who wants past it: a command inside a script or a saved Git alias, a tool other
 than Bash, and a worktree whose task folder was deleted are not seen, and the results and approvals in the task folder are
 still written by Claude.
 """
@@ -20,6 +25,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_task  # noqa: E402
@@ -34,6 +40,18 @@ READERS = {"echo", "printf", "grep", "rg"}  # their words are text, unless a she
 TEXT = re.compile(r"""<<-?[ \t]*(['"])([\w-]+)\1[^\n]*\n(?:.*?\n)??[ \t]*\2[ \t]*(?=\n|\)|$)""", re.S)
 RUNS_ITS_INPUT = re.compile(r"(?<![.\w-])(?:sh|bash|zsh|dash|xargs|ssh)\b")
 EVERYTHING = {"--all", "--branches", "--mirror"}
+MAIN_BRANCHES = {"main", "master", "develop", "trunk"}
+PUSH_OPTIONS_WITH_VALUE = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
+# Tutor's commands that change the running site or its settings, and the ones after which the words are somebody else's.
+SITE = {"launch", "stop", "restart", "reboot", "upgrade", "do"}
+HARMLESS = {"copyfrom", "exec", "hosts", "logs", "run", "start", "status"}
+TUTOR = {"config": {"save", "edit"}, "images": {"build"}, "plugins": {"enable", "disable", "install", "upgrade"},
+         "mounts": {"add", "remove"}}
+COMPOSE = {"down", "stop", "rm", "kill", "restart", "up", "pause"}
+DOCKER = {"stop", "rm", "kill", "restart", "pause"}
+ASSIGNED = re.compile(r"([A-Za-z_]\w*)=(.*)", re.S)
+REDIRECT = re.compile(r"\d*(>>?|<)")
+MAY_MATTER = re.compile(r"\b(git|gh|tutor|docker|docker-compose|migrate)\b")
 
 
 def parts(command):
@@ -273,7 +291,188 @@ def tickets(command, cwd, session):
     return out, [] if out else unreadable
 
 
-def _problems(folder, command):
+def _runs(command):
+    """The simple commands that run, without redirections and without those that only print their words."""
+    found = [words for words in map(_plain, commands(command)) if words]
+    shell = any(os.path.basename(word) in SHELLS | {"xargs"} for words in found for word in words)
+    return [words for words in found if shell or words[0] not in READERS]
+
+
+def _values(command):
+    """The shell variables that the command itself sets, each to one plain value."""
+    values, unclear = {"HOME": os.path.expanduser("~")}, set()
+    for words in commands(command):
+        for word in words:
+            found = ASSIGNED.fullmatch(word)
+            if found:
+                name, value = found.group(1), _expand(found.group(2), values)
+                if "$" in value or "`" in value or values.get(name, value) != value:
+                    unclear.add(name)
+                values[name] = value
+    return {name: value for name, value in values.items() if name not in unclear}
+
+
+def _expand(word, values):
+    """The word with the known variables filled in. The others keep their `$`."""
+    return re.sub(r"\$(?:\{(\w+)\}|(\w+))", lambda m: values.get(m.group(1) or m.group(2), m.group()), word)
+
+
+def _throwaway(root):
+    """Is this Tutor root in a folder for temporary files, and so not the running site's?"""
+    if not root or "$" in root or "`" in root:
+        return False
+    root = os.path.realpath(os.path.expanduser(root))
+    return any(root.startswith(os.path.realpath(place) + os.sep) for place in (tempfile.gettempdir(), "/tmp"))
+
+
+def _plain(words):
+    """The words without redirections, such as `>/dev/null`."""
+    out, skip = [], False
+    for word in words:
+        found = REDIRECT.match(word)
+        if not skip and not found:
+            out.append(word)
+        skip = bool(found) and found.end() == len(word)
+    return out
+
+
+def _after(words, *names):
+    """What follows a program's name, for each time it is one of the words."""
+    return [words[i + 1:] for i, word in enumerate(words) if os.path.basename(word) in names]
+
+
+def _first(words, known):
+    """The first of the words that is a known one, and what follows it."""
+    return next(((word, words[i + 1:]) for i, word in enumerate(words) if word in known), ("", []))
+
+
+def site_problems(command):
+    """Would it merge, or change the running site?"""
+    out, values, exported = [], _values(command), ""
+    for words in _runs(command):
+        words = [_expand(word, values) for word in words]
+        given = next((w.split("=", 1)[1] for w in words if w.startswith("TUTOR_ROOT=")), "")
+        exported = given if given and words[0] == "export" else exported
+        for rest in _after(words, "gh"):
+            if "pr" in rest and rest[rest.index("pr") + 1:][:1] == ["merge"] or "api" in rest and _api_merges(rest):
+                out.append("it merges: a person does that")
+            elif "api" in rest and _api_writes_a_branch(rest[rest.index("api") + 1:]):
+                out.append("it writes a branch through the API: use `git push`")
+        for rest in _after(words, "tutor"):
+            root = (_option(rest, "--root", "-r") or [given or exported])[0]
+            group, rest = _first(rest, {"dev", "local", "k8s", *TUTOR})
+            name, rest = _first(rest, TUTOR[group] if group in TUTOR else SITE | HARMLESS | {"dc"})
+            if name == "dc":
+                name = _first(rest, COMPOSE | {"exec", "run", "logs", "ps", "config"})[0]
+            if group in TUTOR and name not in ("install", "upgrade") and _throwaway(root):
+                continue  # A changed MFE is built with a Tutor root of its own.
+            if name and name not in HARMLESS | {"ps", "config"}:
+                out.append(f"`tutor {group} {name}` changes the running site or its settings")
+        for rest in _after(words, "docker", "docker-compose"):
+            group, after = _first(rest, {"compose", "volume", "system", "exec", "run", "build", *DOCKER})
+            if group == "compose" or "docker-compose" in map(os.path.basename, words):
+                name = _first(after if group == "compose" else rest, COMPOSE | {"exec", "run", "logs", "ps", "config", "build"})[0]
+                if name in COMPOSE:
+                    out.append(f"`docker compose {name}` changes the running site")
+            elif group in DOCKER:
+                named = [w for w in after if not w.startswith("-") and not w.isdigit()]
+                if not named or not all(w.startswith("e2e-") for w in named):
+                    out.append(f"`docker {group}` on a container that is not an end-to-end one, named e2e-...")
+            elif group in ("volume", "system") and {"rm", "prune"} & set(after):
+                out.append(f"`docker {group}` deletes data")
+        for rest in _after(words, "manage.py", "django-admin"):
+            if "migrate" in rest and not {"--plan", "--check", "--help"} & set(rest):
+                out.append("it migrates a database")
+    return out
+
+
+def _api_merges(rest):
+    text = " ".join(rest)
+    return bool(re.search(r"repos/[^/\s]+/[^/\s]+/(pulls/\d+/merge|merges)\b", text) or
+                re.search(r"mutation.*(merge|AutoMerge)", text, re.S))
+
+
+def _api_writes_a_branch(rest):
+    text = " ".join(rest)
+    if "graphql" in rest:
+        return bool(re.search(r"mutation.*(createCommitOnBranch|(create|update|delete)Refs?\b)", text, re.S))
+    return _api_publishes(rest) and not re.search(r"repos/[^/\s]+/[^/\s]+/pulls/?(\s|$)", text)
+
+
+def _pushes(command, cwd):
+    """Each `git push` in the command, as (its folder, or None when that cannot be told, the words after `push`)."""
+    out, here, values = [], cwd, _values(command)
+    for words in _runs(command):
+        words = [_expand(word, values) for word in words]
+        if words[0] == "cd":
+            here = here and _folder(here, words[1] if len(words) > 1 else "~")
+        for rest in _after(words, "git"):
+            called = _git_command(rest)
+            if called[:1] in (["push"], ["send-pack"]):
+                place = here
+                for path in _option(rest[:len(rest) - len(called)], "-C"):
+                    place = place and _folder(place, path)
+                out.append((place, called[1:]))
+    return out
+
+
+def _folder(start, path):
+    path = os.path.join(start, os.path.expanduser(path))  # an unknown variable is no folder
+    return path if os.path.isdir(path) else None
+
+
+def _targets(place, words, switches):
+    """The branches a push writes to. None among them stands for one that cannot be told."""
+    named, i = [], 0
+    while i < len(words):
+        if not words[i].startswith("-"):
+            named.append(words[i])
+        i += 2 if words[i] in PUSH_OPTIONS_WITH_VALUE else 1
+    # With --repo, Git still takes the first word as the remote.
+    refs = [ref.lstrip("+").split(":")[-1] for ref in named[1:]]
+    current = not switches and place and _git(place, "symbolic-ref", "--short", "--quiet", "HEAD") or None
+    if not refs:
+        upstream = not switches and place and _git(place, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{push}")
+        return [upstream.split("/", 1)[-1] if upstream else current]
+    return [current if ref in ("HEAD", "@") else None if "$" in ref or "`" in ref else re.sub(r"^refs/heads/", "", ref) for ref in refs]
+
+
+def push_problems(command, cwd, branch=None):
+    """Would a push overwrite, delete or go to a main branch? With `branch`, only that one may be written."""
+    out = []
+    # After a `git switch` in the same command, the branch of today is not the one that is pushed.
+    switches = any(_git_command(rest)[:1] in (["switch"], ["checkout"]) for words in _runs(command) for rest in _after(words, "git"))
+    for place, words in _pushes(command, cwd):
+        short = "".join(w[1:] for w in words if re.fullmatch(r"-[A-Za-z]+", w))
+        if "f" in short or any(w.startswith(("--force", "+")) for w in words):
+            out.append("it forces the push, which can overwrite other work")
+        if "d" in short or any(w in ("--delete", "--prune") or re.match(r"\+?:.", w) for w in words):
+            out.append("it deletes a branch")
+        if EVERYTHING & set(words):
+            out.append("it pushes every branch")
+            continue
+        main = _git(place, "symbolic-ref", "--short", "--quiet", "refs/remotes/origin/HEAD").split("/", 1)[-1] if place else ""
+        for target in _targets(place, words, switches):
+            if target is None:
+                out.append("the branch it writes to cannot be told: write the folder and the branch out, without variables")
+            elif branch and target != branch:
+                out.append(f"it writes to {target}, and this ticket's branch is {branch}")
+            elif not branch and target in MAIN_BRANCHES | {main} - {""}:
+                out.append(f"it writes to {target}: a change goes there through a pull request")
+    return out
+
+
+def running(cwd, session):
+    """Did this session work on a ticket of the workspace that is not completed or cancelled?"""
+    for folder in _tasks({os.path.realpath(cwd)}):
+        task, _ = check_task._load(folder, "task.json")
+        sessions = (task or {}).get("sessions")
+        if session and isinstance(sessions, list) and session in sessions and task.get("state") not in ("COMPLETED", "CANCELLED"):
+            return True
+    return False
+
+
+def _problems(folder, command, cwd):
     try:
         found = check_task.check(folder, "pr")
         task, _ = check_task._load(folder, "task.json")
@@ -283,7 +482,7 @@ def _problems(folder, command):
             return form_problems(command, task)
         if makes_commits(command):
             return ["the same command also changes the commit, after this check: run the two apart"]
-        return []
+        return push_problems(command, cwd, task["worktree"].get("branch"))
     except Exception as error:  # pylint: disable=broad-except
         return [f"the check itself failed: {type(error).__name__}: {error}"]
 
@@ -292,13 +491,20 @@ def main():
     try:
         data = json.load(sys.stdin)
         command, cwd = data["tool_input"]["command"], data["cwd"]
+        if MAY_MATTER.search(command) and running(cwd, data.get("session_id")):
+            found = site_problems(command) + push_problems(command, cwd)
+            if found:
+                print("Not run: this session works on a ticket, and there Claude does not do this:", *dict.fromkeys(found),
+                      "Do not run it another way. If it is needed, say why, and the developer runs it in a terminal.",
+                      sep="\n", file=sys.stderr)
+                return 2
         if not publishes(command):
             return 0
         folders, unreadable = tickets(command, cwd, data.get("session_id"))
     except (AttributeError, KeyError, TypeError, ValueError, OSError):
         return 0  # not a command this can judge
     for folder in folders:
-        found = _problems(folder, command)
+        found = _problems(folder, command, cwd)
         if found:
             print(f"Not published: the checks of {folder} are not complete.", *found,
                   "Finish them, or ask the developer. Do not publish another way.", sep="\n", file=sys.stderr)
