@@ -28,6 +28,7 @@ class TestCheckMemory(unittest.TestCase):
         self.index()
         os.makedirs(self.shop)
         self.git("init", "-q")
+        self.git("config", "maintenance.auto", "false")  # it runs in the background and would change files during a test
         self.commit("2026-12-01", "shop/filters.py", "one")
 
     def git(self, *args, day="2026-12-01"):
