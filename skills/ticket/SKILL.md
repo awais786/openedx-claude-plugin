@@ -9,6 +9,9 @@ disable-model-invocation: true
 
 Ticket: $ARGUMENTS
 
+**After the conversation was compacted,** read `${CLAUDE_SKILL_DIR}/SKILL.md` again before you go on, and `task.json` in the task folder:
+only the start of this page is kept, so the last steps are missing.
+
 If that is empty, ask for the ticket and stop. Work through the steps in order, to a draft pull request, without asking whether
 to go on. **Stop for a person only when:**
 
