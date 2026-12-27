@@ -19,7 +19,6 @@ installed copies may not update.
 | `skills/` | The workflow and its helpers, one folder each. The scripts are in `skills/ticket/` |
 | `agents/` | The research and test agents |
 | `hooks/` | The check before a push |
-| [`evals/`](../evals/README.md) | Practice cases for the memory; running them costs money |
 | `docs/` | One page for each workflow, and the memory |
 
 Add a skill only when a real run shows a miss that a step in `ticket` did not fix, or when people need that part on its own. Add its row to the
