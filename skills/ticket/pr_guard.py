@@ -479,7 +479,10 @@ def push_problems(command, cwd, branch=None):
 
 def running(cwd, session):
     """Did this session work on a ticket of the workspace that is not completed or cancelled?"""
-    for folder in _tasks({os.path.realpath(cwd)}):
+    here = os.path.realpath(cwd)
+    # The session may have been started in a folder next to the workspace, as in ladder.find().
+    beside = glob.glob(os.path.join(glob.escape(os.path.dirname(here)), "*", TASKS))
+    for folder in _tasks({here}) + [os.path.dirname(path) for path in beside]:
         task, _ = check_task._load(folder, "task.json")
         sessions = (task or {}).get("sessions")
         if session and isinstance(sessions, list) and session in sessions and task.get("state") not in ("COMPLETED", "CANCELLED"):
