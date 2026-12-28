@@ -19,5 +19,6 @@ the one finding that mattered (paid-course reruns got a free mode) where a plan-
    about something the approved plan agreed to, name that decision, so the developer can decide again.
 4. Show the findings, most serious first, each marked with where it came from (code review or guidelines), and ask which to fix, post or drop. Post nothing until the developer says yes.
    When `/openedx:ticket` runs this (step 6), do not ask: return the findings, and it fixes the blockers and majors.
-   After the yes, post only those findings: run `code-review` again with `--comment`, or one comment with
-   `gh pr review <link> --comment --body-file <file>`. Never approve or request changes.
+   After the yes, post only the chosen findings, in one comment: `gh pr review <link> --comment --body-file <file>`.
+   Do not run `code-review` with `--comment` for this: it reviews again, and posts findings the developer did not choose.
+   Never approve or request changes.
