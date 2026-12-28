@@ -44,7 +44,8 @@ class Guard(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.workspace = os.path.realpath(temp.name)
+        # One folder down: the guard also looks beside the workspace, where other tests' temporary folders would be.
+        self.workspace = os.path.join(os.path.realpath(temp.name), "ws")
         self.worktree = os.path.join(self.workspace, ".worktrees", "app-1")
         self.other = os.path.join(self.workspace, "other")
         self.folder = os.path.join(self.workspace, ".tutor-agent", "local", "tasks", "app-1")
@@ -202,6 +203,12 @@ class Guard(unittest.TestCase):
             self.assertEqual(r.returncode, 2, command)
             self.assertIn("the developer runs it", r.stderr)
             self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
+
+    def test_a_ticket_session_started_beside_the_workspace_is_limited_too(self):
+        beside = os.path.join(os.path.dirname(self.workspace), "beside")
+        os.makedirs(beside)
+        self.assertEqual(self.run_hook("gh pr merge 5", beside, "s1").returncode, 2)
+        self.assertEqual(self.run_hook("gh pr merge 5", beside, "s2").returncode, 0)
 
     def test_a_ticket_session_still_runs_its_own_commands(self):
         for command in ("tutor config printvalue LMS_HOST", "tutor plugins list", "tutor dev logs lms", "tutor dev start -d mysql",
