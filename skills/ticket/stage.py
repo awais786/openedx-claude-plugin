@@ -3,7 +3,7 @@
     python3 stage.py <task folder> --done define --start learn --session <Claude session id>
 
 --done marks a stage done, with the time and what it cost since it started. --start marks a stage as the current one, with
-the time, sets the ticket's `state` and adds the session; stages after it that were done go back to pending. Before
+the time, sets the ticket's `state` and adds the session; stages after it that were done or started go back to pending. Before
 `worktree`, `build` and `pr` it runs check_task.py, and does not start the stage when that finds problems; these three cannot be done
 without having started. It prints the problems, or the ladder. Either option may be left out.
 """
@@ -86,9 +86,10 @@ def start(folder, task, name, session):
         return found
     first = name == "define" and not task.get("stages")
     change = {"stages": {name: {"status": "pending", "started_at": first and _asked(folder, session) or _now(), "finished_at": None}}}
-    # Going back: what was done after this stage has to be done again.
+    # Going back: what was done or started after this stage has to start again, with its checks.
     for later in ladder.STAGES[ladder.STAGES.index(name) + 1:]:
-        if ((task.get("stages") or {}).get(later) or {}).get("status") == "done":
+        was = (task.get("stages") or {}).get(later) or {}
+        if was.get("status") == "done" or (was.get("started_at") and was.get("status") != "skipped"):
             change["stages"][later] = {"status": "pending", "started_at": None, "finished_at": None}
     if name in STATE:
         change["state"] = STATE[name]

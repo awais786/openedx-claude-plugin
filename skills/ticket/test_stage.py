@@ -128,6 +128,13 @@ class Stage(unittest.TestCase):
                          {"build": "done", "check": "pending", "e2e": "pending", "remember": "skipped"})
         self.assertNotIn("started_at", task["stages"]["e2e"])
 
+    def test_going_back_makes_a_started_pr_stage_start_again(self):
+        save_task.save(self.folder, {"stages": {"pr": {"status": "pending", "started_at": "2026-12-24T10:00:00Z"}}})
+        self.run_it("--start", "check")
+        code, out, task = self.run_it("--done", "pr")
+        self.assertEqual((code, task["state"]), (1, "VERIFYING"))
+        self.assertIn("never started", out)
+
     def test_the_pr_is_ready_only_when_its_stage_is_done(self):
         save_task.save(self.folder, {"stages": {"pr": {"status": "pending", "started_at": "2026-12-24T10:00:00Z"}}})
         _, _, task = self.run_it("--done", "pr")
