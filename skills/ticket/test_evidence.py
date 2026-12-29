@@ -49,6 +49,8 @@ class Ticket:
         self.base = self.commit("base")
         self.task = {"ticket": "https://github.com/o/r/issues/1", "risk": "low", "author_association": "OWNER", "fork": False,
                      "state": "VERIFYING", "plan_version": 1, "requirements": ["REQ-01"], "waivers": [],
+                     "commands": {"unit_tests": {"run": " ".join(UNIT[:-1]), "source": "app/shop.py:1"},
+                                  "lint": {"run": "git diff --check HEAD~1", "source": "no CI in this repository"}},
                      "stages": {name: {"status": "done"} for name in ("build", "check", "e2e")},
                      "worktree": {"path": self.path, "branch": "b", "base": self.base, "head": self.base, "commits": []}}
         self.save("task.json", self.task)
@@ -260,6 +262,60 @@ class Claims(Case):
         out = self.ticket.cli("report", self.ticket.folder).stdout
         self.assertIn("| unit_tests | Verified FAIL |", out)
         self.assertIn("| REQ-01 | NOT PROVED: ", out)
+
+
+    def commands(self, **over):
+        return {**self.ticket.task["commands"], **over}
+
+    def test_a_part_of_the_suite_is_not_the_suite(self):
+        part = self.ticket.run("unit_tests", [*UNIT, "tests.test_price.Price.test_a_member_pays_less"])
+        self.results["checks"][0]["run"] = part
+        self.refused("adds tests.test_price.Price.test_a_member_pays_less")
+        self.results["requirements"][0]["run"], self.results["checks"][0]["run"] = part, self.ticket.unit
+        self.assertEqual(self.ticket.problems(self.results), "")
+
+    def test_any_command_is_not_the_lint(self):
+        self.results["checks"][1]["run"] = self.ticket.run("lint", ["git", "log", "-1"])
+        self.refused("did not run `git diff --check HEAD~1`")
+
+    def test_the_commands_are_saved_with_where_they_come_from(self):
+        self.refused("commands.lint is not saved", commands={"unit_tests": self.commands()["unit_tests"]})
+        self.refused("commands.unit_tests is not saved", commands={})
+        for source in ("app/shop.py:999", "gone.yml:3", "ci", None):
+            self.refused("does not say where", commands=self.commands(lint={"run": "git diff --check HEAD~1", "source": source}))
+        for one in ("python -m pytest tests/test_price.py", "pytest -k price", "pytest tests/test_price.py::Price"):
+            self.refused("is a part of the suite", commands=self.commands(unit_tests={"run": one, "source": "app/shop.py:1"}))
+        self.assertIn("app/shop.py:1", self.ticket.cli("report", self.ticket.folder).stdout if not self.ticket.problems(self.results) else "")
+
+    def test_the_migrations_check_ran_makemigrations(self):
+        self.results["checks"].append({"id": "migrations", "result": "PASS", "evidence": "No changes detected", "run": self.ticket.lint})
+        self.refused("did not run `makemigrations --check`")
+
+
+class Commands(unittest.TestCase):
+    def ran(self, saved, *command, files=()):
+        return evidence.not_run(saved, list(command), files)
+
+    def test_the_way_it_is_started_does_not_matter(self):
+        inside = ["tutor", "dev", "run", "--rm", "-v", "/w:/mnt/app", "lms", "bash", "-c"]
+        for command in (["pytest", "--cov"], ["python", "-m", "pytest", "--cov", "-q", "-rA", "-p", "no:cacheprovider"],
+                        [*inside, "cd /mnt/app && pytest --cov -rA 2>&1"], [*inside, "pytest --cov && coverage report"],
+                        [*inside, "pip check; pytest --cov"]):
+            self.assertIsNone(self.ran("pytest --cov", *command), command)
+        self.assertIsNone(self.ran("make lint && make test", "bash", "-c", "make lint && make test"))
+
+    def test_less_than_it_or_a_hidden_failure_does(self):
+        for command in (["pytest"], ["pytest", "--cov", "tests/test_x.py"], ["pytest", "--cov", "-k", "x"], ["pytest", "--cov", "--ignore=tests/slow"],
+                        ["pytest", "--cov", "--co"], ["echo", "pytest", "--cov"], ["bash", "-c", "echo pytest --cov"],
+                        ["bash", "-c", "pytest --cov || true"], ["bash", "-c", "pytest --cov; true"], ["bash", "-c", "pytest --cov | tail"],
+                        ["bash", "-c", "pytest --cov &"], ["bash", "-c", "pytest --cov 'x"], ["git", "commit", "-m", "pytest --cov"]):
+            self.assertTrue(self.ran("pytest --cov", *command), command)
+        self.assertTrue(self.ran("make lint && make test", "make", "test"))
+
+    def test_lint_on_the_changed_files_names_them_all(self):
+        saved, files = "pre-commit run --files <changed files>", ["app/a.py", "app/b.py"]
+        self.assertIsNone(self.ran(saved, "uvx", "pre-commit", "run", "--files", "app/a.py", "/mnt/app/app/b.py", files=files))
+        self.assertIn("app/b.py", self.ran(saved, "pre-commit", "run", "--files", "app/a.py", files=files))
 
 
 class Commits(unittest.TestCase):

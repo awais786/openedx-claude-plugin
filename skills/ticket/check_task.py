@@ -29,6 +29,8 @@ task.json
                    a waiver counts only for its plan version
     worktree       optional {"path", "branch", "base", "head", "commits"}: base is the commit the run started from, head
                    the commit saved at the last step, commits the ones this run made
+    commands       {"unit_tests" | "lint": {"run": "<the repository's own command, for the whole suite>", "source": "<file>:<line> of its CI, or
+                   why there is none"}}. A PASS of that check must rest on a run of it. `<changed files>` at the end of `run` stands for them
     sessions       optional [session id], the Claude Code sessions that worked on the ticket (ladder.py)
     cost           optional {"<stage>": <task_cost.py output for that stage>}
     pr             optional, the draft PR's URL
@@ -115,6 +117,9 @@ def _types(task):
             out.append(f"task.json: {name} must be a list of objects")
         elif name == "waivers" and not all(isinstance(w.get("check", ""), str) for w in task.get(name, [])):
             out.append("task.json: a waiver's check must be one id")
+    commands = task.get("commands", {})
+    if not isinstance(commands, dict) or not all(isinstance(v, dict) and isinstance(v.get("run", ""), str) for v in commands.values()):
+        out.append('task.json: commands must be {"unit_tests" or "lint": {"run": "...", "source": "..."}}')
     reqs = task.get("requirements", [])
     if not (isinstance(reqs, list) and all(isinstance(r, str) for r in reqs)):
         out.append("task.json: requirements must be a list of ids such as \"REQ-01\"")

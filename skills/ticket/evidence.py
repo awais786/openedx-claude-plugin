@@ -33,6 +33,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -262,6 +263,68 @@ def failures(log):
         [_unittest_name(method, where) for method, where in re.findall(r"^(?:FAIL|ERROR): (\w+) \(([\w.]+)\)", log, re.M)]
 
 
+# The repository's own commands
+
+CHANGED_FILES = "<changed files>"
+SHELLS = {"sh", "bash", "zsh", "dash"}
+PRINTS = {"echo", "printf", "true", ":"}
+# Options that change what is printed or where, not which tests run.
+SAME_TESTS = re.compile(r"-(q+|v+|r[A-Za-z]+)|--(verbose|quiet|ci|create-db|reuse-db|show-diff-on-failure|cov\S*)?|"
+                        r"--(tb|color|durations|ds|rootdir|junitxml)=\S+")
+
+
+def _simple(script):
+    """[(words, the `&&`, `;` or `|` after them)] of a shell script. Empty when it cannot be split."""
+    lexer = shlex.shlex(re.sub(r"\d?>&\d", " ", script.replace("\\\n", " ")), posix=True, punctuation_chars=";&|()\n")
+    lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, ""
+    out, words = [], []
+    try:
+        for word in lexer:
+            if word and set(word) <= set(";&|()\n"):
+                out.append((words, word))
+                words = []
+            else:
+                words.append(word)
+    except ValueError:
+        return []
+    return [one for one in [*out, (words, "")] if one[0] or one[1] != ""]
+
+
+def _ran(command):
+    """The same for a recorded command, with what a shell in it was given to run."""
+    out = [(command, "")]
+    for i, word in enumerate(command[:-2]):
+        if os.path.basename(word) in SHELLS and re.fullmatch(r"-[a-z]*c", command[i + 1]):
+            out += _simple(command[i + 2])
+    return out
+
+
+def not_run(saved, command, files):
+    """Why this recorded command is not the saved one, run in full with its failure showing; None when it is."""
+    ran, last = _ran(command), None
+    for wanted, _ in _simple(saved.replace(CHANGED_FILES, " \0 ")):
+        each = wanted[-1:] == ["\0"]
+        wanted, last = wanted[:-1] if each else wanted, f"did not run `{saved}`"
+        for i, (words, _) in enumerate(ran):
+            at = next((n for n in range(len(words) - len(wanted) + 1) if words[n:n + len(wanted)] == wanted), None)
+            if at is None or words[0] in PRINTS:
+                continue
+            more = re.sub(r"(^| )-p no:cacheprovider(?= |$)", "", " ".join(words[at + len(wanted):])).split()
+            other = [word for word in more if not SAME_TESTS.fullmatch(word)]
+            if each:
+                left = [name for name in files if not any(_same_file(name, word) for word in other)]
+                last = f"ran `{' '.join(wanted)}` without {', '.join(left[:3])}, which changed" if left else None
+            else:
+                last = f"adds {', '.join(other[:3])} to `{saved}`: run it as the repository does" if other else None
+            if last is None and i and any(after not in ("&&", "") for _, after in ran[i:]):
+                last = f"hides whether `{saved}` failed: only `&&` may follow it"
+            if last is None:
+                break
+        if last:
+            return last
+    return None if saved.strip() else "has no command to compare with"
+
+
 # Checking
 
 
@@ -271,6 +334,7 @@ class _Proof:
     def __init__(self, folder, task):
         worktree = task["worktree"]
         self.folder, self.path, self.base = folder, worktree["path"], worktree["base"]
+        self.commands = task.get("commands") or {}
         self.head, self.tree = _git(self.path, "rev-parse", "HEAD"), _git(self.path, "rev-parse", "HEAD^{tree}")
         self.commits = set((_git(self.path, "rev-list", f"{self.base}..HEAD") or "").split())
 
@@ -290,6 +354,30 @@ class _Proof:
         if not log.strip():
             return None, "", f"names run {rid}, whose log is empty"
         return (run, log, None) if same else (None, "", f"names run {rid}, whose log was changed after the run: run it again")
+
+    def files(self):
+        """The files of the change that still exist, without those that a merge of the base branch brought in."""
+        still = _git(self.path, "diff", "--name-only", "--diff-filter=d", "--no-renames", "-z", self.base, "HEAD") or ""
+        log = _git(self.path, "log", "--first-parent", "--no-merges", "--no-renames", "--name-only", "--format=", "-z", f"{self.base}..HEAD") or ""
+        return sorted({name.strip("\n") for name in log.split("\0")} & set(still.split("\0")) - {""})
+
+    def not_the_repositorys(self, cid, run):
+        """Why this run is not the repository's own suite or lint, as task.json has it from the start."""
+        if cid == "migrations":
+            words = " ".join(run["command"])
+            return None if "makemigrations" in words and "--check" in words else f"rests on {run['id']}, which did not run `makemigrations --check`"
+        if cid not in ("unit_tests", "lint"):
+            return None
+        saved = self.commands.get(cid) or {}
+        text, source = saved.get("run") or "", saved.get("source")
+        if not text.strip():
+            return f"has nothing to be compared with: commands.{cid} is not saved in task.json (`run` and `source`)"
+        if not self._line(source) and (re.search(r":\d+", str(source)) or not says(source, 3)):
+            return f"has commands.{cid} from {source!r}, which does not say where in the repository it is: `<file>:<line>`, or why there is none"
+        if cid == "unit_tests" and any("::" in word or word == "-k" or TEST_FILE.search(word) and re.search(r"\.\w+$", word) for word in text.split()):
+            return f"has commands.unit_tests `{text}`, which is a part of the suite: save the command for all of it"
+        wrong = not_run(text, run["command"], self.files())
+        return wrong and f"rests on {run['id']}, which {wrong}"
 
     def on_head(self, rid, executed=True):
         """The same, for a run on exactly the commit that will be published."""
@@ -367,7 +455,7 @@ class _Proof:
         if tests and not SOME_RAN.search(clean):
             return f"rests on {run['id']}, whose log does not show that any test ran"
         if tests and entry.get("failed_before"):
-            return self._failed_before(entry, run, log)
+            return self._failed_before(entry, run, log) or self.not_the_repositorys(cid, run)
         if run.get("exit") or (tests or cid == "e2e") and SOME_FAILED.search(clean):
             return f"says PASS, and {run['id']} failed (exit code {run.get('exit')}): read runs/{run['id']}.log"
         if cid == "e2e":
@@ -378,7 +466,7 @@ class _Proof:
                 return f"rests on {run['id']}, whose log does not name {', '.join(missing)}: check it, or say why not in not_end_to_end"
             if not named:
                 return f"rests on {run['id']}, whose log names no requirement at all: that is NOT_APPLICABLE or NOT_RUN, not PASS"
-        return None
+        return self.not_the_repositorys(cid, run)
 
     def _failed_before(self, entry, run, log):
         names, failed = entry["failed_before"], failures(log)
@@ -487,7 +575,8 @@ def report(folder, task, verification, docs_only=False):
                     (next(iter(proof.findings(waived)), None) if entry.get("id") == "review" else None)
                 status = "PASS as reported" if entry.get("id") == "review" or not (proof.load(entry.get("run"))[0] or {}).get("executed") else "Verified PASS"
             parts = [entry.get("test") and f"`{entry['test']}`", entry.get("evidence"), entry.get("no_test"), entry.get("baseline_note"),
-                     command(entry.get("run")), entry.get("failed_before") and "failed before the change too: " + ", ".join(entry["failed_before"]),
+                     command(entry.get("run")), kind == "checks" and entry["id"] in proof.commands and f"from {proof.commands[entry['id']].get('source')}",
+                     entry.get("failed_before") and "failed before the change too: " + ", ".join(entry["failed_before"]),
                      entry.get("not_end_to_end") and "not end to end: " + "; ".join(f"{rid}, {why}" for rid, why in entry["not_end_to_end"].items())]
             rows.append(f"| {_cell(entry.get('id'))} | {f'NOT PROVED: {_cell(wrong)}' if wrong else status} | {_cell('; '.join(filter(None, parts)))} |")
     for name, stage in (task.get("stages") or {}).items():

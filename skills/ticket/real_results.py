@@ -7,6 +7,9 @@ import subprocess
 import evidence
 
 
+COMMANDS = {"lint": {"run": "diff --check HEAD~1 HEAD", "source": "no CI in this repository"}}
+
+
 def commit_a_document(path):
     with open(os.path.join(path, "README.md"), "a", encoding="utf-8") as f:
         f.write("more\n")

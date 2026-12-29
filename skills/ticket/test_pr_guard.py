@@ -58,7 +58,7 @@ class Guard(unittest.TestCase):
         base = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
         head = real_results.commit_a_document(self.worktree)
         self.task = {"ticket": "t", "risk": "low", "author_association": "OWNER", "fork": False, "state": "VERIFYING", "plan_version": 1,
-                     "requirements": ["REQ-01"], "sessions": ["s1"],
+                     "requirements": ["REQ-01"], "sessions": ["s1"], "commands": real_results.COMMANDS,
                      "stages": {name: {"status": "done"} for name in ("build", "check", "e2e")},
                      "worktree": {"path": self.worktree, "branch": "feat/1-x", "base": base, "head": head, "commits": [head]}}
         self.save("task.json", json.dumps(self.task))

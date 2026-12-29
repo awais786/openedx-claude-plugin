@@ -241,6 +241,10 @@ class PullRequest(unittest.TestCase):
                 self.assertEqual(check_task.problems({**lowered, "approvals": [approval]}, verification(), "pr", plan=PLAN + NONE), [])
         self.assertEqual(check_task.problems(task(risk="low", highest_risk="medium"), verification(), "pr"), [])
 
+    def test_commands_are_text(self):
+        for wrong in (["pytest"], {"lint": "pytest"}, {"lint": {"run": 1}}):
+            self.assertTrue(mentions(check_task.problems(task(commands=wrong), verification(), "pr"), "commands must be"), wrong)
+
     def test_all_passing_may_open_a_pr(self):
         self.assertEqual(check_task.problems(task(), verification(), "pr"), [])
 
@@ -423,7 +427,7 @@ class CommandLine(unittest.TestCase):
         head = real_results.commit_a_document(path)
         results = dict(verification(), head=head)
         results["checks"][2]["head"] = head
-        return task(worktree={"path": path, "base": base, "head": head, "commits": [head]}), results
+        return task(commands=real_results.COMMANDS, worktree={"path": path, "base": base, "head": head, "commits": [head]}), results
 
     def run_cli(self, folder, stage):
         r = subprocess.run([sys.executable, "-I", SCRIPT, folder, stage], capture_output=True, text=True)

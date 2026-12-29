@@ -131,6 +131,9 @@ the code from before the change, with only test files added. The proof table in 
 | Verified FAIL, NOT_RUN, BLOCKED, SKIPPED | As it says. A failure cannot be waived |
 | WAIVED (...) | It did not pass, and you accepted that |
 
+**The suite and the lint are the repository's own:** the commands are saved when the ticket starts, each with the CI line it comes from, and a run of
+only some tests, or of another command, does not count. Claude saves them, so look at the source in the table.
+
 **What it cannot show:** whether a test asks the right question. A test that mocks a new function can fail before the change, pass after it, and prove
 nothing. The review is asked to look for that, and so should you. Nor does it stop somebody who writes the records by hand.
 **A ticket started before 0.17.0** has no records: run its checks again, and its tests once on the old code.

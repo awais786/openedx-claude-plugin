@@ -11,6 +11,17 @@ When a test changes after that, or the code was there first, run it again on the
     git -C <workspace>/.worktrees/<repo>-<issue>-before checkout <commit with the tests> -- <test files>
     python3 "<ticket skill>/evidence.py" run <task folder> before --at <that checkout> -- <test command, with that checkout>
 
+## The repository's own commands
+
+`unit_tests` and `lint` must rest on a run of the command that is saved in `commands`, all of it, with only options for the output added:
+
+    {"commands": {"unit_tests": {"run": "pytest --cov", "source": ".github/workflows/ci.yml:31"},
+                  "lint": {"run": "pre-commit run --files <changed files>", "source": ".pre-commit-config.yaml:1"}}}
+
+`run` is what the test program is given, without the container around it. When CI goes through `tox` or `make` and you cannot, save what that runs,
+for the whole suite. `<changed files>` stays as it is: the run itself names every changed file. `source` is the line it comes from, or why there is
+none. Two commands go in one run, joined with `&&`. The check `migrations` needs a run of `makemigrations --check`.
+
 ## The review's findings
 
 **Save every finding,** also those you drop, and later what became of each, by its id. An empty list when there was none:

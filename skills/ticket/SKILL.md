@@ -152,7 +152,7 @@ Read the project's `CLAUDE.md` and README: team rules there win over this skill 
 Discover, then find out:
 
 - **Which repository needs the change,** its base branch (what recent merged PRs target, not only the default branch), and
-  how its CI runs tests and lint.
+  how its CI runs tests and lint: save both now, for the whole suite, as `commands` (the form is in `evidence.md`).
 - **What the team already knows:** if `CLAUDE.md` names a `.tutor-agent/` folder, `git fetch` the repository that holds it, then look over its
   notes, with a `--repo` for that repository and each repository of the project, and its base branch:
 
@@ -286,8 +286,7 @@ Commit first, and again after every fix: a result counts only for the commit it 
 2. **Try to break it:** what a stranger or ordinary user could learn or do, the "other ways in" from step 3, old data, and stock
    protections that no longer run, such as rate limits.
 3. **Tests, lint, migrations,** last, on the commit that was reviewed, in one `openedx:test-run` call, each through `evidence.py run <task folder> <check id> -- <command>`:
-   - the repository's whole test suite the way its CI runs it, with coverage if CI requires it;
-   - its lint (`pre-commit run --files <changed files>` where it is configured);
+   - the two saved `commands`: the whole test suite, and the lint;
    - the extra checks under Checks in `tutor.md`.
 
 **Stage `e2e`,** last, on the final code, for every ticket: check each requirement the way a user would reach it, as
