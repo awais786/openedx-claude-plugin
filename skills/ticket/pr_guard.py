@@ -57,6 +57,8 @@ COMPOSE = {"down", "stop", "rm", "kill", "restart", "up", "pause"}
 DOCKER = {"stop", "rm", "kill", "restart", "pause"}
 ASSIGNED = re.compile(r"([A-Za-z_]\w*)=(.*)", re.S)
 REDIRECT = re.compile(r"\d*(>>?|<)")
+API_OPTIONS = {"-X", "-f", "-F", "-H", "-q", "-t", "-p", "--method", "--field", "--raw-field", "--input", "--header", "--jq", "--template",
+               "--preview", "--hostname", "--cache"}  # of `gh api`, those with a value
 EMPTIES = {"flush", "sqlflush", "reset_db"}
 MAY_MATTER = re.compile(r"\b(git|gh|tutor|docker|docker-compose|migrate|flush|sqlflush|reset_db)\b")
 
@@ -141,23 +143,36 @@ def _git_command(rest):
     return rest
 
 
-def _api_writes(rest):
-    """Does this `gh api` call change something? With a field and no method, it is a POST."""
-    text = " ".join(rest)
-    method = re.search(r"(?:^|\s)(?:-X|--method)[\s=]*(\w+)", text)
-    return method.group(1).upper() not in ("GET", "HEAD") if method else bool(re.search(r"(?:^|\s)(?:-f|-F|--field|--raw-field|--input)", text))
+def _api(rest):
+    """(does this `gh api` call change something, its fields as `name=value`, with `--input` for a body in a file). With a field and no method, it
+    is a POST. Options are read one by one: the text of a comment may have `-X GET` in it."""
+    method, fields, i = "", [], 0
+    while i < len(rest):
+        short = re.fullmatch(r"-i*([XfFHqtp])=?(.*)", rest[i], re.S)
+        name, given, value = ("-" + short.group(1), short.group(2), short.group(2)) if short else rest[i].partition("=")
+        if name in API_OPTIONS and not given:
+            i += 1
+            value = rest[i] if i < len(rest) else ""
+        if name in ("-X", "--method"):
+            method = value.upper()
+        elif name in ("-f", "-F", "--field", "--raw-field"):
+            fields.append(value)
+        elif name == "--input":
+            fields.append(name)
+        i += 1
+    return method not in ("GET", "HEAD") if method else bool(fields), fields
 
 
 def _api_publishes(rest):
     """`gh api` that writes a branch, a file or a new pull request. Reading is not."""
     if "graphql" in rest:
         return any("mutation" in word or "=@" in word or word.startswith("--input") for word in rest)
-    return _api_writes(rest) and any(re.search(r"repos/[^/]+/[^/]+/(pulls/?$|git/|contents/|merges|merge-upstream)", w) for w in rest)
+    return _api(rest)[0] and any(re.search(r"repos/[^/]+/[^/]+/(pulls/?$|git/|contents/|merges|merge-upstream)", w) for w in rest)
 
 
-def _pr_command(rest):
+def _pr_command(rest, group="pr"):
     """What `gh pr` is asked to do, also with options first: "merge" of `pr -R o/r merge 5`. Empty for another command."""
-    rest = rest[rest.index("pr") + 1:] if "pr" in rest else []
+    rest = rest[rest.index(group) + 1:] if group in rest else []
     while rest and rest[0].startswith("-"):
         rest = rest[2:] if rest[0] in ("-R", "--repo") else rest[1:]
     return rest[0] if rest else ""
@@ -386,7 +401,7 @@ def site_problems(command):
         for rest in _after(words, "gh"):
             if _pr_command(rest) == "merge" or "api" in rest and _api_merges(rest):
                 out.append("it merges: a person does that")
-            elif "graphql" in rest and any("=@" in word or word.startswith("--input") for word in rest):
+            elif "graphql" in rest and any(field == "--input" or field.startswith("query=@") for field in _api(rest)[1]):
                 out.append("its query is in a file, so what it does cannot be told: write it in the command")
             elif _finishes(rest):
                 out.append("it approves a pull request, or opens one that is not a draft or makes it ready: a person does that")
@@ -460,8 +475,9 @@ def _finishes(rest):
     if "graphql" in rest:
         return bool(re.search(r"mutation.*(markPullRequestReadyForReview|PullRequestReview\b.*APPROVE)", text, re.S))
     if re.search(r"repos/[^/\s]+/[^/\s]+/pulls/\d+/reviews", text):
-        return _api_writes(rest) and bool(re.search(r"(^|\s)(\S*event=(APPROVE\b|@)|--input)", text))
-    drafts = [word for word in rest if word.startswith("draft=")]
+        writes, fields = _api(rest)
+        return writes and any(field == "--input" or re.match(r"event=(APPROVE\b|@)", field) for field in fields)
+    drafts = [field for field in _api(rest)[1] if field.startswith("draft=")]
     return _api_publishes(rest[rest.index("api") + 1:]) and bool(re.search(r"repos/[^/\s]+/[^/\s]+/pulls/?(\s|$)", text)) and drafts[-1:] != ["draft=true"]
 
 
@@ -471,9 +487,9 @@ def _comments(rest):
     if "api" in rest:
         if "graphql" in rest:
             return bool(re.search(r"mutation.*(Comment|PullRequestReview)", text, re.S))
-        return _api_writes(rest) and bool(re.search(r"repos/\S+/(comments|reviews|replies)\b", text))
-    names = {_pr_command(rest), *(rest[rest.index("issue"):] if "issue" in rest else [])}
-    return bool(names & {"comment", "review"} or names & {"close", "reopen"} and _option(rest, "--comment", "-c"))
+        return _api(rest)[0] and bool(re.search(r"repos/\S+/(comments|reviews|replies)\b", text))
+    name = _pr_command(rest) or _pr_command(rest, "issue")
+    return name in ("comment", "review") or name in ("close", "reopen") and any(re.match(r"--comment(=|$)|-d*c", word) for word in rest)
 
 
 def comment_problems(command, cwd, tasks):
