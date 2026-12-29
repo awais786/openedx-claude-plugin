@@ -9,6 +9,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pr_guard  # noqa: E402
+import real_results  # noqa: E402
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pr_guard.py")
 PLAN = "Plan version: 1\n\nREQ-01 it works\n"
@@ -54,14 +55,12 @@ class Guard(unittest.TestCase):
         git = ["git", "-C", self.worktree, "-c", "user.name=t", "-c", "user.email=t@example.com"]
         subprocess.run([*git, "init", "-q", "-b", "feat/1-x"], check=True)
         subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
-        head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        base = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        head = real_results.commit_a_document(self.worktree)
         self.task = {"ticket": "t", "risk": "low", "author_association": "OWNER", "fork": False, "state": "VERIFYING", "plan_version": 1,
                      "requirements": ["REQ-01"], "sessions": ["s1"],
                      "stages": {name: {"status": "done"} for name in ("build", "check", "e2e")},
-                     "worktree": {"path": self.worktree, "branch": "feat/1-x", "base": head, "head": head}}
-        ok = {"result": "PASS", "evidence": "ran", "head": head}
-        self.results = {"plan_version": 1, "head": head, "requirements": [{"id": "REQ-01", **ok}],
-                        "checks": [{"id": name, **ok} for name in ("unit_tests", "lint", "review", "e2e")]}
+                     "worktree": {"path": self.worktree, "branch": "feat/1-x", "base": base, "head": head, "commits": [head]}}
         self.save("task.json", json.dumps(self.task))
         self.save("plan.md", PLAN)
 
@@ -94,12 +93,12 @@ class Guard(unittest.TestCase):
         git = ["git", "-C", site, "-c", "user.name=t", "-c", "user.email=t@example.com"]
         subprocess.run(["git", "init", "-q", "-b", "feat/1-x", site], check=True)
         subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "site"], check=True)
-        head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
-        task = {**self.task, "worktree": {"path": site, "branch": "feat/1-x", "base": head, "head": head}}
-        results = json.loads(json.dumps(self.results).replace(self.results["head"], head))
-        for name, text in (("task.json", json.dumps(task)), ("plan.md", PLAN), ("verification.json", json.dumps(results))):
+        base = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        head = real_results.commit_a_document(site)
+        task = {**self.task, "worktree": {"path": site, "branch": "feat/1-x", "base": base, "head": head, "commits": [head]}}
+        for name, text in (("task.json", lambda: task), ("plan.md", None), ("verification.json", lambda: real_results.for_documents(folder))):
             with open(os.path.join(folder, name), "w") as f:
-                f.write(text)
+                f.write(json.dumps(text()) if text else PLAN)
         r = self.run_hook(f"git -C {site} push origin feat/1-x")
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         # Still refused: the other ticket's own push, and commands that may reach it.
@@ -113,7 +112,7 @@ class Guard(unittest.TestCase):
             self.assertIn("app-1", r.stderr, command)
 
     def test_a_complete_ticket_is_published(self):
-        self.save("verification.json", json.dumps(self.results))
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         r = self.run_hook("git push", self.worktree)
         self.assertEqual((r.returncode, r.stderr), (0, ""))
 
@@ -122,14 +121,14 @@ class Guard(unittest.TestCase):
         subprocess.run(["git", "-C", self.worktree, "branch", "-m", "review/7"], check=True)
         push = f"git -C {self.worktree} push origin HEAD"
         self.assertEqual(self.run_hook(f"{push}:refs/heads/feat/1-x").returncode, 2)  # no results yet
-        self.save("verification.json", json.dumps(self.results))
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         r = self.run_hook(f"{push}:refs/heads/feat/1-x")
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         for wrong in (push, f"{push}:refs/heads/main", f"{push}:refs/heads/review/7", f"{push}:refs/heads/feat/1-x --force"):
             self.assertEqual(self.run_hook(wrong).returncode, 2, wrong)
 
     def test_a_command_that_also_makes_a_commit_is_not_published(self):
-        self.save("verification.json", json.dumps(self.results))
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         for command in ("git commit --amend -m x && git push", "git pull --rebase origin main && git push", "git merge main && git push",
                         "git checkout -B feat/1-x other && git push", "git switch other && git push", "bash -c 'git commit -am x && git push'",
                         "git commit -F - <<'E'\ndon't\nE\ngit push", "git commit -m \"$(cat <<'E'\ndon't\nE\n)\" && git push",
@@ -143,7 +142,7 @@ class Guard(unittest.TestCase):
             return subprocess.run(["git", "-C", self.worktree, "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
                                   check=True, capture_output=True, text=True).stdout.strip()
         second = os.path.join(self.workspace, "second")
-        git("worktree", "add", "-q", "-b", "own", second)
+        git("worktree", "add", "-q", "-b", "own", second, self.task["worktree"]["base"])
         git("checkout", "-q", "feat/1-x")
         git("commit", "-q", "--allow-empty", "-m", "the ticket's")
         head = git("rev-parse", "HEAD")
@@ -157,7 +156,7 @@ class Guard(unittest.TestCase):
         approval = {"plan_version": 1, "risk": "low", "plan_sha256": pr_guard.check_task.sha256(PLAN), "session_approval": "approved"}
         self.save("task.json", json.dumps({**self.task, "fork": True, "approvals": [approval], "publish_approval": {
             "head": head, "target": "org/app", "fork": "me/app"}}))
-        self.save("verification.json", json.dumps(self.results))
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         push, to = f"git -C {self.worktree} push", f"{head}:refs/heads/feat/1-x"
         create = "gh pr create --draft --repo org/app --head me:feat/1-x"
         for command in (f"{push} https://github.com/me/app.git {to}", f"{push} -q git@github.com:me/app {to}",
@@ -223,7 +222,7 @@ class Guard(unittest.TestCase):
             self.assertEqual(self.run_hook(f"git -C {path} push -u origin a-branch").returncode, code, path)
 
     def test_a_ticket_session_never_merges_or_changes_the_running_site(self):
-        self.save("verification.json", json.dumps(self.results))
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         for command in ("gh pr merge 5 --squash", "gh -R o/r pr merge 5", "gh pr -R o/r merge 5", "gh pr --repo o/r merge 5 --admin",
                         "gh pr -Ro/r merge 5", "tutor k8s delete --yes", "tutor k8s scale lms 0", "tutor k8s apply -f x", "tutor k8s init",
                         "git push origin 'refs/heads/*:refs/heads/*'", "git push origin :", "cat > f <<E\n$(tutor dev stop)\nE",
@@ -279,7 +278,7 @@ class Guard(unittest.TestCase):
             self.assertEqual(self.run_hook("tutor dev launch", session="s1").returncode, 0, state)
 
     def test_a_checked_ticket_is_pushed_only_to_its_own_branch(self):
-        self.save("verification.json", json.dumps(self.results))
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         for session in ("s1", "s2"):
             for push in ("push", "push -u origin HEAD", "push origin feat/1-x", "push origin HEAD:feat/1-x",
                          "push origin HEAD:refs/heads/feat/1-x", "push -q -o ci.skip origin feat/1-x"):
@@ -292,7 +291,7 @@ class Guard(unittest.TestCase):
                 self.assertEqual(self.run_hook(f"git -C {self.worktree} {push}", session=session).returncode, 2, push)
 
     def test_the_branch_may_be_in_a_variable_that_the_command_sets(self):
-        self.save("verification.json", json.dumps(self.results))
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         for command, code in ((f'W={self.workspace}; B=feat/1-x; git -C "$W/.worktrees/app-1" push origin "HEAD:${{B}}"', 0),
                               (f'W={self.worktree}; cd $W && git push origin HEAD', 0),
                               (f"B=main; git -C {self.worktree} push origin HEAD:$B", 2),

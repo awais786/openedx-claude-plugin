@@ -141,7 +141,7 @@ class Stage(unittest.TestCase):
         self.assertEqual(task["state"], "PR_READY")
 
     def test_a_checked_stage_cannot_be_done_without_having_started(self):
-        for name in ("worktree", "build", "pr"):
+        for name in ("worktree", "build", "check", "e2e", "pr"):
             code, out, task = self.run_it("--done", name)
             self.assertEqual((code, task["state"], task.get("stages")), (1, "NEW", None), name)
             self.assertIn("never started", out)

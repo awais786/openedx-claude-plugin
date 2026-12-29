@@ -9,6 +9,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_task  # noqa: E402
+import real_results  # noqa: E402
 
 PLAN = "Plan version: 1\n\nREQ-01 the field takes several courses\nREQ-02 saving stores all\n"
 NONE = "\n## Memory consulted\n\nNone. No note names this part.\n"
@@ -278,7 +279,7 @@ class PullRequest(unittest.TestCase):
                 v = verification()
                 v[place][i] = {"id": name, "result": result, "reason": "why"}
                 self.assertTrue(mentions(check_task.problems(task(), v, "pr"), name), (name, result))
-                waived = task(waivers=[{"check": name, "plan_version": 1, "reason": "developer: fine"}])
+                waived = task(waivers=[{"check": name, "plan_version": 1, "reason": "developer: CI runs it"}])
                 self.assertEqual(check_task.problems(waived, v, "pr"), [], (name, result))
 
     def test_a_failure_cannot_be_waived(self):
@@ -366,6 +367,30 @@ class PullRequest(unittest.TestCase):
         p = check_task.problems(t, verification(), "pr", repo={"head": "aaa111", "new_commits": [], "dirty": True})
         self.assertTrue(mentions(p, "uncommitted"))
 
+    def test_a_placeholder_is_no_evidence_and_no_reason(self):
+        for text in ("x", "ok", ".", "passed", "- - - - -", ["931 passed"], True):
+            v = verification()
+            v["checks"][0]["evidence"] = text
+            self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "unit_tests is PASS without evidence"), text)
+        v = verification()
+        v["checks"][3] = {"id": "e2e", "result": "NOT_RUN"}
+        for reason in (".", "fine", "not needed", None, 1):
+            p = check_task.problems(task(waivers=[{"check": "e2e", "plan_version": 1, "reason": reason}]), v, "pr")
+            self.assertTrue(mentions(p, "the waiver for e2e has no reason") and mentions(p, "check e2e is NOT_RUN"), reason)
+
+    def test_a_skipped_stage_does_not_stand_for_its_results(self):
+        skipped = {"status": "skipped", "reason": "nothing to do here"}
+        for name in ("build", "check"):
+            t = task()
+            t["stages"][name] = skipped
+            self.assertTrue(mentions(check_task.problems(t, verification(), "pr"), f"stage {name} was skipped"), name)
+        t = task(waivers=[{"check": "e2e", "plan_version": 1, "reason": "developer: no Studio change"}])
+        t["stages"]["e2e"] = skipped
+        self.assertTrue(mentions(check_task.problems(t, verification(), "pr"), "e2e is PASS, and its stage was skipped"))
+        v = verification()
+        v["checks"][3] = {"id": "e2e", "result": "NOT_RUN"}
+        self.assertEqual(check_task.problems(t, v, "pr"), [])
+
     def test_pass_needs_evidence(self):
         v = verification({"id": "REQ-01", "result": "PASS"}, {"id": "REQ-02", "result": "PASS", "evidence": "ok"})
         self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "REQ-01"))
@@ -383,10 +408,11 @@ class CommandLine(unittest.TestCase):
         git = ["git", "-C", path, "-c", "user.name=t", "-c", "user.email=t@example.com"]
         subprocess.run(["git", "init", "-q", path], check=True)
         subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
-        head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        base = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        head = real_results.commit_a_document(path)
         results = dict(verification(), head=head)
         results["checks"][2]["head"] = head
-        return task(worktree={"path": path, "base": head, "head": head}), results
+        return task(worktree={"path": path, "base": base, "head": head, "commits": [head]}), results
 
     def run_cli(self, folder, stage):
         r = subprocess.run([sys.executable, "-I", SCRIPT, folder, stage], capture_output=True, text=True)
@@ -429,7 +455,11 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(self.run_cli(d, "build")[0], 0)
             code, out = self.run_cli(d, "pr")
             json.dump(results, open(os.path.join(d, "verification.json"), "w"))
+            without_runs = self.run_cli(d, "pr")
+            json.dump(real_results.for_documents(d), open(os.path.join(d, "verification.json"), "w"))
             self.assertEqual(self.run_cli(d, "pr"), (0, "ok: pr may go on\n"))
+        self.assertEqual(without_runs[0], 1)
+        self.assertIn("names no run", without_runs[1])
         self.assertEqual(code, 1)
         self.assertIn("verification.json", out)
 
