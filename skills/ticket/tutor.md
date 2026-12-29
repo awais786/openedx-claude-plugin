@@ -58,7 +58,8 @@ own test command:
 - if the changed code also runs in Studio (plugin settings or receivers connected for the CMS) and CI only uses LMS
   settings, the tests that cover the change with Studio's settings, reported separately.
 
-Their ids in `verification.json`: `migrations` and `studio_tests`.
+Their ids in `verification.json`: `migrations` and `studio_tests`. The checker asks for `migrations` when a model or a migration changed, and refuses a
+migration in a ticket that is not high risk.
 
 ## End to end
 

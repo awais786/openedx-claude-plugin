@@ -577,6 +577,53 @@ class DocsOnly(unittest.TestCase):
         self.assertTrue(check_task._result_problems("requirement", {"id": "REQ-01", "result": "NOT_APPLICABLE", "reason": "x"},
                                                     set(), True))
 
+    def files(self):
+        head = self.git("rev-parse", "HEAD")
+        return check_task._repo({"worktree": {"path": self.repo, "base": self.base, "head": head}})["files"]
+
+    def test_the_files_of_the_change_are_its_own(self):
+        """Not those that merging the base branch brought in, and not those that were added and taken out again."""
+        main = self.git("symbolic-ref", "--short", "HEAD")
+        self.git("checkout", "-q", "-b", "ticket")
+        self.commit({"app.py": "x = 2\n", "0002_gone.py": ""})
+        self.git("rm", "-q", "0002_gone.py")
+        self.git("commit", "-qm", "c")
+        self.git("checkout", "-q", main)
+        self.commit({"0003_theirs.py": ""})
+        self.git("checkout", "-q", "ticket")
+        self.git("merge", "-q", "--no-edit", main)
+        self.assertEqual(self.files(), ["app.py"])
+
+
+class ChangedFiles(unittest.TestCase):
+    """What the change touches decides what is asked of it, not what the ticket was called."""
+
+    def ask(self, files, extra=(), **over):
+        v = verification()
+        v["checks"] += extra
+        repo = {"head": "aaa111", "new_commits": [], "dirty": False, "files": files}
+        return check_task.problems(over.pop("task", None) or task(**over), v, "pr", repo=repo)
+
+    def test_models_and_migrations_need_the_migrations_check(self):
+        done = {"id": "migrations", "result": "PASS", "evidence": "No changes detected"}
+        for name in ("app/models.py", "app/models/course.py"):
+            self.assertTrue(mentions(self.ask([name]), "check migrations has no result"), name)
+            self.assertEqual(self.ask([name], [done]), [], name)
+            self.assertEqual(self.ask([name], [{"id": "migrations", "result": "NOT_APPLICABLE", "reason": "only a comment changed"}]), [])
+            self.assertTrue(mentions(self.ask([name], [{"id": "migrations", "result": "NOT_RUN"}]), "migrations is NOT_RUN"), name)
+        self.assertTrue(mentions(self.ask(["app/migrations/0002_x.py"], task=high()), "check migrations has no result"))
+
+    def test_a_migration_is_high_risk(self):
+        done = [{"id": "migrations", "result": "PASS", "evidence": "No changes detected"}]
+        for risk in ("low", "medium"):
+            self.assertTrue(mentions(self.ask(["app/migrations/0002_x.py"], done, risk=risk), "is high risk, and the ticket says " + risk))
+        self.assertEqual(self.ask(["app/migrations/0002_x.py"], done, task=high()), [])
+
+    def test_other_files_ask_for_nothing(self):
+        for name in ("app/views.py", "app/migrations/__init__.py", "app/tests/models.py", "src/models.js", "app/data_models.py"):
+            self.assertEqual(self.ask([name]), [], name)
+
+
 class TestMemoryConsulted(unittest.TestCase):
     def ask(self, section, **over):
         given = {"stages": {"plan": {"status": "done", "started_at": "2026-12-26T10:00:00Z"}}, **over}

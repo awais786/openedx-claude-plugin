@@ -53,6 +53,7 @@ verification.json
                        or a waiver for "baseline"
     A requirement of a change to documents only needs just its evidence. The review's findings are in review.json (evidence.py).
     A requirement or required check that is not PASS needs a waiver, with a reason of three words or more. Another check needs one when it is BLOCKED or NOT_RUN.
+    When the commits change a Django model or a migration, the check "migrations" is required too, and a migration needs risk high.
     A FAIL cannot be waived. When the commits change only .md and .rst files, unit_tests and e2e may be NOT_APPLICABLE
     without a waiver: this script looks at the files itself.
 """
@@ -78,6 +79,8 @@ NOT_FOR_DOCS = ("unit_tests", "e2e")
 STOPPED = {"AWAITING_APPROVAL", "BLOCKED", "FAILED", "CANCELLED"}
 FINISHED_FOR_PR = ("build", "check", "e2e")
 OUTCOMES = {"confirmed", "outdated", "contradicted", "unverified", "not applicable"}
+MIGRATION = re.compile(r"(^|/)migrations/\d\w*\.py$")
+MODEL = re.compile(r"(^|/)models(\.py|/.*\.py)$")
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR", "DEVELOPER"}
 
 
@@ -262,6 +265,9 @@ def _task_problems(task, plan, repo, stage):
         if stage == "build" and not _build_started(task):
             out += _memory_problems(plan)
     out += _repo_problems(task, repo, stage)
+    moves = [name for name in (repo or {}).get("files") or [] if MIGRATION.search(name)]
+    if stage == "pr" and moves and risk in ("low", "medium"):
+        out.append(f"{moves[0]} is a migration, which is high risk, and the ticket says {risk}: raise the risk and the plan version, and get it approved")
     if risk == "critical":
         out.append("risk is critical: the critical operation is not run automatically; prepare a proposal for people")
     elif risk == "high":
@@ -337,6 +343,10 @@ def _verification_problems(task, v, repo):
     for cid in REQUIRED_CHECKS:
         if cid not in checks:
             out.append(f"check {cid} has no result in verification.json")
+    data = [name for name in (repo or {}).get("files") or []
+            if (MODEL.search(name) or MIGRATION.search(name)) and not evidence.TEST_FILE.search(name)]
+    if data and "migrations" not in checks:
+        out.append(f"check migrations has no result in verification.json, and {data[0]} changed")
     e2e = next((c.get("result") for c in v.get("checks") or [] if c.get("id") == "e2e"), None)
     if e2e == "PASS" and ((task.get("stages") or {}).get("e2e") or {}).get("status") == "skipped":
         out.append("check e2e is PASS, and its stage was skipped")
@@ -354,7 +364,7 @@ def _verification_problems(task, v, repo):
 def problems(task, verification, stage, plan=None, repo=None):
     """Everything that stops `stage` ("build" or "pr"); an empty list means go on.
     `plan` is the text of plan.md; `repo` is {"head", "new_commits" (None if HEAD is not after the saved head),
-    "all_commits" (since worktree.base, optional), "base_error", "dirty", "docs_only"} or {"error"} for the worktree. Either left out is not checked."""
+    "all_commits" (since worktree.base, optional), "base_error", "dirty", "docs_only", "files" (what the change touches, optional)} or {"error"} for the worktree. Either left out is not checked."""
     if stage not in STAGES:
         return [f"unknown stage {stage!r}: use build or pr"]
     out = _task_problems(task, plan, repo, stage)
@@ -400,20 +410,22 @@ def _repo(task):
         new = None
         if _git(path, "merge-base", "--is-ancestor", saved, head)[0] == 0:
             new = _git(path, "rev-list", "--reverse", f"{saved}..{head}")[1].split()
-        every, base, docs_only = None, wt.get("base"), False
+        every, base, docs_only, own = None, wt.get("base"), False, []
         if isinstance(base, str) and base and _git(path, "merge-base", "--is-ancestor", base, head)[0] == 0:
             # First parents only: merging the base branch brings in its commits, which are nobody's work here.
             every = _git(path, "rev-list", "--first-parent", "--reverse", f"{base}..{head}")[1].split()
             # Without renames, code that became a document still shows as removed code.
             code, names = _git(path, "diff", "--no-renames", "--name-only", "-z", base, head)
             files = [name for name in names.split("\0") if name]
+            log = _git(path, "log", "--first-parent", "--no-merges", "--no-renames", "--name-only", "--format=", "-z", f"{base}..{head}")[1]
+            own = sorted({name.strip("\n") for name in log.split("\0")} & set(files))
             docs_only = code == 0 and bool(files) and all(name.lower().endswith((".md", ".rst")) for name in files)
         # Without looking inside submodules: Git would run commands that their own settings name.
         dirty = bool(_git(path, "status", "--porcelain", "--ignore-submodules=dirty")[1])
     except OSError as e:
         return {"error": f"git did not run: {e}"}
     return {"head": head, "new_commits": new, "all_commits": every, "base_error": bool(base) and every is None,
-            "dirty": dirty, "docs_only": docs_only}
+            "dirty": dirty, "docs_only": docs_only, "files": own}
 
 
 def check(folder, stage):
