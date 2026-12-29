@@ -111,7 +111,9 @@ The servers write links with the running site's ports. Before following a link o
 ### The window
 
 The developer watches: `E2E_SHOW=1` opens a Chrome window, slowed down, that names each check. Always set it, unless the
-developer asked for a hidden run or the machine has no screen. Say in the report which it was.
+developer asked for a hidden run or the machine has no screen. macOS keeps the window behind while the
+developer uses another app: the script then shows a notification, and waits up to 30 seconds for a click on the new Chrome in
+the Dock. Put its last `E2E window` line in the report. Open one window for a run: try out changed checks without `E2E_SHOW`.
 
 ### Studio and LMS pages in the browser
 
@@ -130,7 +132,8 @@ module.exports = async ({ as, lms, studio, check, allow }) => {
       await staff.locator(`input[name=${name}]`).press('Tab');
     }
     const saved = staff.waitForResponse((r) => r.url() === `${studio}/course/` && r.request().method() === 'POST');
-    await staff.getByRole('button', { name: 'Create', exact: true }).click();
+    // Not click(): the list of a known organisation closes on the mouse press, the button moves, and the click misses.
+    await staff.getByRole('button', { name: 'Create', exact: true }).press('Enter');
     assert.equal((await saved).status(), 200);
     return (await (await saved).json()).course_key;  // the evidence
   });
