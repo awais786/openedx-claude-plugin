@@ -111,7 +111,8 @@ What counts as high risk, and how to leave it running: [the ticket workflow](doc
 
 | Limit | Enforced by |
 |---|---|
-| Only you can start the workflow | Claude Code |
+| Only you can start `/openedx:ticket` | Claude Code |
+| Claude may start `/openedx:review` when you ask for a review. It goes on to fix and push only your own pull request | Instructions only. Say "only review" for no changes |
 | The research agent cannot edit, run or post anything | Claude Code: its list of tools |
 | No push or pull request from a ticket's worktree after a failed check, or with a missing one that you did not waive | A hook, on `git push`, `gh pr create` and `gh api` |
 | In a repository you cannot push to, only the approved commit is pushed, to your fork | The same hook |

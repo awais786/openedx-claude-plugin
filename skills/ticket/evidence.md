@@ -1,0 +1,54 @@
+# What the results rest on
+
+The `ticket` skill reads this page before the first test run in step 5, and again in step 6. `<ticket skill>` below is the folder of this page.
+
+## The failing run on the old code
+
+The usual one is made in step 5, before any code is written.
+When a test changes after that, or the code was there first, run it again on the old code, in a checkout of its own that you remove afterwards:
+
+    git -C <repo> worktree add --detach <workspace>/.worktrees/<repo>-<issue>-before <worktree.base>
+    git -C <workspace>/.worktrees/<repo>-<issue>-before checkout <commit with the tests> -- <test files>
+    python3 "<ticket skill>/evidence.py" run <task folder> before --at <that checkout> -- <test command, with that checkout>
+
+## The review's findings
+
+**Save every finding,** also those you drop, and later what became of each, by its id. An empty list when there was none:
+
+    python3 "<ticket skill>/evidence.py" review <task folder> <<'JSON'
+    {"head": "<commit reviewed>", "findings": [{"source": "code review", "file": "<path:line>", "severity": "blocker | major | minor", "finding": "..."},
+     {"id": "F-01", "disposition": "fixed", "commit": "<commit>"},
+     {"id": "F-02", "disposition": "rejected", "reason": "<why it does not hold>", "evidence": "<path:line that shows it>"}]}
+    JSON
+
+`left` is for a minor one that you do not fix, with the reason. A blocker or major that is left needs the developer's waiver for its id.
+
+## verification.json
+
+**Write `verification.json`,** with the plan's `plan_version` and the `head` the checks ran on: a result for every requirement id,
+and for the checks `unit_tests`, `lint`, `review` and `e2e` always, and the extra checks of `tutor.md` when they apply. Each has its evidence
+(what was seen, in words) or its reason, and names the run it rests on, on the final commit:
+
+    {"id": "REQ-01", "result": "PASS", "evidence": "a member pays 90 of 100", "test": "<path in the repository>::<Class>::<name>",
+     "run": "unit_tests-2", "baseline_run": "before-1"}
+    {"id": "unit_tests", "result": "PASS", "evidence": "931 passed", "run": "unit_tests-2"}
+
+A requirement that no test can show has `no_test` with the reason instead of `test`, and a `run` whose log names its id. A test that also passes
+without the change, or cannot run there, proves little: correct it. When that is right, such as for behaviour that must stay the same, say why in
+`baseline_note`. If no requirement has a test that failed without the change, the developer decides, with a waiver for `baseline`.
+
+| Result | Means | The PR |
+|---|---|---|
+| `PASS` | Ran on the final code and succeeded | Goes on |
+| `FAIL` | Ran and failed | Waits for a fix; cannot be waived |
+| `BLOCKED` | Relevant but could not run | Needs a waiver |
+| `NOT_RUN` | Not attempted | Needs a waiver |
+| `NOT_APPLICABLE` | Does not apply | Needs a waiver for a requirement, `unit_tests`, `lint`, `review` and `e2e`; not for `unit_tests` and `e2e` when only `.md` and `.rst` files change, which the checker looks at itself |
+
+For `e2e`, `not_end_to_end` names each requirement that a user cannot see, with the reason: `{"REQ-02": "only a log line, see its unit test"}`. The log
+names all the others.
+
+## Tests that failed before
+
+If a test fails and you suspect it failed before your change, prove it on the commit in `worktree.base`. When those are the only
+failures, `unit_tests` is `PASS` with `failed_before` (the name of each), `baseline` (that commit) and `baseline_run`, and the PR names them.

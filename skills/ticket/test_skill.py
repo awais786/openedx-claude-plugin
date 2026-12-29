@@ -24,7 +24,8 @@ class TestSkill(unittest.TestCase):
             self.assertTrue(text.strip(), name)
 
     def test_the_workflow_explains_what_the_checker_and_the_hook_ask_for(self):
-        page = read("SKILL.md")
+        self.assertIn("${CLAUDE_SKILL_DIR}/evidence.md", read("SKILL.md"))
+        page = read("SKILL.md") + read("evidence.md")
         for word in ("publish_approval", "plan_sha256", "verification.json", "failed_before", "waivers", "save_task.py", "stage.py",
                      "check_memory.py", "evidence.py", "baseline_run", "baseline_note", "no_test", "review.json", "## Memory consulted", "lesson.md", "corrections.md", "- plugin: ", "Plugin problems"):
             self.assertIn(word, page)
@@ -59,6 +60,18 @@ class TestSkill(unittest.TestCase):
         page = read("adopt.md")
         for word in ("isCrossRepository", "review/<number>", "HEAD:refs/heads/<branch>", "never force", "author is the developer"):
             self.assertIn(word, page)
+
+    def test_the_page_does_not_grow(self):
+        """After a compaction only its start is kept: what one step needs goes in a page of its own."""
+        self.assertLess(len(read("SKILL.md").split()), 4250)
+
+    def test_every_field_and_result_the_checker_knows_is_explained(self):
+        page = read("evidence.md")
+        for word in ("not_end_to_end", "no_test", "baseline_note", "baseline_run", "failed_before", *check_task.RESULTS):
+            self.assertIn(f"`{word}`", page)
+
+    def test_a_merged_pull_request_completes_the_ticket(self):
+        self.assertIn("`COMPLETED`", read("SKILL.md").split("**On resume,**")[1].split("\n\nRead the project's")[0])
 
     def test_the_whole_suite_runs_after_the_review(self):
         step = read("SKILL.md").split("**Stage `check`:**")[1].split("**Stage `e2e`,**")[0]

@@ -144,7 +144,7 @@ It also blocks what a run must never do. A ticket's worktree is pushed only to t
 stage until the ticket is `COMPLETED` or `CANCELLED`, the session that runs it cannot merge, push to a main branch or by force, or change the
 running site: `tutor ... launch`, `stop`, `restart` or `do`, `tutor config save`, `docker stop`, `migrate` and the like. The throwaway
 `e2e-` servers, and a Tutor root in a temporary folder, are left alone. When such a command is needed, run it in a terminal of your own.
-Sessions without a ticket are not limited.
+Sessions without a ticket are not limited. The ticket becomes `COMPLETED` when you run it again after its pull request was merged.
 
 ## Clean up
 

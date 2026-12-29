@@ -7,7 +7,8 @@ disable-model-invocation: true
 
 # Ticket to pull request
 
-**After the conversation was compacted,** read `${CLAUDE_SKILL_DIR}/SKILL.md` again before you go on, and `task.json` in the task folder:
+**After the conversation was compacted,** read `${CLAUDE_SKILL_DIR}/SKILL.md` again before you go on, and `task.json` in the task folder, and from step 5 on
+`evidence.md`:
 only the start of this page is kept, so the last steps are missing.
 
 Ticket: $ARGUMENTS
@@ -139,6 +140,8 @@ Look in the code first: do not ask what it can answer. For a smaller gap, choose
 2. If `worktree.path` exists, compare its HEAD with `worktree.head` and look at `git status`. Changes made outside the run:
    show them and ask before going on.
 3. Read the ticket's comments again for answers since the last run. An approval counts only for the current `plan_version`.
+   When `pr` is set, look at `gh pr view <pr> --json state`: for `MERGED`, save `state` as `COMPLETED`, say so and stop. For `CLOSED`, ask
+   whether to go on or to save `CANCELLED`.
 4. Go on from the first stage that is not done. Do not redo finished research or code; say which stages you skip, and why.
 5. When every stage is done, read the review of the pull request. Show what it asks and what you suggest. When `/openedx:review` handed
    over findings to fix, those are the work: do not ask again. For a change in the code start
@@ -252,11 +255,8 @@ that passes them. Match the code around it. A test calls the code that changes: 
 
     python3 "${CLAUDE_SKILL_DIR}/evidence.py" run <task folder> before -- <test command that lists each test, such as pytest -q -rA>
 
-When a test changes after that, or the code was there first, run it again on the old code, in a checkout of its own that you remove afterwards:
-
-    git -C <repo> worktree add --detach <workspace>/.worktrees/<repo>-<issue>-before <worktree.base>
-    git -C <workspace>/.worktrees/<repo>-<issue>-before checkout <commit with the tests> -- <test files>
-    python3 "${CLAUDE_SKILL_DIR}/evidence.py" run <task folder> before --at <that checkout> -- <test command, with that checkout>
+Read `${CLAUDE_SKILL_DIR}/evidence.md` now: how to make that run later, and how to write down findings and results. Its `<ticket skill>` is
+`${CLAUDE_SKILL_DIR}`.
 
 **Run tests against the worktree,** never against the developer's checkout, with the commands under Commands in `tutor.md`.
 
@@ -265,12 +265,11 @@ When a test changes after that, or the code was there first, run it again on the
 - If tests cannot run, say what is missing and ask. Do not go on as if they had passed.
 
 **Run them through the test agent.** Every test, lint and migration command goes to the `openedx:test-run` skill, in one call when
-they are independent: it runs them on Sonnet and returns a short summary, so the long output never fills this conversation.
-Give it the whole `evidence.py run` command, with its path written out, for the failing run and for everything in step 6.
-Pass the worktree path, where it is mounted, the environment `tutor.md` names and
-the exact commands. Check first that each tool they need exists; if `pre-commit` is missing, give `uvx pre-commit run ...`, and
+they are independent: it returns a short summary, so the long output never fills this conversation.
+Pass the worktree path, where it is mounted, the environment `tutor.md` names and the exact commands, each a whole `evidence.py run` with its
+path written out. Check first that each tool they need exists; if `pre-commit` is missing, give `uvx pre-commit run ...`, and
 never ask the agent to install anything. Read its Failures section, fix the code here, and run it again. If the skill cannot
-run, run the commands here with `-q` and keep only the summary and the failures.
+run, run the commands here and keep only the summary and the failures.
 
 ## 6. Check it
 
@@ -281,17 +280,9 @@ Commit first, and again after every fix: a result counts only for the commit it 
 1. **Review:** run the `openedx:review` skill on the branch, saying it is for the ticket workflow, and give it the requirements with the test of
    each: there is no pull request yet to read them from. It may run in the
    background: wait for its findings before you end the stage. Fix blockers and majors that
-   hold, commit, and rerun the tests they touch. Post nothing from it here. Code written after a review is not reviewed: review
-   `<reviewed commit>..HEAD` after any later fix. Record the last commit reviewed as the `head` of the `review` check.
-   **Save every finding,** also those you drop, and later what became of each, by its id. An empty list when there was none:
-
-       python3 "${CLAUDE_SKILL_DIR}/evidence.py" review <task folder> <<'JSON'
-       {"head": "<commit reviewed>", "findings": [{"source": "code review", "file": "<path:line>", "severity": "blocker | major | minor", "finding": "..."},
-        {"id": "F-01", "disposition": "fixed", "commit": "<commit>"},
-        {"id": "F-02", "disposition": "rejected", "reason": "<why it does not hold>", "evidence": "<path:line that shows it>"}]}
-       JSON
-
-   `left` is for a minor one that you do not fix, with the reason. A blocker or major that is left needs the developer's waiver for its id.
+   hold, commit, and rerun the tests they touch. Post nothing from it here. After any later fix, review
+   `<reviewed commit>..HEAD`. Record the last commit reviewed as the `head` of the `review` check.
+   **Save every finding,** also those you drop, with `evidence.py review`, and later what became of each.
 2. **Try to break it:** what a stranger or ordinary user could learn or do, the "other ways in" from step 3, old data, and stock
    protections that no longer run, such as rate limits.
 3. **Tests, lint, migrations,** last, on the commit that was reviewed, in one `openedx:test-run` call, each through `evidence.py run <task folder> <check id> -- <command>`:
@@ -299,42 +290,20 @@ Commit first, and again after every fix: a result counts only for the commit it 
    - its lint (`pre-commit run --files <changed files>` where it is configured);
    - the extra checks under Checks in `tutor.md`.
 
-   When one fails, fix it, review only the fix, and run them again.
-
 **Stage `e2e`,** last, on the final code, for every ticket: check each requirement the way a user would reach it, as
 `tutor.md` says under End to end. It runs in a context of its own: give it the decisions made since the plan, and when it comes back with a
 question, answer it or ask the developer, and run it again. Fix a failed check like a failing test. When
 code changes after `check` or `e2e`, start `check` again, and run both. It is `BLOCKED` when it cannot run, and `NOT_APPLICABLE` when a user can see
 nothing of the change, a README for example.
 
-**Write `verification.json`,** with the plan's `plan_version` and the `head` the checks ran on: a result for every requirement id,
-and for the checks `unit_tests`, `lint`, `review` and `e2e` always, and the extra checks of `tutor.md` when they apply. Each has its evidence
-(what was seen, in words) or its reason, and names the run it rests on, on the final commit:
-
-    {"id": "REQ-01", "result": "PASS", "evidence": "a member pays 90 of 100", "test": "<path in the repository>::<Class>::<name>",
-     "run": "unit_tests-2", "baseline_run": "before-1"}
-    {"id": "unit_tests", "result": "PASS", "evidence": "931 passed", "run": "unit_tests-2"}
-
-A requirement that no test can show has `no_test` with the reason instead of `test`, and a `run` whose log names its id. A test that also passes
-without the change, or cannot run there, proves little: correct it. When that is right, such as for behaviour that must stay the same, say why in
-`baseline_note`. If no requirement has a test that failed without the change, the developer decides, with a waiver for `baseline`.
-
-| Result | Means | The PR |
-|---|---|---|
-| `PASS` | Ran on the final code and succeeded | Goes on |
-| `FAIL` | Ran and failed | Waits for a fix; cannot be waived |
-| `BLOCKED` | Relevant but could not run | Needs a waiver |
-| `NOT_RUN` | Not attempted | Needs a waiver |
-| `NOT_APPLICABLE` | Does not apply | Needs a waiver for a requirement, `unit_tests`, `lint`, `review` and `e2e`; not for `unit_tests` and `e2e` when only `.md` and `.rst` files change, which the checker looks at itself |
-
+**Write `verification.json`** as `evidence.md` says: a result for every requirement and check, with its run on the final commit.
 `build` and `check` are never skipped. If no requirement is `PASS`, there is no pull request, and no waiver changes that.
 
 Ask the developer for all waivers in one question, with the reason for each in their words, and save them in `waivers` with the `plan_version`: a
 new plan needs new waivers.
 
-If a test fails and you suspect it failed before your change, prove it on the commit in `worktree.base`. When those are the only
-failures, `unit_tests` is `PASS` with `failed_before` (the name of each), `baseline` (that commit) and `baseline_run`, and the PR names them. After three failed attempts at the
-same check, stop: report what you tried and what you think is wrong.
+If a test failed before your change too, prove it as `evidence.md` says. After three failed attempts at the same check, stop:
+report what you tried and what you think is wrong.
 
 ## 7. Open the draft pull request
 
