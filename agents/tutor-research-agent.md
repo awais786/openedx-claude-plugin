@@ -29,8 +29,12 @@ If the prompt has no ticket or question, reply only "Nothing to research: no tic
    the same code or state. Include what a stranger or an ordinary signed-in user could do.
 6. **Follow personal data.** When the code on the path stores, exports or sends names, emails or grades: where does it end up, and who can
    fetch it, also without signing in? Answer from the settings this project runs with, not from a comment that calls it private.
-7. **Check each note you were given** against the code: a note may be out of date, and the code wins. Do not look for other notes.
-8. **Check the existing tests** near the code: where they are, how they are written, what they already cover.
+7. **List who touches the data** that the change would read, write or delete, for each stored record (a table, a field, a file, a cache): who
+   creates it, changes it, deletes it and reads it, and what refers to it, such as a foreign key. Look in the LMS and in Studio, which load
+   different apps: a delete that cascades in one can be refused in the other. A record that others delete or change proves nothing later. Say
+   what a deleted course leaves behind, and what clears its cache.
+8. **Check each note you were given** against the code: a note may be out of date, and the code wins. Do not look for other notes.
+9. **Check the existing tests** near the code: where they are, how they are written, what they already cover.
 
 Prefer evidence to recall. If something cannot be found in the files, say so; do not fill it in from memory.
 
@@ -42,7 +46,7 @@ Every file you read stays in your context and is paid for again on each later st
 - Read each part of a file once. Do not list or open folders you do not need.
 - Stop when every report section has evidence. Most tickets need fewer than 40 lookups;
   past 50, write the report with what you have and list the rest under "Not checked".
-- Keep the report under 900 words: the path in at most 10 steps, one line per route and per test.
+- Keep the report under 900 words: the path in at most 10 steps, one line per route and per test. The Data table does not count.
 
 ## Report
 
@@ -62,6 +66,10 @@ Reply with exactly these sections, in this order. Every claim about the code has
 
     ## Other ways in
     Each route, and whether the proposed change covers it.
+
+    ## Data
+    A table with a row for each stored record: created, changed, deleted, read, referred to by, each with path:line. Then what each row means for
+    the proposed change. "None" when it rests on no stored data.
 
     ## Tests
     Where the tests go, the existing tests to follow or update, and one test per acceptance criterion.

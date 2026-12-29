@@ -61,6 +61,18 @@ class TestSkill(unittest.TestCase):
         for word in ("isCrossRepository", "review/<number>", "HEAD:refs/heads/<branch>", "never force", "author is the developer"):
             self.assertIn(word, page)
 
+    def test_a_fix_that_changes_behaviour_is_researched_first(self):
+        """A fix built without it was wrong three times: nobody had looked at who else deletes, reads or refers to the record."""
+        research = read("adopt.md").split("- **Research:**")[1].split("- **Plan:**")[0]
+        self.assertIn("run the `openedx:research` skill", research)
+        self.assertIn("only when", research)
+        agent = read(os.path.join(os.pardir, os.pardir, "agents", "tutor-research-agent.md"))
+        self.assertIn("    ## Data\n", agent)
+        for word in ("creates", "changes", "deletes", "reads", "refers to"):
+            self.assertIn(word, agent.split("**List who touches the data")[1].split("\n8. ")[0])
+        self.assertIn("- **Data:**", read("SKILL.md").split("**Plan.**")[1].split("## 4. ")[0])
+        self.assertIn("`research` when a fix changes behaviour", read("SKILL.md").split("**On resume,**")[1].split("\n\nRead the project's")[0])
+
     def test_a_resumed_ticket_saves_its_session_first(self):
         self.assertIn("stage.py\" <task folder> --session ${CLAUDE_SESSION_ID}", read("SKILL.md").split("**On resume,**")[1].split("2. If")[0])
 
