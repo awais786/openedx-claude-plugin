@@ -1,9 +1,9 @@
 {
-  "description": "A ticket's branch is pushed, or its pull request opened, only when skills/ticket/check_task.py says ok",
+  "description": "A ticket's branch is pushed, or its pull request opened, only when skills/ticket/check_task.py says ok; and its session edits repository files only in a worktree",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Edit|Write|NotebookEdit",
         "hooks": [
           {
             "type": "command",

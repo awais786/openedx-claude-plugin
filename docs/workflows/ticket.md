@@ -148,7 +148,9 @@ stage until the ticket is `COMPLETED` or `CANCELLED`, the session that runs it c
 that is not a draft, push to a main branch or by force, empty a database, or change the running site: `tutor ... launch`, `stop`, `restart` or `do`, `tutor config save`, `docker stop`, `migrate` and the like. The throwaway
 `e2e-` servers, and a Tutor root in a temporary folder, are left alone. When such a command is needed, run it in a terminal of your own.
 On somebody else's project a comment is posted only when you approved its exact text. A session that resumes a ticket is limited from its first step.
-When the hook itself fails, it blocks: without `python3`, no Bash command runs (Claude Code 2.1.295 or later).
+When the hook itself fails, it blocks: without `python3`, no Bash command or edit runs (Claude Code 2.1.295 or later).
+Until then that session also edits files of a repository only under `.worktrees/`, never in the checkouts your site runs. `CLAUDE.md` and
+`.tutor-agent/` are left alone, and a file that a Bash command writes is not seen.
 Sessions without a ticket are not limited. The ticket becomes `COMPLETED` when you run it again after its pull request was merged.
 
 ## Clean up

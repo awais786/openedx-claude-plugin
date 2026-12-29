@@ -359,6 +359,55 @@ class Guard(unittest.TestCase):
             f.write("And this?\n")
         self.assertEqual(self.run_hook(ask, session="s1").returncode, 2)
 
+    def edit(self, path, session="s1", key="file_path"):
+        data = {"cwd": self.workspace, "session_id": session, "tool_input": {key: path}}
+        return subprocess.run([sys.executable, "-B", SCRIPT], input=json.dumps(data), capture_output=True, text=True)
+
+    def test_a_ticket_session_edits_repository_files_only_in_a_worktree(self):
+        subprocess.run(["git", "init", "-q", self.other], check=True)
+        # The site's own checkout, outside the workspace: the ticket's worktree is one of it.
+        site, mine = os.path.join(os.path.dirname(self.workspace), "site"), os.path.join(self.workspace, ".worktrees", "site-2")
+        git = ["git", "-C", site, "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run(["git", "init", "-q", site], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        subprocess.run([*git, "worktree", "add", "-q", "--detach", mine], check=True)
+        self.save("task.json", json.dumps({**self.task, "worktree": {**self.task["worktree"], "path": mine}}))
+        link = os.path.join(self.workspace, "link.py")
+        os.symlink(os.path.join(self.other, "app.py"), link)
+        for path in (os.path.join(self.other, "app.py"), os.path.join(self.other, "new", "folder", "app.py"), os.path.join(site, "app.py"),
+                     os.path.join(mine, "..", "..", "other", "app.py"), "other/app.py", link):
+            r = self.edit(path)
+            self.assertEqual(r.returncode, 2, path)
+            self.assertIn("outside the ticket's worktree", r.stderr)
+            self.assertEqual(self.edit(path, "s2").returncode, 0, path)
+        self.assertEqual(self.edit(os.path.join(self.other, "a.ipynb"), key="notebook_path").returncode, 2)
+        elsewhere = os.path.join(os.path.dirname(self.workspace), "unrelated")
+        subprocess.run(["git", "init", "-q", elsewhere], check=True)
+        for path in (os.path.join(mine, "app.py"), os.path.join(self.worktree, "new", "app.py"), os.path.join(self.folder, "plan.md"),
+                     os.path.join(self.workspace, "notes.md"), os.path.join(self.other, "CLAUDE.md"),
+                     os.path.join(self.other, ".tutor-agent", "memory", "INDEX.md"), os.path.join(elsewhere, "a.py")):
+            r = self.edit(path)
+            self.assertEqual((r.returncode, r.stderr), (0, ""), path)
+
+    def test_before_there_is_a_worktree_and_after_the_ticket(self):
+        subprocess.run(["git", "init", "-q", self.other], check=True)
+        path = os.path.join(self.other, "app.py")
+        self.save("task.json", json.dumps({**self.task, "worktree": {}}))
+        self.assertEqual(self.edit(path).returncode, 2)
+        self.save("task.json", json.dumps({**self.task, "state": "COMPLETED"}))
+        self.assertEqual(self.edit(path).returncode, 0)
+
+    def test_a_workspace_that_is_the_repository_itself(self):
+        subprocess.run(["git", "init", "-q", self.workspace], check=True)
+        self.assertEqual(self.edit(os.path.join(self.workspace, "app.py")).returncode, 2)
+        for path in (os.path.join(self.worktree, "app.py"), os.path.join(self.folder, "plan.md"), os.path.join(self.workspace, "CLAUDE.md")):
+            self.assertEqual(self.edit(path).returncode, 0, path)
+
+    def test_the_hook_sees_every_tool_that_edits(self):
+        with open(os.path.join(os.path.dirname(SCRIPT), os.pardir, os.pardir, "hooks", "hooks.json"), encoding="utf-8") as f:
+            seen = {name for entry in json.load(f)["hooks"]["PreToolUse"] for name in entry["matcher"].split("|")}
+        self.assertEqual(seen, {"Bash", "Edit", "Write", "NotebookEdit"})
+
     def test_input_it_cannot_read_blocks_and_says_so(self):
         for text in ("", "[]", "{}", '{"cwd": 1, "tool_input": {"command": "git push"}}'):
             r = subprocess.run([sys.executable, "-B", SCRIPT], input=text, capture_output=True, text=True)

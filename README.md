@@ -16,7 +16,7 @@ where it goes through your fork.
 | You need | For |
 |---|---|
 | Claude Code, Git, and `gh`, logged in | Every run |
-| Python 3.9 or later, as `python3` | Every Bash command: the plugin checks each one with a small script before it runs |
+| Python 3.9 or later, as `python3` | Every Bash command and file edit: the plugin checks each one with a small script before it runs |
 | Docker and Tutor, with your development site running | Tests and end-to-end checks. They use its databases |
 | An `edx-platform` checkout at your site's release | Research, which only reads it. The first run finds it, or asks |
 | Google Chrome, Node.js and `playwright` | Only when an MFE changes |
@@ -119,13 +119,14 @@ What counts as high risk, and how to leave it running: [the ticket workflow](doc
 | No code before a plan that needs your approval has it | `check_task.py`, which the instructions run |
 | A ticket's branch is the only one its worktree is pushed to, never by force | The same hook |
 | While a session works on a ticket: no merge or approval, only draft pull requests, no push to a main branch or by force, no command that empties a database, no Tutor, Docker or `migrate` command that changes your running site | The same hook |
+| While a session works on a ticket: files of a repository are edited only in a worktree, not in the checkouts your site runs | The same hook, on Claude's edit tools |
 | No comment on somebody else's project before you approved its exact text | The same hook |
 | When the check itself fails, the command does not run | The same hook. When `python3` is missing or it takes too long: Claude Code 2.1.295 or later |
 | No deploy | Instructions only |
 
 **The hook catches a skipped step and a pass without a recorded run, not every way out.** A script runs the tests and keeps the logs, but whether a
 test asks the right question is for you, and Claude records your approvals: read the evidence. It does
-not see a command inside a script or a saved Git alias, one made with another tool (a GitHub MCP server, for example), or a worktree
+not see a file that a Bash command writes, a command inside a script or a saved Git alias, one made with another tool (a GitHub MCP server, for example), or a worktree
 whose task folder was deleted.
 
 **End to end cannot test** a database migration, or the platform's own JavaScript and Sass: it reports those as blocked, and asks for

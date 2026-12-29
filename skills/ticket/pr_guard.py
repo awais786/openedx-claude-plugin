@@ -1,4 +1,4 @@
-"""Claude Code hook, before each Bash command: a ticket's branch is pushed, or its pull request opened, only when
+"""Claude Code hook, before each Bash command and each edit of a file: a ticket's branch is pushed, or its pull request opened, only when
 `check_task.py <task folder> pr` says ok, and a session that runs a ticket never merges, never pushes over other work and never
 changes the running site. Standard library only.
 
@@ -11,12 +11,15 @@ is not a draft; a push that forces, deletes, sends every branch, or goes to a ma
 change the running site; and the ones that empty a database. The end-to-end servers, named `e2e-...`, may be stopped. For a ticket of somebody
 else's project, a comment needs the approval of its exact text, in task.json. A person can still run any of these in a terminal of their own.
 
-It reads the hook's JSON (cwd, session_id, tool_input.command) on standard input. Exit 2 blocks the command and shows the
+Such a session edits the files of a repository only in a worktree: the checkouts are what the running site uses. Notes (.tutor-agent/),
+CLAUDE.md and files outside every repository are left alone. Only the edit tools are seen, not a Bash command that writes a file.
+
+It reads the hook's JSON (cwd, session_id, tool_input.command or file_path) on standard input. Exit 2 blocks the command and shows the
 reason to Claude; exit 0 leaves it to the normal permission prompts. Other commands, and sessions without a ticket, are left alone.
 When this check itself fails, the command is blocked too, and hooks.json has `onFailure` for when it cannot start or takes too long.
 
 It stops a forgotten or skipped check, not someone who wants past it: a command inside a script or a saved Git alias, a tool other
-than Bash, and a worktree whose task folder was deleted are not seen. The approvals in the task folder are still written by Claude, and so
+than Bash and the edit tools, and a worktree whose task folder was deleted are not seen. The approvals in the task folder are still written by Claude, and so
 could the records of evidence.py be.
 """
 
@@ -575,8 +578,42 @@ def main():
         return 2
 
 
+def _inside(path, folder):
+    return path == folder or path.startswith(folder + os.sep)
+
+
+def edits_a_checkout(path, cwd, tasks):
+    """Is this a repository's file outside the worktrees, in the workspace of one of these tickets or in the ticket's own repository?"""
+    path = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
+    if os.path.basename(path) == "CLAUDE.md" or ".tutor-agent" in path.split(os.sep):
+        return False
+    place = os.path.dirname(path)
+    while not os.path.isdir(place):
+        place = os.path.dirname(place)
+    common = _git(place, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if not common:
+        return False
+    known = []
+    for folder, task in tasks.items():
+        workspace = os.path.realpath(os.path.join(folder, *[os.pardir] * 4))  # .tutor-agent/local/tasks/<ticket>
+        known.append((workspace, os.path.realpath((task.get("worktree") or {}).get("path") or os.path.join(workspace, ".worktrees"))))
+    if any(_inside(path, worktree) or _inside(path, os.path.join(workspace, ".worktrees")) for workspace, worktree in known):
+        return False
+    return any(_inside(path, workspace) or os.path.isdir(worktree) and
+               _git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir") == common for workspace, worktree in known)
+
+
 def judge(data):
-    command, cwd, session = data["tool_input"]["command"], data["cwd"], data.get("session_id")
+    given, cwd, session = data["tool_input"], data["cwd"], data.get("session_id")
+    if "command" not in given:
+        path = given["file_path"] if "file_path" in given else given["notebook_path"]
+        if edits_a_checkout(path, cwd, running(cwd, session)):
+            print(f"Not edited: {path} is outside the ticket's worktree, in a checkout that the running site may use. Edit the same file in the worktree.",
+                  "Before there is a worktree, no code is written. Do not write it another way; if this file has to change, ask the developer.",
+                  sep="\n", file=sys.stderr)
+            return 2
+        return 0
+    command = given["command"]
     tasks = running(cwd, session) if MAY_MATTER.search(command) else {}
     if tasks:
         found = site_problems(command) + push_problems(command, cwd) + comment_problems(command, cwd, tasks.values())
