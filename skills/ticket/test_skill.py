@@ -40,6 +40,20 @@ class TestSkill(unittest.TestCase):
         self.assertEqual(set(line.split(" | ")), check_memory.TYPES)
         self.assertIn("## Make a procedure", page)
 
+    def test_the_review_hands_over_to_a_step_that_exists(self):
+        review = read(os.path.join(os.pardir, "review", "SKILL.md"))
+        self.assertIn("${CLAUDE_SKILL_DIR}/../ticket/SKILL.md", review)
+        self.assertIn('"On resume" in its step 2', review)
+        step_2 = read("SKILL.md").split("\n## 2. ")[1].split("\n## 3. ")[0]
+        self.assertIn("**On resume,**", step_2)
+        self.assertIn("`/openedx:review` handed", step_2)
+
+    def test_the_review_goes_on_to_the_fix_without_asking(self):
+        review = read(os.path.join(os.pardir, "review", "SKILL.md"))
+        self.assertIn("go on to step 5 in the same turn, without asking", review)
+        self.assertNotIn("After a yes to fix", review)
+        self.assertIn("Post nothing until the developer says yes", review)
+
     def test_tutors_commands_are_only_in_tutor_md(self):
         page = read("SKILL.md")
         self.assertIn("${CLAUDE_SKILL_DIR}/tutor.md", page)

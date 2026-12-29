@@ -172,7 +172,7 @@ Research and tests run in agents on Sonnet. Plans and code are written in your o
 |---|---|---|
 | `/openedx:issues <owner>/<repo>` | Recommends up to three free issues of an Open edX repository | No |
 | [`/openedx:research <question>`](docs/workflows/research.md) | Answers a question about the code, with `path:line` references | No |
-| [`/openedx:review <PR link>`](docs/workflows/review.md) | Runs Claude Code's `/code-review` at high, and checks the plugin's guidelines | Posts only the findings you pick |
+| [`/openedx:review <PR link>`](docs/workflows/review.md) | Runs Claude Code's `/code-review` at high, and checks the plugin's guidelines | Yes: on a pull request that `/openedx:ticket` made, it fixes what it finds, tests it end to end and pushes to the same pull request. Say "only review" for no changes. Posts only the findings you pick |
 | [`/openedx:e2e <worktree>`](docs/workflows/e2e.md) | Checks a change on a throwaway LMS and Studio | Test data in your dev database, deleted at the end |
 | [`/openedx:dashboard`](docs/workflows/dashboard.md) | A local page of this workspace's sessions and agents | No |
 
