@@ -27,8 +27,9 @@ Then `git fetch origin` in the repository's checkout, and look for two things. A
 - **Define:** `ticket` is the issue it closes, or else the pull request. `pr` is the pull request, `fork` is `false`, and `author_association` is
   `DEVELOPER`: the developer wrote it. The requirements are what its text and its issue say it does, and one for each finding to
   fix. The risk is that of the whole pull request, not only of the fixes.
-- **Research:** skipped, with the reason "the change is written, and the review read it". Look up yourself what a fix needs.
-- **Plan:** short: what the pull request does, each finding with its fix and its test, and `## Memory consulted`. At high risk, ask the
+- **Research:** run the `openedx:research` skill for the fixes, all in one call: each finding, the fix you have in mind, and the stored data it rests
+  on. The review read the change that is written, not the fix that is not. Skipped, with that reason, only when every fix is to text, docs or tests.
+- **Plan:** short: what the pull request does, each finding with its fix and its test, the Data table of the research, and `## Memory consulted`. At high risk, ask the
   developer once, in this session, to approve it, and say in the question that the ticket's reporter is not asked. After the yes, `reporter_answer` is
   "skipped by developer: their own pull request".
 - **Worktree:** from the branch as it is on GitHub, under a local name of its own, because the developer may have the branch checked out:

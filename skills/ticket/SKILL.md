@@ -146,7 +146,7 @@ Look in the code first: do not ask what it can answer. For a smaller gap, choose
 4. Go on from the first stage that is not done. Do not redo finished research or code; say which stages you skip, and why.
 5. When every stage is done, read the review of the pull request. Show what it asks and what you suggest. When `/openedx:review` handed
    over findings to fix, those are the work: do not ask again. For a change in the code start
-   `build` again, or `plan` when it changes the approach, a requirement or the risk. Then steps 6 and 7: the push updates the same
+   `build` again, `research` when a fix changes behaviour, or `plan` when it changes the approach, a requirement or the risk. Then steps 6 and 7: the push updates the same
    pull request. Post an answer only after a yes.
 
 Read the project's `CLAUDE.md` and README: team rules there win over this skill and `tutor.md`. Do what `tutor.md` says under
@@ -172,7 +172,7 @@ under Research, each repository with its path and base branch, and the knowledge
 claims and its files. If the skill cannot run, say so in the plan
 and research here. When its report comes back:
 
-- Read the few `path:line` references the plan rests on yourself (usually three to five), not everything again. Fix or drop
+- Read the few `path:line` references the plan rests on yourself (usually three to five). Fix or drop
   what does not hold. Check the ticket's own claims against the code, and the line behind every knowledge entry the plan uses.
 - Get what you can of its "Not checked" list, such as `git log -- <file>` for the history it names.
 - If a section is missing or mostly guesses, start the agent again with what was missing.
@@ -185,6 +185,7 @@ requirements by id, and says:
 - **Change:** repository and files, and why there. Follow the Research section of `tutor.md` on where a change belongs.
 - **Other ways in:** every other view, API, task, admin page or form that reaches the same code, and what your change does
   there. Include what a stranger or an ordinary signed-in user could do with it.
+- **Data:** the report's table, and what the change does about each row.
 - **Tests** for each requirement.
 - **Assumptions** you made where the ticket is silent.
 - **Memory consulted,** under the heading `## Memory consulted`. The checker refuses to go on without it. A row for each entry you
@@ -238,8 +239,8 @@ Go on only when `stage.py --done plan --start worktree` starts it: the checker m
     git -C <repo> fetch origin <base>
     git -C <repo> worktree add --no-track -b <type>/<issue>-<short-name> <workspace>/.worktrees/<repo>-<issue> origin/<base>
 
-Follow the repository's own branch naming. If the branch already exists, show what is on it and ask. Keep to the `.worktrees/`
-folder: next to the repositories, people would take the copy for the real one. If `.worktrees/` is not in the workspace's
+Follow the repository's own branch naming. If the branch already exists, show what is on it and ask. Keep to
+`.worktrees/`: elsewhere, people take the copy for the real one. If `.worktrees/` is not in the workspace's
 `.gitignore`, do not edit it: tell the developer the line to add.
 
 Save `worktree`: path, branch, `base` (the commit it starts from, `git rev-parse HEAD`, not a branch name), `head` (the same commit
@@ -263,7 +264,7 @@ Read `${CLAUDE_SKILL_DIR}/evidence.md` now: how to make that run later, and how 
 
 - Before the first run, prove that the tests see the change: in a container, `sha256sum` of a changed file must equal the
   worktree's.
-- If tests cannot run, say what is missing and ask. Do not go on as if they had passed.
+- If tests cannot run, say what is missing and ask.
 
 **Run them through the test agent.** Every test, lint and migration command goes to the `openedx:test-run` skill, in one call when
 they are independent: it returns a short summary, so the long output never fills this conversation.
