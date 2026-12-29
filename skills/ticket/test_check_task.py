@@ -635,7 +635,7 @@ class ChangedFiles(unittest.TestCase):
         self.assertEqual(self.ask(["app/migrations/0002_x.py"], done, task=high()), [])
 
     def test_other_files_ask_for_nothing(self):
-        for name in ("app/views.py", "app/migrations/__init__.py", "app/tests/models.py", "src/models.js", "app/data_models.py"):
+        for name in ("app/views.py", "app/migrations/__init__.py", "app/tests/models.py", "tests/test_app/migrations/0001_initial.py", "src/models.js", "app/data_models.py"):
             self.assertEqual(self.ask([name]), [], name)
 
 

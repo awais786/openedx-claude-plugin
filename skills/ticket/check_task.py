@@ -276,7 +276,7 @@ def _task_problems(task, plan, repo, stage):
         if stage == "build" and not _build_started(task):
             out += _memory_problems(plan)
     out += _repo_problems(task, repo, stage)
-    moves = [name for name in (repo or {}).get("files") or [] if MIGRATION.search(name)]
+    moves = [name for name in (repo or {}).get("files") or [] if MIGRATION.search(name) and not evidence.TEST_FILE.search(name)]
     if stage == "pr" and moves and risk in ("low", "medium"):
         out.append(f"{moves[0]} is a migration, which is high risk, and the ticket says {risk}: raise the risk and the plan version, and get it approved")
     if risk == "critical":
