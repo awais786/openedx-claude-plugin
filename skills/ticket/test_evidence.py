@@ -159,7 +159,7 @@ class Claims(Case):
             change(os.path.join(self.ticket.folder, "runs", rid + ".log"))
             self.unit["run"] = rid
             self.refused(text)
-        for rid in ("never-1", None, "../task", ["x"]):
+        for rid in ("never-1", None, "../task", {"x": 1}, [["x"]]):
             self.unit["run"] = rid
             self.refused("run it again" if rid == "never-1" else "names no run")
 
@@ -302,29 +302,74 @@ class Claims(Case):
 
 
 class Commands(unittest.TestCase):
+    INSIDE = ["tutor", "dev", "run", "--rm", "-v", "/w:/mnt/app", "lms", "bash", "-c"]
+
     def ran(self, saved, *command, files=()):
         return evidence.not_run(saved, list(command), files)
 
     def test_the_way_it_is_started_does_not_matter(self):
-        inside = ["tutor", "dev", "run", "--rm", "-v", "/w:/mnt/app", "lms", "bash", "-c"]
-        for command in (["pytest", "--cov"], ["python", "-m", "pytest", "--cov", "-q", "-rA", "-p", "no:cacheprovider"],
-                        [*inside, "cd /mnt/app && pytest --cov -rA 2>&1"], [*inside, "pytest --cov && coverage report"],
-                        [*inside, "pip check; pytest --cov"]):
+        for command in (["pytest", "--cov"], ["python", "-Wd", "-m", "pytest", "--cov", "-q", "-rA", "-p", "no:cacheprovider"], ["/w/venv/bin/pytest", "--cov"],
+                        ["uv", "run", "--with", "x", "pytest", "--cov"], ["env", "A=1", "coverage", "run", "-m", "pytest", "--cov"],
+                        ["docker", "compose", "exec", "-T", "lms", "pytest", "--cov"], ["bash", "-lc", "set -e && pip install -e . && pytest --cov"],
+                        [*self.INSIDE, "cd /mnt/app && export A=b && DJANGO_SETTINGS_MODULE=x python -m pytest --cov --cov-report=xml -rA 2>&1"]):
             self.assertIsNone(self.ran("pytest --cov", *command), command)
-        self.assertIsNone(self.ran("make lint && make test", "bash", "-c", "make lint && make test"))
+        for saved, command in (("make test", ["make", "test"]), ("make test", ["make", "-C", "/w/app", "test"]), ("npm test", ["npm", "--prefix", "/w/app", "test"]), ("npm test", ["npm", "test", "--", "--verbose"]), ("cd frontend && npm test", ["bash", "-c", "cd /w/frontend && npm test"]),
+                               ("cd frontend && npm test", ["npm", "test"]), ("python -Wd -m pytest -m 'not slow'", ["python", "-Wd", "-m", "pytest", "-m", "not slow", "-rA"])):
+            self.assertIsNone(self.ran(saved, *command), command)
 
     def test_less_than_it_or_a_hidden_failure_does(self):
         for command in (["pytest"], ["pytest", "--cov", "tests/test_x.py"], ["pytest", "--cov", "-k", "x"], ["pytest", "--cov", "--ignore=tests/slow"],
-                        ["pytest", "--cov", "--co"], ["echo", "pytest", "--cov"], ["bash", "-c", "echo pytest --cov"],
-                        ["bash", "-c", "pytest --cov || true"], ["bash", "-c", "pytest --cov; true"], ["bash", "-c", "pytest --cov | tail"],
-                        ["bash", "-c", "pytest --cov &"], ["bash", "-c", "pytest --cov 'x"], ["git", "commit", "-m", "pytest --cov"]):
+                        ["pytest", "--cov", "--co"], ["pytest", "--cov", "-x"], ["pytest", "--cov", "--cov-fail-under=0"], ["pytest", "--cov", "--cov-config=x"], ["pytest", "--cov", "--no-cov"],
+                        ["echo", "pytest", "--cov"], ["python", "-c", "x", "pytest", "--cov"], ["git", "commit", "-m", "pytest --cov"], ["echo", "bash", "-c", "pytest --cov"],
+                        ["env", "PYTEST_ADDOPTS=-k x", "pytest", "--cov"], ["docker", "run", "-e", "PYTEST_ADDOPTS=-k x", "i", "pytest", "--cov"]):
             self.assertTrue(self.ran("pytest --cov", *command), command)
-        self.assertTrue(self.ran("make lint && make test", "make", "test"))
+        for script in ("echo pytest --cov", "pytest --cov || true", "pytest --cov; true", "pytest --cov | tail", "pytest --cov &", "pytest --cov 'x", "! pytest --cov",
+                       "true || pytest --cov", "exit 0 && pytest --cov", "npm test && pytest --cov", "pytest --cov && npm test", "pytest --cov\ntrue",
+                       "if pytest --cov; then true; fi", "export PYTEST_ADDOPTS='-k x' && pytest --cov", "PYTEST_ADDOPTS='-k x' pytest --cov", "(pytest --cov) || true"):
+            self.assertTrue(self.ran("pytest --cov", "bash", "-c", script), script)
+            self.assertTrue(self.ran("pytest --cov", *self.INSIDE, script), script)
+        for command in (["cat", "make", "lint"], ["make", "-n", "make", "lint"], ["make", "lint", "-n"], ["make", "lint", "-v"], ["bash", "-c", "true || make lint"], ["grep", "make", "lint"]):
+            self.assertTrue(self.ran("make lint", *command), command)
 
     def test_lint_on_the_changed_files_names_them_all(self):
         saved, files = "pre-commit run --files <changed files>", ["app/a.py", "app/b.py"]
         self.assertIsNone(self.ran(saved, "uvx", "pre-commit", "run", "--files", "app/a.py", "/mnt/app/app/b.py", files=files))
         self.assertIn("app/b.py", self.ran(saved, "pre-commit", "run", "--files", "app/a.py", files=files))
+        files = ["setup.py", "plugins/x/setup.py"]
+        self.assertIn("without setup.py", self.ran(saved, "pre-commit", "run", "--files", "plugins/x/setup.py", files=files))
+        self.assertIsNone(self.ran(saved, "pre-commit", "run", "--files", *files, files=files))
+
+    def test_lint_that_reads_only_some_kinds_of_files(self):
+        files = ["app/a.py", "CHANGELOG.rst", "src/b.jsx"]
+        self.assertIsNone(self.ran("ruff check <changed .py files>", "ruff", "check", "app/a.py", files=files))
+        self.assertIsNone(self.ran("eslint <changed .js .jsx files>", "npx", "eslint", "src/b.jsx", files=files))
+        self.assertIn("app/a.py", self.ran("ruff check <changed .py files>", "ruff", "check", "setup.py", files=files))
+        self.assertIn("--exit-zero", self.ran("ruff check <changed .py files>", "ruff", "check", "--exit-zero", "app/a.py", files=files))
+
+
+class Suites(unittest.TestCase):
+    """A repository with two suites: each is a run of its own."""
+
+    def test_each_command_has_its_own_run(self):
+        with tempfile.TemporaryDirectory() as root:
+            old = "import unittest\n\n\nclass Old(unittest.TestCase):\n    def test_old(self):\n        self.fail()\n"
+            t = Ticket(root, before={"more/__init__.py": "", "more/test_more.py": old.replace("self.fail()", "pass"), "tests/test_old.py": old})
+            python, unit = " ".join(UNIT[:-1]), t.results["checks"][0]
+            one, two = f"{python} discover -s tests -t .", f"{python} discover -s more -t ."
+            saved = {"commands": {**t.task["commands"], "unit_tests": {"run": [one, two], "source": "app/shop.py:1"}}}
+            first, second = (t.run("unit_tests", [*command.split(), "-v"]) for command in (one, two))
+            known = {"failed_before": ["tests/test_old.py::Old::test_old"], "baseline": t.base, "baseline_run": t.before}
+            unit.update(run=[first, second], **known)
+            self.assertEqual(t.problems(**saved), "")
+            out = t.cli("report", t.folder).stdout
+            self.assertTrue(f"{one.split('-m')[1]} -v`" in out and f"{two.split('-m')[1]} -v`" in out, out)
+            both = t.run("unit_tests", ["bash", "-c", f"{one} -v && {two} -v"])
+            for runs, text in (([first], f"did not run `{two}`"), (first, f"did not run `{two}`"), ([both], "could hide a failure"), ([], "names no run"), ([first, "x-1"], "names run x-1")):
+                unit["run"] = runs
+                self.assertIn(text, t.problems(**saved), runs)
+            unit["run"] = [first, second]
+            saved["commands"]["unit_tests"]["run"] = f"{one} && {two}"
+            self.assertIn("give a list", t.problems(**saved))
 
 
 class Commits(unittest.TestCase):

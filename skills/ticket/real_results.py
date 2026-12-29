@@ -7,7 +7,7 @@ import subprocess
 import evidence
 
 
-COMMANDS = {"lint": {"run": "diff --check HEAD~1 HEAD", "source": "no CI in this repository"}}
+COMMANDS = {"lint": {"run": "git diff --check HEAD~1 HEAD", "source": "no CI in this repository"}}
 
 
 def commit_a_document(path):

@@ -30,7 +30,8 @@ task.json
     worktree       optional {"path", "branch", "base", "head", "commits"}: base is the commit the run started from, head
                    the commit saved at the last step, commits the ones this run made
     commands       {"unit_tests" | "lint": {"run": "<the repository's own command, for the whole suite>", "source": "<file>:<line> of its CI, or
-                   why there is none"}}. A PASS of that check must rest on a run of it. `<changed files>` at the end of `run` stands for them
+                   why there is none"}}. `run` is one command, or a list. A PASS of that check must rest on a run of each. At its end, `<changed files>`,
+                   or `<changed .py files>` for some kinds, stands for them
     comment_approvals  for somebody else's project, [{"sha256": "<of the file with the comment's text>", "at": "<time>"}], what the developer approved
     sessions       optional [session id], the Claude Code sessions that worked on the ticket (ladder.py)
     cost           optional {"<stage>": <task_cost.py output for that stage>}
@@ -50,7 +51,7 @@ verification.json
                    nothing else fails, unit_tests is PASS with "failed_before": ["<test>", ...] and "baseline": the
                    commit they were seen to fail on, which must be worktree.base
     What a PASS rests on, in the same entry; evidence.py makes the runs, and holds them against the commit:
-        run            the id of a run on `head`. For e2e, and a requirement without a test, it may be an attached log
+        run            the id of a run on `head`, or for a check a list of them. For e2e, and a requirement without a test, it may be an attached log
         test           a requirement's test, "<path in the repository>::<name>", which passed in `run`; or no_test, why there is none
         baseline_run   the run in which that test failed on worktree.base, with only test files added; also for failed_before
         baseline_note  why the test passes, or cannot run, without the change. At least one requirement needs a real failure there,
@@ -119,7 +120,8 @@ def _types(task):
         elif name == "waivers" and not all(isinstance(w.get("check", ""), str) for w in task.get(name, [])):
             out.append("task.json: a waiver's check must be one id")
     commands = task.get("commands", {})
-    if not isinstance(commands, dict) or not all(isinstance(v, dict) and isinstance(v.get("run", ""), str) for v in commands.values()):
+    if not isinstance(commands, dict) or not all(isinstance(v, dict) and isinstance(v.get("run", ""), (str, list)) and
+                                                all(isinstance(one, str) for one in v.get("run", "")) for v in commands.values()):
         out.append('task.json: commands must be {"unit_tests" or "lint": {"run": "...", "source": "..."}}')
     reqs = task.get("requirements", [])
     if not (isinstance(reqs, list) and all(isinstance(r, str) for r in reqs)):

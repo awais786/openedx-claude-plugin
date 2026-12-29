@@ -242,7 +242,7 @@ class PullRequest(unittest.TestCase):
         self.assertEqual(check_task.problems(task(risk="low", highest_risk="medium"), verification(), "pr"), [])
 
     def test_commands_are_text(self):
-        for wrong in (["pytest"], {"lint": "pytest"}, {"lint": {"run": 1}}):
+        for wrong in (["pytest"], {"lint": "pytest"}, {"lint": {"run": 1}}, {"lint": {"run": ["make lint", 1]}}):
             self.assertTrue(mentions(check_task.problems(task(commands=wrong), verification(), "pr"), "commands must be"), wrong)
 
     def test_all_passing_may_open_a_pr(self):
