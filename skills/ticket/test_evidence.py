@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -276,6 +277,33 @@ class Claims(Case):
     def commands(self, **over):
         return {**self.ticket.task["commands"], **over}
 
+    def test_a_linter_for_files_that_did_not_change_is_not_needed(self):
+        lint = {"run": ["git diff --check HEAD~1", "eslint <changed .js files>"], "source": "app/shop.py:1"}
+        self.assertEqual(self.ticket.problems(self.results, commands=self.commands(lint=lint)), "")
+        self.refused("none for the files that changed", commands=self.commands(lint={**lint, "run": "eslint <changed .js files>"}))
+
+    def test_one_run_is_not_two_commands(self):
+        lint = {"run": ["git diff --check HEAD~1", "git diff --check HEAD~1"], "source": "app/shop.py:1"}
+        self.refused("did not run", commands=self.commands(lint=lint))
+
+    def test_a_command_of_several_lines_is_not_its_output(self):
+        self.requirement.pop("test")
+        self.requirement.update(no_test="only a page shows it", run=self.ticket.run("e2e", ["bash", "-c", "echo fine\n# REQ-01"]))
+        self.refused("is not named in the log")
+
+    def test_the_end_to_end_logs_are_read_together(self):
+        self.results["requirements"].append({**self.requirement, "id": "REQ-02"})
+        path, plan = os.path.join(self.temp, "second.log"), os.path.join(self.ticket.folder, "plan.md")
+        with open(path, "w") as f:
+            f.write("REQ-02 GET /log: 200\n")
+        with open(plan) as f:
+            text = f.read()
+        self.addCleanup(lambda: open(plan, "w").write(text))
+        with open(plan, "a") as f:
+            f.write("REQ-02 it is logged\n")
+        self.e2e["run"] = [self.e2e["run"], evidence.record(self.ticket.folder, "e2e", log=path)["id"]]
+        self.assertEqual(self.ticket.problems(self.results, requirements=["REQ-01", "REQ-02"]), "")
+
     def test_a_part_of_the_suite_is_not_the_suite(self):
         part = self.ticket.run("unit_tests", [*UNIT, "tests.test_price.Price.test_a_member_pays_less"])
         self.results["checks"][0]["run"] = part
@@ -314,8 +342,17 @@ class Commands(unittest.TestCase):
                         [*self.INSIDE, "cd /mnt/app && export A=b && DJANGO_SETTINGS_MODULE=x python -m pytest --cov --cov-report=xml -rA 2>&1"]):
             self.assertIsNone(self.ran("pytest --cov", *command), command)
         for saved, command in (("make test", ["make", "test"]), ("make test", ["make", "-C", "/w/app", "test"]), ("npm test", ["npm", "--prefix", "/w/app", "test"]), ("npm test", ["npm", "test", "--", "--verbose"]), ("cd frontend && npm test", ["bash", "-c", "cd /w/frontend && npm test"]),
-                               ("cd frontend && npm test", ["npm", "test"]), ("python -Wd -m pytest -m 'not slow'", ["python", "-Wd", "-m", "pytest", "-m", "not slow", "-rA"])):
+                               ("python -Wd -m pytest -m 'not slow'", ["python", "-Wd", "-m", "pytest", "-m", "not slow", "-rA"])):
             self.assertIsNone(self.ran(saved, *command), command)
+
+    def test_the_folder_counts(self):
+        for saved, right, wrong in (("cd admin && npm test", ["npm", "--prefix", "/w/admin", "test"], ["npm", "--prefix", "/w/web", "test"]),
+                                    ("cd admin && npm test", ["bash", "-c", "cd /w && cd admin && npm test"], ["npm", "test"]),
+                                    ("npm --prefix admin test", ["docker", "run", "-w", "/w/admin", "i", "npm", "test"], ["docker", "run", "-w", "/w/web", "i", "npm", "test"]),
+                                    ("web/run.sh", ["/w/web/run.sh"], ["/w/admin/run.sh"])):
+            self.assertIsNone(self.ran(saved, *right), right)
+            self.assertTrue(self.ran(saved, *wrong), wrong)
+        self.assertIsNone(evidence.not_run("cd admin && npm test", ["npm", "test"], [], cwd="/w/admin"))
 
     def test_less_than_it_or_a_hidden_failure_does(self):
         for command in (["pytest"], ["pytest", "--cov", "tests/test_x.py"], ["pytest", "--cov", "-k", "x"], ["pytest", "--cov", "--ignore=tests/slow"],
@@ -338,6 +375,13 @@ class Commands(unittest.TestCase):
         files = ["setup.py", "plugins/x/setup.py"]
         self.assertIn("without setup.py", self.ran(saved, "pre-commit", "run", "--files", "plugins/x/setup.py", files=files))
         self.assertIsNone(self.ran(saved, "pre-commit", "run", "--files", *files, files=files))
+
+    def test_lint_on_a_file_of_the_same_name(self):
+        every = {"setup.py", "plugins/x/setup.py"}
+        for named, changed, fine in ((["setup.py"], ["plugins/x/setup.py"], False), (["/mnt/app/plugins/x/setup.py"], ["setup.py", "plugins/x/setup.py"], False),
+                                     (["/mnt/app/plugins/x/setup.py"], ["plugins/x/setup.py"], True), (["/mnt/app/setup.py"], ["setup.py"], True)):
+            wrong = evidence.not_run("ruff check <changed files>", ["ruff", "check", *named], changed, known=every)
+            self.assertEqual(wrong is None, fine, named)
 
     def test_lint_that_reads_only_some_kinds_of_files(self):
         files = ["app/a.py", "CHANGELOG.rst", "src/b.jsx"]
@@ -475,6 +519,14 @@ class Commits(unittest.TestCase):
         unit["failed_before"].append("tests/test_old.py::Old::test_nobody_pays_less_than_total")
         self.assertIn("test_nobody_pays_less_than_total did not fail in baseline before-1", t.problems())
 
+    def test_many_old_failures_are_compared_quickly(self):
+        """The hook has 60 seconds, and listing the platform's files takes a while."""
+        t = Ticket(self.root)
+        proof, names = evidence._Proof(t.folder, t.task), [f"tests/test_price.py::Price::test_{n}" for n in range(40)]
+        with mock.patch.object(evidence, "_git", wraps=evidence._git) as git:
+            proof._new_failures({"failed_before": names}, {"id": "x", "exit": 1, "command": ["pytest"], "cwd": "/"}, "\n".join("FAILED " + n for n in names))
+        self.assertLess(git.call_count, 5)
+
     def test_two_test_files_of_the_same_name(self):
         """The one that ran is the root's; the one that is claimed is the app's."""
         test = GOOD.replace("Price(", "Same(")
@@ -561,6 +613,12 @@ class Findings(Case):
         self.keep({"findings": [{"id": "F-01", "disposition": "fixed", "reason": "the section now names the migration"}]})
         self.assertEqual(self.ticket.problems(self.results), "")
 
+    def test_a_code_file_that_is_called_pr_is_not_the_text(self):
+        for n, name in enumerate(("pr/views.py:10", "pr.py", "pr-tools/a.py:3"), 1):
+            self.keep({"head": self.ticket.head, "findings": [{**self.NEW, "file": name}]})
+            self.keep({"findings": [{"id": f"F-{n:02}", "disposition": "fixed", "reason": "corrected the check there"}]})
+            self.refused(f"F-{n:02} (major, {name}) is fixed, and None is not a commit")
+
     def test_a_finding_is_rejected_with_the_platforms_code_or_the_developers_yes(self):
         self.keep({"head": self.ticket.head, "findings": [self.NEW]})
         platform = os.path.join(self.temp, "views.py")
@@ -627,6 +685,26 @@ class Logs(unittest.TestCase):
               "FAILED tests/a/test_x.py::C::test_y\nFAILED tests/a/test_x.py::C::test_other"
         self.assertEqual(evidence.outcome(log, self.TEST), "error")
         self.assertEqual(evidence.outcome(log, "tests/a/test_x.py::C::test_other"), "failed")
+
+    def test_two_tests_of_one_name_in_two_files(self):
+        def section(folder, line, kind):
+            return f"___ C.test_y ___\n>   x\nE   {line}\n\ntests/{folder}/test_x.py:3: {kind}\n"
+        log = "=== FAILURES ===\n" + section("b", "assert 1 == 2", "AssertionError") + section("a", "ImportError: z", "ImportError") + \
+            "=== short ===\nFAILED tests/b/test_x.py::C::test_y\nFAILED tests/a/test_x.py::C::test_y"
+        self.assertEqual([evidence.outcome(log, f"tests/{folder}/test_x.py::C::test_y") for folder in "ab"], ["error", "failed"])
+
+    def test_a_path_that_fits_two_files_shows_neither_without_its_folder(self):
+        log, known = "PASS src/App.test.jsx\n  App\n    ✓ renders (3 ms)\n", {"web/src/App.test.jsx", "admin/src/App.test.jsx"}
+        for folder, expected in (("", (None, None)), ("/w/admin", (None, "passed")), ("/w/app", (None, None))):
+            self.assertEqual(tuple(evidence.outcome(log, f"{one}/src/App.test.jsx::App::renders", known, folder) for one in ("web", "admin")), expected)
+
+    def test_what_is_logged_after_a_result_is_not_the_result(self):
+        log = "test_a (t.C.test_a) ... ok\nERROR:root:cannot reach cache\ntest_b (t.C.test_b) ... ok\n"
+        self.assertEqual(evidence.outcome(log, "t.py::C::test_a"), "passed")
+
+    def test_a_crash_in_an_async_set_up(self):
+        log = "ERROR: test_a (t.C.test_a)\n-----\nTraceback (most recent call last):\n  File \"t.py\", line 3, in asyncSetUp\n    {}['x']\nKeyError: 'x'\n\n----------\nRan 1 test in 0.1s\n"
+        self.assertEqual(evidence.outcome(log, "t.py::C::test_a"), "error")
 
     def test_unittest_as_it_really_prints(self):
         code = "import sys, unittest\n\n\nclass C(unittest.TestCase):\n" + "".join(f"    def test_{name}(self):\n{body}\n" for name, body in (

@@ -209,15 +209,34 @@ def save_review(folder, change):
 # Reading a log
 
 
-def _same_file(seen, name, known=()):
-    """Is the path in a log or a command this file of the repository? It may be named from the root of the disk, from another folder
-    (`../../mnt/app/tests/test_x.py`), or from a folder inside the repository, unless that is another of its files (`known`)."""
-    short, full = ([part for part in path.split("/") if part not in ("", ".", "..")] for path in (seen, name))
-    if short == full or not short or "/".join(short) in known:
-        return bool(short) and short == full
-    if len(short) < len(full):
-        return full[-len(short):] == short
-    return seen.startswith(("/", "../")) and short[-len(full):] == full
+def _parts(path):
+    return [part for part in path.split("/") if part not in ("", ".", "..")]
+
+
+def _ends(path, end):
+    return not end or path[-len(end):] == end
+
+
+def _file_of(seen, known, folder=""):
+    """Which of the repository's files a path in a log or a command names, or None when that is not certain. It may be named from the root of the
+    disk, from another folder (`../../mnt/app/tests/test_x.py`), or from a folder inside the repository, best the one the command ran in."""
+    short = _parts(seen)
+    if not short:
+        return None
+    files = {name: _parts(name) for name in known if name.endswith(short[-1])}
+    if seen.startswith(("/", "../")):
+        fits = [name for name, parts in files.items() if _ends(short, parts)]
+        if fits:
+            return max(fits, key=len)
+    longer = [name for name, parts in files.items() if len(parts) > len(short) and _ends(parts, short)]
+    here = [name for name in longer if _ends(_parts(folder), files[name][:-len(short)])]
+    if "/".join(short) in files:
+        return None if here else "/".join(short)
+    return max(here, key=len) if here else longer[0] if len(longer) == 1 else None
+
+
+def _same_file(seen, name, known=(), folder=""):
+    return _file_of(seen, {*known, name}, folder) == name
 
 
 def _unittest_name(method, where):
@@ -227,22 +246,25 @@ def _unittest_name(method, where):
     return "/".join(parts[:-1]) + f".py::{parts[-1]}::{method}"
 
 
-def _same_test(seen, test, known=()):
+def _same_test(seen, test, known=(), folder=""):
     (file, _, name), (other_file, _, other_name) = seen.partition("::"), test.partition("::")
-    return name == other_name and _same_file(file, other_file, known)
+    return name == other_name and _same_file(file, other_file, known, folder)
 
 
-def _pytest_failure(log, name, reason):
-    """What a FAILED of pytest means. Its reason is cut off when the line is wider than the terminal: then the traceback has it."""
+def _pytest_failure(log, name, reason, same):
+    """What a FAILED of pytest means. Its reason is cut off when the line is wider than the terminal: then the traceback has it, under a title
+    that does not name the file. `same` tells whether a path is the test's file."""
     kind = re.match(r"\s+- ([\w.]*(?:Error|Exception|Failure|Timeout)|assert\b)", reason)
-    if not kind:
-        title = re.escape(name.replace("::", "."))
-        section = re.search(rf"^_+ {title}(?:\[.*?\])? _+$(.*?)(?=^_+ (?!_)\S.* _+$|^={{3,}}|\Z)", log, re.M | re.S)
-        found = re.findall(r"^E\s+([\w.]*(?:Error|Exception)\w*)\b|^\S+:\d+: (\w+)$", section.group(1), re.M) if section else []
-        if not found:
-            return "failed" if section and re.search(r"^E\s", section.group(1), re.M) or re.match(r"\s+- .*[^.]$", reason) else "unclear"
-        return "error" if NOT_THERE.search("".join(found[-1])) else "failed"
-    return "error" if NOT_THERE.search(kind.group(1)) else "failed"
+    if kind:
+        return "error" if NOT_THERE.search(kind.group(1)) else "failed"
+    title, out = re.escape(name.replace("::", ".")), set()
+    for section in re.findall(rf"^_+ {title}(?:\[.*?\])? _+$(.*?)(?=^_+ (?!_)\S.* _+$|^={{3,}}|\Z)", log, re.M | re.S):
+        if any(map(same, re.findall(r"^(\S+?):\d+:", section, re.M))):
+            raised = re.findall(r"^E\s+([\w.]*(?:Error|Exception)\w*)\b|^\S+:\d+: (\w+)$", section, re.M)
+            out.add("error" if raised and NOT_THERE.search("".join(raised[-1])) else "failed" if raised or re.search(r"^E\s", section, re.M) else "unclear")
+    if not out and re.match(r"\s+- .*[^.]$", reason):
+        return "failed"
+    return out.pop() if len(out) == 1 else "unclear"
 
 
 def _unittest_failures(log):
@@ -255,38 +277,41 @@ def _jest_files(log):
     return re.findall(r"^(PASS|FAIL) (\S+\.\w+)(?: \([\d.]+ m?s\))?$(.*?)(?=^(?:PASS|FAIL) \S+\.\w+|\Z)", log, re.M | re.S)
 
 
-def outcome(log, test, known=()):
+def outcome(log, test, known=(), folder=""):
     """What the log says of one test, named `<path>::<name>`: passed, failed, error (it could not run), unclear (it failed, and the log does
-    not say why), skipped, or None when it is not there. `known`: the repository's files of the same name."""
+    not say why), skipped, or None when it is not there. `known`: the repository's files of the same name; `folder`: where the command ran."""
     path, _, name = test.partition("::")
     base, last, seen, listed = os.path.basename(path), name.split("::")[-1], set(), set()
     log = COLOUR.sub("", log)
+
+    def same(file):
+        return _same_file(file, path, known, folder)
     pytest = rf"(\S*{re.escape(base)})::{re.escape(name)}" + r"(?:\[.*?\])?(?=\s|$)"
     for line in log.splitlines():
         end = re.search(rf"^(PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\s+{pytest}(.*)", line)
         found = re.search(rf"^{pytest}.*?\s(PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b", line)
         unread = re.search(rf"^ERROR\s+(\S*{re.escape(base)})(?:\s|$)", line)
-        if end and _same_file(end.group(2), path, known):
-            listed.add(_pytest_failure(log, name, end.group(3)) if end.group(1) == "FAILED" else WORDS.get(end.group(1), "skipped"))
-        elif found and _same_file(found.group(1), path, known):
-            seen.add(_pytest_failure(log, name, "") if found.group(2) == "FAILED" else WORDS.get(found.group(2), "skipped"))
-        elif unread and _same_file(unread.group(1), path, known):
+        if end and same(end.group(2)):
+            listed.add(_pytest_failure(log, name, end.group(3), same) if end.group(1) == "FAILED" else WORDS.get(end.group(1), "skipped"))
+        elif found and same(found.group(1)):
+            seen.add(_pytest_failure(log, name, "", same) if found.group(2) == "FAILED" else WORDS.get(found.group(2), "skipped"))
+        elif unread and same(unread.group(1)):
             seen.add("error")  # the file could not be read, so none of its tests ran
     for word, method, where, trace in _unittest_failures(log):
-        if _same_test(_unittest_name(method, where), test, known):
+        if _same_test(_unittest_name(method, where), test, known, folder):
             raised = re.findall(r"^([A-Za-z_][\w.]*)(?::|$)", trace, re.M)
-            could_not = not raised or NOT_THERE.search(raised[-1]) or re.search(r"\bin (?:async)?setUp\b", trace)
+            could_not = not raised or NOT_THERE.search(raised[-1]) or re.search(r"\bin (?:setUp|asyncSetUp)\b", trace)
             listed.add("error" if word == "ERROR" and could_not else "failed")
     # What the test itself prints comes between its name and its result.
     for where, printed in re.findall(rf"^{re.escape(last)} \(([\w.]+)\)(?:\n[^\n]*?)? \.\.\. (.*?)(?=^\w+ \([\w.]+\)|^[=-]{{10,}}|\Z)", log, re.M | re.S):
-        words = re.findall(r"^(ok|FAIL|ERROR|skipped|expected failure|unexpected success)\b", printed, re.M)
-        if words and _same_test(_unittest_name(last, where), test, known):
+        words = re.findall(r"^(ok|FAIL|ERROR|skipped|expected failure|unexpected success)(?: [\"'].*)?\s*$", printed, re.M)
+        if words and _same_test(_unittest_name(last, where), test, known, folder):
             seen.add(WORDS.get(words[-1], "skipped"))
     stem = re.escape(os.path.splitext(base)[0])
     if re.search(rf"_FailedTest\b.*\b{stem}\b|^ERROR: .*\b{stem}\b.*_FailedTest", log, re.M):
         seen.add("error")
     files = _jest_files(log)
-    mine = [text for _, file, text in files if _same_file(file, path, known)] if files else [log] if base in log else []
+    mine = [text for _, file, text in files if same(file)] if files else [log] if base in log else []
     marks = [mark for text in mine for mark in re.findall(rf"^\s*(✓|√|✔|✕|×|✖|○)\s+{re.escape(last)}(?=\s*(?:\(|$))", text, re.M)]
     if len(marks) == 1:  # two tests with one title cannot be told apart
         seen.add(WORDS.get(marks[0], "skipped"))
@@ -339,49 +364,75 @@ def _simple(script):
     return [one for one in [*out, (words, "")] if one[0] or one[1]]
 
 
-def _starts(words):
-    """Do these words only start the program after them: a container, `python -m`, `uvx`, variables?"""
+def _bare(words):
+    """Without `env` and the variables set for the program."""
     words = words[1:] if words[:1] == ["env"] else words
     while words and ASSIGNS.match(words[0]):
         words = words[1:]
+    return words
+
+
+def _starts(words):
+    """Do these words only start the program after them: a container, `python -m`, `uvx`, variables?"""
+    words = _bare(words)
     if words and os.path.basename(words[0]) in CONTAINERS:
         return bool({"run", "exec"} & set(words)) and not PRINTS & set(words)
     return bool(STARTS.fullmatch("".join(word + " " for word in words)))
 
 
-def _program(command):
-    """The words of the one command that a recorded run is about, without the shell around it; None when its failure could be hidden."""
+def _without_folder(words, folder=""):
+    """(`make lint`, the folder) of `make -C /w/app lint`."""
+    for i, word in enumerate(words[:-2]):
+        if os.path.basename(word) in ("git", "make", "npm", "yarn") and words[i + 1] in ("-C", "--prefix", "--cwd"):
+            return words[:i + 1] + words[i + 3:], os.path.join(folder, words[i + 2])
+    return words, folder
+
+
+def _program(command, cwd=""):
+    """(the words of the one command that a recorded run is about, without the shell around it, and the folder it ran in, as far as that is
+    known). The words are None when its failure could be hidden."""
+    bare = _bare(command)
+    if bare and os.path.basename(bare[0]) in CONTAINERS:
+        given = [bare[i + 1] if word in ("-w", "--workdir") else word.partition("=")[2] for i, word in enumerate(bare[:-1])
+                 if word in ("-w", "--workdir") or word.startswith("--workdir=")]
+        cwd = given[0] if given else ""
     if len(command) < 3 or os.path.basename(command[-3]) not in SHELLS or not re.fullmatch(r"-[a-z]*c", command[-2]):
-        return command
+        return _without_folder(command, cwd)
     ran = _simple(command[-1])
     if not ran or not _starts(command[:-3]) or [after for _, after in ran] != ["&&"] * (len(ran) - 1) + [""] or \
             not all(PREPARES.match(" ".join(words)) for words, _ in ran[:-1]):
-        return None
-    return ran[-1][0]
+        return None, cwd
+    for words, _ in ran[:-1]:
+        cwd = os.path.join(cwd, words[1]) if words[0] == "cd" and len(words) > 1 else cwd
+    return _without_folder(ran[-1][0], cwd)
 
 
-def _without_folder(words):
-    """`make lint` of `make -C /w/app lint`."""
-    for i, word in enumerate(words[:-1]):
-        if os.path.basename(word) in ("git", "make", "npm", "yarn") and words[i + 1] in ("-C", "--prefix", "--cwd"):
-            return words[:i + 1] + words[i + 3:]
-    return words
+def _kinds(saved):
+    """The kinds of files a saved command reads: a tuple of endings, () for all, or None when it does not name the changed files."""
+    found = CHANGED_FILES.search(saved)
+    return found and tuple(found.group(1).split())
 
 
-def not_run(saved, command, files):
-    """Why this recorded command is not the saved one, run in full with its failure showing; None when it is."""
-    kinds = CHANGED_FILES.search(saved)
-    wanted = [words for words, _ in _simple(CHANGED_FILES.sub("", saved)) if words[:1] != ["cd"]]
+def not_run(saved, command, files, cwd="", known=()):
+    """Why this recorded command is not the saved one, run in full with its failure showing; None when it is. `known`: the repository's files."""
+    kinds, wanted, place = _kinds(saved), [], ""
+    for words, _ in _simple(CHANGED_FILES.sub("", saved)):
+        if words[:1] == ["cd"] and len(words) == 2:
+            place = os.path.join(place, words[1])
+        else:
+            wanted.append(words)
     if len(wanted) != 1:
         return f"cannot be compared with `{saved}`: save each command by itself, and give a list when there are several"
-    wanted, words = _without_folder(wanted[0]), _program(command)
+    (wanted, place), (words, folder) = _without_folder(wanted[0], place), _program(command, cwd)
     if words is None:
         return f"is a shell script that could hide a failure of `{saved}`: run it by itself, with only `cd`, `export` or an install before it, joined with `&&`"
-    size, words = len(wanted), _without_folder(words)
-    at = next((n for n in range(len(words) - size + 1) if os.path.basename(words[n]) == os.path.basename(wanted[0]) and
+    size = len(wanted)
+    at = next((n for n in range(len(words) - size + 1) if _ends(_parts(words[n]), _parts(wanted[0])) and
                words[n + 1:n + size] == wanted[1:] and _starts(words[:n])), None)
     if at is None:
         return f"did not run `{saved}`"
+    if not _ends(_parts(folder), _parts(place)):
+        return f"did not run `{saved}` in {place}: give the folder in the command"
     more = words[at + size:]
     for i in range(len(more) - 1, 0, -1):
         if more[i - 1:i + 1] == ["-p", "no:cacheprovider"]:
@@ -389,9 +440,9 @@ def not_run(saved, command, files):
     other = [word for word in more if not SAME_TESTS.fullmatch(word)]
     if more and wanted[0] in TAKES_OWN_OPTIONS and more[0] != "--":
         other = more
-    if kinds:
-        need = [name for name in files if not kinds.group(1) or name.endswith(tuple(kinds.group(1).split()))]
-        left = [name for name in need if not any(_same_file(word, name, set(files)) for word in other)]
+    if kinds is not None:
+        read = {_file_of(word, {*files, *known}, folder) for word in other}
+        left = [name for name in files if (not kinds or name.endswith(kinds)) and name not in read]
         if left:
             return f"ran `{' '.join(wanted)}` without {', '.join(left[:3])}, which changed"
         other = [word for word in other if word.startswith("-")]
@@ -402,6 +453,11 @@ def not_run(saved, command, files):
 # Checking
 
 
+def _place(run):
+    """The folder a recorded run was in, as far as that is known."""
+    return _program(run["command"], run.get("cwd") or "")[1] if run.get("command") else ""
+
+
 class _Proof:
     """The recorded runs of one ticket, held against the commit that will be published."""
 
@@ -410,13 +466,12 @@ class _Proof:
         self.folder, self.path, self.base = folder, worktree["path"], worktree["base"]
         self.commands = task.get("commands") or {}
         self.head, self.tree = _git(self.path, "rev-parse", "HEAD"), _git(self.path, "rev-parse", "HEAD^{tree}")
+        self.every = set((_git(self.path, "ls-tree", "-r", "-z", "--name-only", "HEAD") or "").split("\0")) - {""}
         self.commits = set((_git(self.path, "rev-list", f"{self.base}..HEAD") or "").split())
 
     def named(self, name):
         """The files of the commit with the same last name."""
-        base = os.path.basename(name)
-        every = (_git(self.path, "ls-tree", "-r", "-z", "--name-only", "HEAD") or "").split("\0")
-        return {one for one in every if os.path.basename(one) == base}
+        return {one for one in self.every if os.path.basename(one) == os.path.basename(name)}
 
     def blob(self, name):
         return _git(self.path, "rev-parse", "--verify", "--quiet", f"HEAD:{name}")
@@ -433,7 +488,8 @@ class _Proof:
             return None, "", f"names run {rid}, whose record or log is missing or broken: run it again"
         if not log.strip():
             return None, "", f"names run {rid}, whose log is empty"
-        log = log.partition("\n")[2] if run.get("executed") else log  # without the command itself
+        if run.get("executed"):  # without the command itself, which may have several lines
+            log = log.split("\n", 1 + " ".join(run["command"]).count("\n"))[-1]
         return (run, log, None) if same else (None, "", f"names run {rid}, whose log was changed after the run: run it again")
 
     def files(self):
@@ -446,7 +502,7 @@ class _Proof:
         """Why these runs are not the repository's own suite or lint, as task.json has it from the start."""
         names = ", ".join(run["id"] for run in runs)
         if cid == "migrations":
-            ran = [_program(run["command"]) or [] for run in runs]
+            ran = [_program(run["command"])[0] or [] for run in runs]
             return None if any({"makemigrations", "--check"} <= set(words) for words in ran) else f"rests on {names}, which did not run `makemigrations --check`"
         if cid not in ("unit_tests", "lint"):
             return None
@@ -460,8 +516,19 @@ class _Proof:
         for text in each:
             if cid == "unit_tests" and any("::" in word or word == "-k" or TEST_FILE.search(word) and re.search(r"\.\w+$", word) for word in text.split()):
                 return f"has commands.unit_tests `{text}`, which is a part of the suite: save the command for all of it"
-            wrong = [not_run(text, run["command"], self.files()) for run in runs]
-            if None not in wrong:
+        files, used = self.files(), set()
+        # A linter for kinds of files that did not change has nothing to read.
+        each = [text for text in each if not _kinds(text) or any(name.endswith(_kinds(text)) for name in files)]
+        if not each:
+            return f"rests on {names}, and commands.{cid} has none for the files that changed: add one that reads them, or it is NOT_APPLICABLE"
+        found = [(text, [not_run(text, run["command"], files, run.get("cwd") or "", self.every) for run in runs]) for text in each]
+        for text, wrong in sorted(found, key=lambda one: one[1].count(None)):
+            free = [i for i, one in enumerate(wrong) if one is None and i not in used]
+            if free:
+                used.add(free[0])
+            elif None in wrong:
+                return f"rests on {names}, which did not run `{text}` as well: each saved command is a run of its own"
+            else:
                 # With several runs, the one that came closest says most.
                 return f"rests on {names}, which {next((one for one in wrong if not one.startswith('did not run')), wrong[0])}"
         return None
@@ -509,11 +576,11 @@ class _Proof:
         blob = self.blob(name)
         if not blob or not TEST_FILE.search(name):
             return None, f"names {name}, which is not a test file in the commit"
-        _, log, wrong = self.on_head(entry.get("run"))
+        run, log, wrong = self.on_head(entry.get("run"))
         if wrong:
             return None, wrong
         known = self.named(name)
-        now = outcome(log, test, known)
+        now = outcome(log, test, known, _place(run))
         if now != "passed":
             return None, f"has test {test}, which {'is not in' if now is None else now + ' in'} the log of {entry.get('run')}" + \
                 (": have the runner list each test (pytest -rA, unittest -v, jest --verbose)" if now is None else "")
@@ -522,7 +589,7 @@ class _Proof:
             return None, "has no usable baseline_run: " + wrong
         if run["changed"].get(name, _git(self.path, "rev-parse", "--verify", "--quiet", f"{self.base}:{name}")) != blob:
             return None, f"has test {test}, and {name} changed after baseline {run['id']}: run today's test on worktree.base"
-        before = outcome(log, test, known)
+        before = outcome(log, test, known, _place(run))
         if before == "failed":
             return "Verified PASS", None
         if before == "unclear":
@@ -540,12 +607,13 @@ class _Proof:
         cid = entry["id"]
         if cid == "review":
             return None  # findings() looks at it
-        tests, runs, clean = cid in ("unit_tests", "studio_tests"), [], ""
+        tests, runs, every = cid in ("unit_tests", "studio_tests"), [], ""
         for rid in entry["run"] if isinstance(entry.get("run"), list) and entry["run"] else [entry.get("run")]:
             run, log, wrong = self.on_head(rid, executed=cid != "e2e")
             if wrong:
                 return wrong
             clean = COLOUR.sub("", log)
+            every += clean + "\n"
             runs.append(run)
             if tests and not SOME_RAN.search(clean):
                 return f"rests on {rid}, whose log does not show that any test ran"
@@ -559,7 +627,7 @@ class _Proof:
             return self._failed_before(entry) or self.not_the_repositorys(cid, runs)
         if cid == "e2e":
             left = entry.get("not_end_to_end") if isinstance(entry.get("not_end_to_end"), dict) else {}
-            named = [rid for rid in requirements if re.search(rf"\b{re.escape(rid)}\b", clean)]
+            named = [rid for rid in requirements if re.search(rf"\b{re.escape(rid)}\b", every)]
             missing = [rid for rid in requirements if rid not in named and not says(left.get(rid), 3)]
             if missing:
                 return f"rests on {run['id']}, whose log does not name {', '.join(missing)}: check it, or say why not in not_end_to_end"
@@ -571,18 +639,20 @@ class _Proof:
         names, failed = entry["failed_before"], failures(log)
         if not failed and run.get("exit"):
             return f"has failed_before, and the log of {run['id']} does not list what failed: use pytest -rfE, unittest or Jest"
-        new = [one for one in failed if not any(_same_test(one, name, self.named(name.partition("::")[0])) for name in names)]
+        known = [(name, self.named(name.partition("::")[0])) for name in names]
+        new = [one for one in failed if not any(_same_test(one, name, files, _place(run)) for name, files in known)]
         return f"says PASS, and {', '.join(new[:3])} failed in {run['id']}, which failed_before does not name" if new else None
 
     def _failed_before(self, entry):
         """Did what failed before really fail, on the code from before the change?"""
         earlier, rids = [], entry.get("baseline_run")
         for rid in rids if isinstance(rids, list) and rids else [rids]:
-            _, log, wrong = self.without_change(rid)
+            run, log, wrong = self.without_change(rid)
             if wrong:
                 return "has failed_before without a usable baseline_run: " + wrong
-            earlier += failures(log)
-        fine = [name for name in entry["failed_before"] if not any(_same_test(one, name, self.named(name.partition("::")[0])) for one in earlier)]
+            earlier += [(one, _place(run)) for one in failures(log)]
+        known = [(name, self.named(name.partition("::")[0])) for name in entry["failed_before"]]
+        fine = [name for name, files in known if not any(_same_test(one, name, files, place) for one, place in earlier)]
         return f"has failed_before, and {', '.join(fine[:3])} did not fail in baseline {rids if isinstance(rids, str) else ', '.join(rids)}" if fine else None
 
     def _after(self, commit, found):
@@ -597,7 +667,7 @@ class _Proof:
             out.append(f"check review: review.json has no review of {self.head[:12]}: save its findings with `evidence.py review`, or an empty list")
         for one in review["findings"]:
             text, state = f"finding {one['id']} ({one['severity']}, {one['file']})", one["disposition"]
-            small, prose = one["severity"] == "minor", re.match(r"(PR|pull request)\b", one["file"], re.I)
+            small, prose = one["severity"] == "minor", re.match(r"(PR|pull request)(?=[\s,:]|$)(?!:\d)", one["file"], re.I)
             if state == "open":
                 out.append(f"{text} is open: fix it, or say why not")
             elif state == "fixed" and not prose and not self._after(one.get("commit"), one.get("head")):

@@ -24,6 +24,8 @@ for the whole suite. `<changed files>` stays as it is: the run itself names ever
 
 **Each command is a run of its own.** Several, such as pytest and `npm test`, are a list in `commands`, and their runs a list in `verification.json`:
 `"run": ["unit_tests-1", "unit_tests-2"]`. In a shell, only `cd`, `export` or an install may come before the command, joined with `&&`, and nothing after it.
+When it runs in a folder of the repository, save that too, as `cd frontend && npm test`, and run it there. A linter for kinds of files that did not
+change needs no run.
 
 ## The review's findings
 
