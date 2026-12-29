@@ -21,7 +21,7 @@ decision changed after review gets its own check. Use the server the user would 
 Save it as `e2e.md` in the task folder (`.tutor-agent/local/tasks/<repo>-<issue>/`).
 
 Requirements that are not visible from outside (a log line, an internal call) stay with the unit tests: list them as
-"not end to end".
+"not end to end". The ticket workflow saves them, each with its reason, as `not_end_to_end`.
 
 **A change with a migration:** never run it; the database is the running site's. The servers would fail on the missing table
 or column, so do not start them: report the run as `BLOCKED`, with that reason. The unit tests, which make their own
@@ -104,7 +104,7 @@ starting state first, so a second run gives the same result. After a save, open 
 ```js
 const assert = require('node:assert');
 module.exports = async ({ page, open, save, alter, check }) => {
-  await check('a saved title is kept', async () => {
+  await check('REQ-01 a saved title is kept', async () => {
     await open('/course/course-v1:E2E+T+<run>/settings/details');
     await page.getByLabel('Course title').fill('New');
     const status = await save(() => page.getByRole('button', { name: 'Save changes' }).click());
@@ -144,7 +144,8 @@ Run only the scenario's steps. Change no files in the worktree, and nothing on t
 Append the results to `e2e.md`: each check passed or failed, with its evidence; then "Not end to end" and "Not run".
 A failed check is a finding for the ticket workflow, like a failing test.
 
-With a task folder, keep the log as a run, and give its id to the ticket workflow. In `e2e-run.log`, start each check with the id of its requirement:
+With a task folder, keep the log as a run, and give its id to the ticket workflow. In `e2e-run.log`, start each check with the id of its requirement, and
+in `e2e-checks.cjs` the name of each `check`. The checker refuses a log that leaves one out without a reason:
 
 ```bash
 python3 "${CLAUDE_SKILL_DIR}/../ticket/evidence.py" attach <task folder> e2e <task folder>/e2e-run.log

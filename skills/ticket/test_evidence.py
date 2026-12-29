@@ -207,6 +207,29 @@ class Claims(Case):
         self.requirement["run"] = self.ticket.lint
         self.refused("REQ-01 is not named in the log")
 
+    def test_the_end_to_end_log_names_each_requirement(self):
+        path = os.path.join(self.temp, "said.log")
+        with open(path, "w") as f:
+            f.write("everything looked fine to me, also REQ-011\n")
+        self.e2e["run"] = evidence.record(self.ticket.folder, "e2e", log=path)["id"]
+        self.refused("does not name REQ-01")
+        self.e2e["not_end_to_end"] = {"REQ-01": "fine"}
+        self.refused("does not name REQ-01")
+        self.e2e["not_end_to_end"] = {"REQ-01": "only a log line, see the unit test"}
+        self.refused("names no requirement at all")
+
+    def test_a_requirement_that_nobody_can_see_is_named_with_the_reason(self):
+        self.results["requirements"].append({**self.requirement, "id": "REQ-02"})
+        self.e2e["not_end_to_end"] = {"REQ-02": "only a log line, see the unit test"}
+        plan = os.path.join(self.ticket.folder, "plan.md")
+        with open(plan) as f:
+            text = f.read()
+        self.addCleanup(lambda: open(plan, "w").write(text))
+        with open(plan, "a") as f:
+            f.write("REQ-02 it is logged\n")
+        self.assertEqual(self.ticket.problems(self.results, requirements=["REQ-01", "REQ-02"]), "")
+        self.assertIn("not end to end: REQ-02, only a log line", self.ticket.cli("report", self.ticket.folder).stdout)
+
     def test_e2e_that_failed(self):
         path = os.path.join(self.temp, "e2e.log")
         with open(path, "w") as f:

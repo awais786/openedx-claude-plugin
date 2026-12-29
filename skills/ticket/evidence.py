@@ -355,7 +355,7 @@ class _Proof:
                                                    "stopped on an error without the change, not on the missing behaviour") + \
             ": correct the test, or say why in baseline_note"
 
-    def check(self, entry):
+    def check(self, entry, requirements=()):
         """The problem with a check that says PASS."""
         cid = entry["id"]
         if cid == "review":
@@ -370,6 +370,14 @@ class _Proof:
             return self._failed_before(entry, run, log)
         if run.get("exit") or (tests or cid == "e2e") and SOME_FAILED.search(clean):
             return f"says PASS, and {run['id']} failed (exit code {run.get('exit')}): read runs/{run['id']}.log"
+        if cid == "e2e":
+            left = entry.get("not_end_to_end") if isinstance(entry.get("not_end_to_end"), dict) else {}
+            named = [rid for rid in requirements if re.search(rf"\b{re.escape(rid)}\b", clean)]
+            missing = [rid for rid in requirements if rid not in named and not says(left.get(rid), 3)]
+            if missing:
+                return f"rests on {run['id']}, whose log does not name {', '.join(missing)}: check it, or say why not in not_end_to_end"
+            if not named:
+                return f"rests on {run['id']}, whose log names no requirement at all: that is NOT_APPLICABLE or NOT_RUN, not PASS"
         return None
 
     def _failed_before(self, entry, run, log):
@@ -437,7 +445,7 @@ def problems(folder, task, verification, docs_only=False):
         out.append("no requirement has a test that failed without the change: write one, or the developer waives `baseline`")
     for entry in verification.get("checks") or []:
         if entry.get("result") == "PASS":
-            wrong = proof.check(entry)
+            wrong = proof.check(entry, task.get("requirements") or [])
             out += [f"check {entry.get('id')} {wrong}"] if wrong else []
     reviewed = any(entry.get("id") == "review" and entry.get("result") == "PASS" for entry in verification.get("checks") or [])
     return out + proof.findings(waived, reviewed)
@@ -475,10 +483,12 @@ def report(folder, task, verification, docs_only=False):
             if kind == "requirements":
                 status, wrong = ("PASS as reported, documents only", None) if docs_only else proof.requirement(entry)
             else:
-                wrong = proof.check(entry) or next(iter(proof.findings(waived)), None) if entry.get("id") == "review" else proof.check(entry)
+                wrong = proof.check(entry, task.get("requirements") or []) or \
+                    (next(iter(proof.findings(waived)), None) if entry.get("id") == "review" else None)
                 status = "PASS as reported" if entry.get("id") == "review" or not (proof.load(entry.get("run"))[0] or {}).get("executed") else "Verified PASS"
             parts = [entry.get("test") and f"`{entry['test']}`", entry.get("evidence"), entry.get("no_test"), entry.get("baseline_note"),
-                     command(entry.get("run")), entry.get("failed_before") and "failed before the change too: " + ", ".join(entry["failed_before"])]
+                     command(entry.get("run")), entry.get("failed_before") and "failed before the change too: " + ", ".join(entry["failed_before"]),
+                     entry.get("not_end_to_end") and "not end to end: " + "; ".join(f"{rid}, {why}" for rid, why in entry["not_end_to_end"].items())]
             rows.append(f"| {_cell(entry.get('id'))} | {f'NOT PROVED: {_cell(wrong)}' if wrong else status} | {_cell('; '.join(filter(None, parts)))} |")
     for name, stage in (task.get("stages") or {}).items():
         if stage.get("status") == "skipped":

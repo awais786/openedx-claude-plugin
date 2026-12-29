@@ -52,6 +52,7 @@ verification.json
         baseline_run   the run in which that test failed on worktree.base, with only test files added; also for failed_before
         baseline_note  why the test passes, or cannot run, without the change. At least one requirement needs a real failure there,
                        or a waiver for "baseline"
+        not_end_to_end only for e2e: {"<requirement>": "why a user cannot see it"}. The log names every other requirement
     A requirement of a change to documents only needs just its evidence. The review's findings are in review.json (evidence.py).
     A requirement or required check that is not PASS needs a waiver, with a reason of three words or more. Another check needs one when it is BLOCKED or NOT_RUN.
     When the commits change a Django model or a migration, the check "migrations" is required too, and a migration needs risk high.
