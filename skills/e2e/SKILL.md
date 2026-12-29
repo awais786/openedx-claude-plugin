@@ -144,6 +144,20 @@ Run only the scenario's steps. Change no files in the worktree, and nothing on t
 Append the results to `e2e.md`: each check passed or failed, with its evidence; then "Not end to end" and "Not run".
 A failed check is a finding for the ticket workflow, like a failing test.
 
+With a task folder, keep the log as a run, and give its id to the ticket workflow. In `e2e-run.log`, start each check with the id of its requirement:
+
+```bash
+python3 "${CLAUDE_SKILL_DIR}/../ticket/evidence.py" attach <task folder> e2e <task folder>/e2e-run.log
+```
+
+An attached log is shown as "as reported": nothing proves that it is what ran. `browser.cjs` can be recorded as it runs, which is better. Start it from the
+worktree, and set the password before `python3`, never after `--`, where it would be saved:
+
+```bash
+cd <worktree> && E2E_DIST=... E2E_MFE=... E2E_USER=... E2E_PASSWORD="$PW" python3 "${CLAUDE_SKILL_DIR}/../ticket/evidence.py" \
+  run <task folder> e2e -- node ${CLAUDE_SKILL_DIR}/browser.cjs <task folder>/e2e-checks.cjs
+```
+
 ## 5. Clean up
 
 Always, also after a failure, when this run started the servers:

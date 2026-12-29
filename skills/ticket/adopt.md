@@ -42,7 +42,8 @@ Then `git fetch origin` in the repository's checkout, and look for two things. A
 
 ## 3. Fix, check and push
 
-Steps 5 and 6 as they are. The checks and end to end cover the whole pull request, not only the fixes. In step 7 the pull request exists: do not
+Steps 5 and 6 as they are. The code is already there, so the failing run of each requirement's test is made in a checkout of `worktree.base`, as step 5
+says. The checks and end to end cover the whole pull request, not only the fixes. In step 7 the pull request exists: do not
 open one, and leave its title and text alone. Push with exactly this, in a command of its own:
 
     git -C <worktree> push origin HEAD:refs/heads/<branch>

@@ -16,6 +16,7 @@ virtualenv) and the commands to run.
   and run read-only commands to understand a failure (`git status`, `git diff`, reading files).
 - Never edit, create or delete files in the worktree or anywhere in the project. The one exception: lint hooks that
   format code (black, ruff format, isort) may rewrite files when you run them. Name every file they changed in the report.
+  `evidence.py run` keeps its log in the task folder: that is meant to happen. Never write or change anything there yourself.
   Never install a tool: if one is missing, report it under "Not run". Never commit, push, stash, switch branches
   or change Git state.
 - Never change the running site: no `tutor ... launch`, `start`, `stop`, `down`, `restart`, `config save`, `images build`,
@@ -25,6 +26,9 @@ virtualenv) and the commands to run.
   would run the image's code. Never report a platform result from a `/mnt/` mount.
 - If a command cannot run (services down, image missing), stop and say what is missing. Never report a check as passed if
   it did not run.
+
+- Run a command that starts with `evidence.py run` exactly as given, without a filter or a pipe: it keeps the whole log, prints only the end, and
+  exits as the command did. Give the run's id, from its last line, with the result. If it says "not recorded", report that under "Not run".
 
 ## Keep the output small
 
@@ -41,7 +45,7 @@ Reply with exactly these sections, under 500 words:
 PASSED or FAILED, in one line, with the counts (for example: 929 passed, 0 failed, coverage 100%).
 
 ## Commands
-Each command you ran, shortened, with its exit code and how long it took.
+Each command you ran, shortened, with its exit code, its run id if it has one, and how long it took.
 
 ## Failures
 For each failing test or check: its id, the file and line, and the 3 to 10 lines of the error that show the cause.
