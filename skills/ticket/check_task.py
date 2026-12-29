@@ -19,7 +19,8 @@ task.json
     requirements   ["REQ-01", ...], the REQ ids in plan.md, at least one
     stages         {name: {"status": "done" | "skipped" | "pending", "reason": "...", "started_at": "...",
                    "finished_at": "...", "session": "<the one it started in>"}}, written by stage.py;
-                   before a PR, FINISHED_FOR_PR must be done or skipped
+                   before a PR, FINISHED_FOR_PR must be done; only e2e may be
+                   skipped, when its result is not PASS
     approvals      [{"plan_version": N, "risk": "<risk when approved>", "plan_sha256": "<sha256 of plan.md>",
                      "reporter_answer": "<comment URL, or 'skipped by developer: why'>" (high risk only),
                      "session_approval": "approved" | "pending" | "rejected", "at": "<time>"}]
@@ -44,7 +45,14 @@ verification.json
                    A passed review also has "head", the commit it reviewed. When tests failed before the change too, and
                    nothing else fails, unit_tests is PASS with "failed_before": ["<test>", ...] and "baseline": the
                    commit they were seen to fail on, which must be worktree.base
-    A requirement or required check that is not PASS needs a waiver. Another check needs one when it is BLOCKED or NOT_RUN.
+    What a PASS rests on, in the same entry; evidence.py makes the runs, and holds them against the commit:
+        run            the id of a run on `head`. For e2e, and a requirement without a test, it may be an attached log
+        test           a requirement's test, "<path in the repository>::<name>", which passed in `run`; or no_test, why there is none
+        baseline_run   the run in which that test failed on worktree.base, with only test files added; also for failed_before
+        baseline_note  why the test passes, or cannot run, without the change. At least one requirement needs a real failure there,
+                       or a waiver for "baseline"
+    A requirement of a change to documents only needs just its evidence. The review's findings are in review.json (evidence.py).
+    A requirement or required check that is not PASS needs a waiver, with a reason of three words or more. Another check needs one when it is BLOCKED or NOT_RUN.
     A FAIL cannot be waived. When the commits change only .md and .rst files, unit_tests and e2e may be NOT_APPLICABLE
     without a waiver: this script looks at the files itself.
 """
@@ -55,6 +63,9 @@ import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import evidence  # noqa: E402
 
 STATES = {"NEW", "UNDERSTANDING", "PROJECT_ANALYSIS", "RESEARCHING", "PLANNING", "AWAITING_APPROVAL",
           "READY_TO_BUILD", "IMPLEMENTING", "VERIFYING", "REVIEWING", "PR_READY", "COMPLETED", "BLOCKED",
@@ -240,7 +251,9 @@ def _task_problems(task, plan, repo, stage):
     if stage == "pr":
         for name in FINISHED_FOR_PR:
             status = (task.get("stages") or {}).get(name, {}).get("status")
-            if status not in ("done", "skipped"):
+            if status == "skipped" and name != "e2e":
+                out.append(f"stage {name} was skipped: a pull request needs it. What could not run is a result, with a waiver")
+            elif status not in ("done", "skipped"):
                 out.append(f"stage {name} is {status or 'not recorded'}: finish it before the PR")
         if not (task.get("worktree") or {}).get("base"):
             out.append("task.json: worktree.base is missing, so commits made outside the run cannot be found")
@@ -277,8 +290,8 @@ def _result_problems(kind, entry, waived, docs_only=False):
         return [f"{kind} {rid} is {result}: it must pass before a PR, or the developer waives it"]
     if result in ("BLOCKED", "NOT_APPLICABLE") and not entry.get("reason"):
         return [f"{kind} {rid} is {result} without a reason"]
-    if result == "PASS" and not entry.get("evidence"):
-        return [f"{kind} {rid} is PASS without evidence"]
+    if result == "PASS" and not evidence.says(entry.get("evidence")):
+        return [f"{kind} {rid} is PASS without evidence that says what was seen"]
     return []
 
 
@@ -310,8 +323,10 @@ def _verification_problems(task, v, repo):
     elif v.get("head") != head:
         out.append(f"verification.json is for commit {str(v.get('head'))[:12]}, the worktree is at {head[:12]}: "
                    "run the checks and e2e again")
-    waived = {w.get("check") for w in task.get("waivers") or []
-              if w.get("reason") and w.get("plan_version") == task.get("plan_version")}
+    waived = evidence._waived(task)
+    for w in task.get("waivers") or []:
+        if w.get("plan_version") == task.get("plan_version") and not evidence.says(w.get("reason"), 3):
+            out.append(f"the waiver for {w.get('check')} has no reason that says why (reason: {w.get('reason')!r})")
     wanted = set(task.get("requirements") or [])
     found = {r.get("id") for r in v.get("requirements") or [] if isinstance(r.get("id"), str)}
     for rid in sorted(wanted - found):
@@ -322,6 +337,9 @@ def _verification_problems(task, v, repo):
     for cid in REQUIRED_CHECKS:
         if cid not in checks:
             out.append(f"check {cid} has no result in verification.json")
+    e2e = next((c.get("result") for c in v.get("checks") or [] if c.get("id") == "e2e"), None)
+    if e2e == "PASS" and ((task.get("stages") or {}).get("e2e") or {}).get("status") == "skipped":
+        out.append("check e2e is PASS, and its stage was skipped")
     for r in v.get("requirements") or []:
         out += _result_problems("requirement", r, waived)
     for c in v.get("checks") or []:
@@ -416,7 +434,14 @@ def check(folder, stage):
         found.append("plan.md: missing")
     except UnicodeDecodeError:
         found.append("plan.md: not UTF-8 text")
-    result = problems(task, verification, stage, plan=plan, repo=_repo(task))
+    repo = _repo(task)
+    result = problems(task, verification, stage, plan=plan, repo=repo)
+    if stage == "pr" and verification is not None and repo and not repo.get("error") and repo.get("all_commits") is not None \
+            and not _types(task) and all(_list_of_dicts(verification.get(name, [])) for name in ("requirements", "checks")):
+        try:
+            result += evidence.problems(folder, task, verification, repo["docs_only"])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            result.append(f"the evidence cannot be read ({type(error).__name__}: {error}): show it to the developer")
     return found + [p for p in result if not (broken and p.startswith("verification.json: missing"))]
 
 

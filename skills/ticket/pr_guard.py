@@ -14,8 +14,8 @@ It reads the hook's JSON (cwd, session_id, tool_input.command) on standard input
 reason to Claude; exit 0 leaves it to the normal permission prompts. Other commands, and sessions without a ticket, are left alone.
 
 It stops a forgotten or skipped check, not someone who wants past it: a command inside a script or a saved Git alias, a tool other
-than Bash, and a worktree whose task folder was deleted are not seen, and the results and approvals in the task folder are
-still written by Claude.
+than Bash, and a worktree whose task folder was deleted are not seen. The approvals in the task folder are still written by Claude, and so
+could the records of evidence.py be.
 """
 
 import glob
