@@ -141,6 +141,13 @@ class Claims(Case):
         waiver = [{"check": "baseline", "plan_version": 1, "reason": "developer: a refactoring, nothing changes"}]
         self.assertEqual(self.ticket.problems(self.results, waivers=waiver), "")
 
+    def test_a_waived_review_does_not_hide_what_it_found(self):
+        self.addCleanup(evidence._write, os.path.join(self.ticket.folder, "review.json"), evidence.load_review(self.ticket.folder))
+        evidence.save_review(self.ticket.folder, {"head": self.ticket.head, "findings": [Findings.NEW]})
+        self.results["checks"][2] = {"id": "review", "result": "NOT_RUN"}
+        self.refused("finding F-01 (major, app/shop.py:2) is open",
+                     waivers=[{"check": "review", "plan_version": 1, "reason": "developer: reviewed by hand"}])
+
     # Scenario 3: the log is not there, or not the one that was made.
     def test_a_missing_empty_or_changed_log(self):
         for name, change, text in (("gone", os.remove, "missing or broken"), ("empty", lambda p: open(p, "w").close(), "is empty"),
@@ -295,6 +302,26 @@ class Commits(unittest.TestCase):
         status, wrong = proof.requirement({**entry, "baseline_note": "the function is new, so it cannot be imported"})
         self.assertEqual((status, wrong), ("PASS, but the test could not run without the change", None))
 
+    def test_a_test_of_the_same_name_in_another_class_is_another_test(self):
+        mocked = GOOD[GOOD.index("        with mock"):]
+        test = GOOD[:GOOD.index("class Price")] + "class A(unittest.TestCase):\n    def test_price(self):\n" + mocked + \
+            "\n\nclass B(unittest.TestCase):\n    def test_price(self):\n        self.assertEqual(shop.checkout(100, True), 90)\n"
+        t = Ticket(self.root, tests={"tests/test_price.py": test})
+        for name, text in (("A", "also passes without the change"), ("B", "")):
+            t.results["requirements"][0]["test"] = f"tests/test_price.py::{name}::test_price"
+            self.assertIn(text, t.problems())
+        self.assertEqual(t.problems(), "")
+
+    def test_a_fix_comes_after_the_finding(self):
+        t = Ticket(self.root)
+        evidence.save_review(t.folder, {"head": t.head, "findings": [Findings.NEW]})
+        fixed = {"id": "F-01", "disposition": "fixed", "commit": t.head}
+        evidence.save_review(t.folder, {"findings": [fixed]})
+        self.assertIn("is not a commit of this change made after", t.problems())
+        t.write({"app/shop.py": NEW + "# fixed\n"})
+        evidence.save_review(t.folder, {"findings": [{**fixed, "commit": t.commit("fix")}]})
+        self.assertNotIn("F-01", t.problems())
+
     def test_a_new_failure_does_not_hide_behind_old_ones(self):
         old = "import unittest\nfrom app import shop\n\n\nclass Old(unittest.TestCase):\n    def test_old(self):\n        self.fail()\n\n" \
               "    def test_nobody_pays_less_than_total(self):\n        self.assertEqual(shop.price(100, True), 100)\n"
@@ -346,7 +373,7 @@ class Findings(Case):
         self.assertIn("F-01 open", self.keep({"head": self.ticket.head, "findings": [self.NEW]}).stdout)
         self.keep({"head": self.ticket.head, "findings": []})  # a second review that does not mention it
         self.refused("finding F-01 (major, app/shop.py:2) is open")
-        for change, text in (({"disposition": "fixed", "commit": self.ticket.base}, "is not one of this change's"),
+        for change, text in (({"disposition": "fixed", "commit": self.ticket.base}, "is not a commit of this change made after"),
                              ({"disposition": "rejected", "reason": "no"}, "rejected without a reason"),
                              ({"disposition": "rejected", "reason": "membership is per site", "evidence": "I looked"}, "rejected without evidence"),
                              ({"disposition": "rejected", "evidence": "app/shop.py:900"}, "rejected without evidence"),
@@ -357,8 +384,6 @@ class Findings(Case):
         self.assertEqual(self.ticket.problems(self.results), "")
         out = self.ticket.cli("report", self.ticket.folder).stdout
         self.assertIn("| F-01 a member of another site pays less too | app/shop.py:2 | major | rejected | membership is per site; app/shop.py:6", out)
-        self.keep({"findings": [{"id": "F-01", "disposition": "fixed", "commit": self.ticket.head}]})
-        self.assertEqual(self.ticket.problems(self.results), "")
 
     def test_what_was_found_cannot_be_rewritten(self):
         self.keep({"head": self.ticket.head, "findings": [self.NEW]})
@@ -387,11 +412,21 @@ class Logs(unittest.TestCase):
                               ("SKIPPED tests/a/test_x.py::C::test_y", "skipped"), ("PASSED tests/a/test_x.py::C::test_yes", None),
                               ("PASSED tests/a/test_other.py::C::test_y", None), ("1 passed in 0.1s", None),
                               ("test_y (a.test_x.C.test_y) ... ok", "passed"), ("test_y (a.test_x.C)\nWhat it does. ... FAIL", "failed"),
-                              ("test_y (a.test_other.C.test_y) ... ok", None)):
+                              ("test_y (a.test_other.C.test_y) ... ok", None), ("test_y (a.test_x.D.test_y) ... ok", None),
+                              ("test_y (tests.b.test_x.C.test_y) ... ok", None), ("PASSED tests/b/test_x.py::C::test_y", None),
+                              ("PASSED a/test_x.py::C::test_y", "passed")):
             self.assertEqual(evidence.outcome(log, self.TEST), expected, log)
         title = "src/Page.test.jsx::Page::shows the date (UTC)"
         for mark, expected in (("✓", "passed"), ("✕", "failed"), ("○", "skipped")):
             self.assertEqual(evidence.outcome(f"PASS src/Page.test.jsx\n  Page\n    {mark} shows the date (UTC) (12 ms)", title), expected)
+
+    def test_a_title_that_two_tests_share_shows_neither(self):
+        self.assertIsNone(evidence.outcome("FAIL src/P.test.jsx\n A\n  ✓ saves\n B\n  ✕ saves", "src/P.test.jsx::A::saves"))
+
+    def test_the_names_of_what_failed(self):
+        log = "FAIL: test_y (tests.a.test_x.C.test_y)\nERROR: test_y (tests.a.test_x.D)\nFAILED tests/a/test_x.py::E::test_y - assert"
+        self.assertEqual([[evidence._same_test(one, f"tests/a/test_x.py::{c}::test_y") for one in evidence.failures(log)] for c in "CDE"],
+                         [[False, True, False], [False, False, True], [True, False, False]])
 
     def test_which_files_are_tests(self):
         for name in ("tests/a.py", "app/tests/data.json", "app/test_x.py", "app/tests.py", "conftest.py", "src/A.test.jsx", "src/__snapshots__/A.test.jsx.snap"):

@@ -206,42 +206,60 @@ def save_review(folder, change):
 # Reading a log
 
 
+def _same_file(one, other):
+    """The same file, though a log may name it from another folder: `../../mnt/app/tests/test_x.py`."""
+    one, other = ([part for part in path.split("/") if part not in ("", ".", "..")] for path in (one, other))
+    size = min(len(one), len(other))
+    return size > 0 and one[-size:] == other[-size:]
+
+
+def _unittest_name(method, where):
+    """`tests/test_x.py::C::test_y`, of the `test_y (tests.test_x.C.test_y)` that unittest prints; before Python 3.11 without the last part."""
+    parts = where.split(".")
+    parts = parts[:-1] if len(parts) > 2 and parts[-1] == method else parts
+    return "/".join(parts[:-1]) + f".py::{parts[-1]}::{method}"
+
+
+def _same_test(one, other):
+    (file, _, name), (other_file, _, other_name) = one.partition("::"), other.partition("::")
+    return name == other_name and _same_file(file, other_file)
+
+
 def outcome(log, test):
     """What the log says of one test, named `<path>::<name>`: passed, failed, error, skipped, or None when it is not there."""
     path, _, name = test.partition("::")
     base, last, seen, listed = os.path.basename(path), name.split("::")[-1], set(), set()
     log = COLOUR.sub("", log)
-    pytest = re.escape(f"{base}::{name}") + r"(?:\[.*?\])?(?=\s|$)"
+    pytest = rf"(\S*{re.escape(base)})::{re.escape(name)}" + r"(?:\[.*?\])?(?=\s|$)"
     for line in log.splitlines():
-        end = re.search(rf"^(PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\s+(?:\S*/)?{pytest}(.*)", line)
-        found = end or re.search(rf"^(?:\S*/)?{pytest}.*?\s(PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b", line)
-        if end:
-            listed.add("error" if NOT_THERE.search(end.group(2)) else WORDS.get(end.group(1), "skipped"))
-        elif found:
-            seen.add(WORDS.get(found.group(1), "skipped"))
-        elif re.search(rf"^ERROR\s+(?:\S*/)?{re.escape(base)}(?:\s|$)", line):
+        end = re.search(rf"^(PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\s+{pytest}(.*)", line)
+        found = re.search(rf"^{pytest}.*?\s(PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b", line)
+        unread = re.search(rf"^ERROR\s+(\S*{re.escape(base)})(?:\s|$)", line)
+        if end and _same_file(end.group(2), path):
+            listed.add("error" if NOT_THERE.search(end.group(3)) else WORDS.get(end.group(1), "skipped"))
+        elif found and _same_file(found.group(1), path):
+            seen.add(WORDS.get(found.group(2), "skipped"))
+        elif unread and _same_file(unread.group(1), path):
             seen.add("error")  # the file could not be read, so none of its tests ran
+    for where, word in re.findall(rf"^{re.escape(last)} \(([\w.]+)\)(?:\n[^\n]*?)? \.\.\. "
+                                  r"(ok|FAIL|ERROR|skipped|expected failure|unexpected success)", log, re.M):
+        if _same_test(_unittest_name(last, where), test):
+            seen.add(WORDS.get(word, "skipped"))
     stem = re.escape(os.path.splitext(base)[0])
-    for word in re.findall(rf"^{re.escape(last)} \([^)\n]*\b{stem}\b[^)\n]*\)(?:\n[^\n]*?)? \.\.\. (ok|FAIL|ERROR|skipped|expected failure|unexpected success)",
-                           log, re.M):
-        seen.add(WORDS.get(word, "skipped"))
     if re.search(rf"_FailedTest\b.*\b{stem}\b|^ERROR: .*\b{stem}\b.*_FailedTest", log, re.M):
         seen.add("error")
-    if base in log:
-        for mark in re.findall(rf"^\s*(✓|√|✔|✕|×|✖|○)\s+{re.escape(last)}(?=\s*(?:\(|$))", log, re.M):
-            seen.add(WORDS.get(mark, "skipped"))
+    marks = re.findall(rf"^\s*(✓|√|✔|✕|×|✖|○)\s+{re.escape(last)}(?=\s*(?:\(|$))", log, re.M) if base in log else []
+    if len(marks) == 1:  # two tests with one title cannot be told apart
+        seen.add(WORDS.get(marks[0], "skipped"))
     # pytest's list at the end says why a test failed, and the lines while it runs do not.
     return next((word for word in ("failed", "error", "skipped", "passed") if word in (listed or seen)), None)
 
 
 def failures(log):
-    """The names of the tests that failed, from the list that pytest -rfE or unittest prints."""
+    """The tests that failed, as `<path>::<name>`, from the list that pytest -rfE or unittest prints."""
     log = COLOUR.sub("", log)
-    return re.findall(r"^(?:FAILED|ERROR) (\S+\.py\S*)", log, re.M) + re.findall(r"^(?:FAIL|ERROR): (\w+) \(", log, re.M)
-
-
-def _same_test(short, full):
-    return short.split("/")[-1] == full.split("/")[-1] or ("::" not in short and short == full.split("::")[-1])
+    return re.findall(r"^(?:FAILED|ERROR) (\S+\.py\S*)", log, re.M) + \
+        [_unittest_name(method, where) for method, where in re.findall(r"^(?:FAIL|ERROR): (\w+) \(([\w.]+)\)", log, re.M)]
 
 
 # Checking
@@ -368,18 +386,23 @@ class _Proof:
         fine = [name for name in names if not any(_same_test(one, name) for one in earlier)]
         return f"has failed_before, and {', '.join(fine[:3])} did not fail in baseline {before['id']}" if fine else None
 
-    def findings(self, waived):
-        """The problems with the review's record."""
+    def _after(self, commit, found):
+        """Is it one of this change's commits, and newer than the one the finding is about?"""
+        commit, found = (_git(self.path, "rev-parse", "--verify", "--quiet", f"{one}^{{commit}}") for one in (commit, found))
+        return commit in self.commits and found and commit != found and _git(self.path, "merge-base", "--is-ancestor", found, commit) is not None
+
+    def findings(self, waived, passed=True):
+        """The problems with the review's record. What it found counts also when the review itself did not pass."""
         review, out = load_review(self.folder), []
-        if self.head not in [one.get("head") for one in review["reviews"]]:
+        if passed and self.head not in [one.get("head") for one in review["reviews"]]:
             out.append(f"check review: review.json has no review of {self.head[:12]}: save its findings with `evidence.py review`, or an empty list")
         for one in review["findings"]:
             text, state = f"finding {one['id']} ({one['severity']}, {one['file']})", one["disposition"]
             small = one["severity"] == "minor"
             if state == "open":
                 out.append(f"{text} is open: fix it, or say why not")
-            elif state == "fixed" and _git(self.path, "rev-parse", "--verify", "--quiet", f"{one.get('commit')}^{{commit}}") not in self.commits:
-                out.append(f"{text} is fixed, and commit {one.get('commit')!r} is not one of this change's")
+            elif state == "fixed" and not self._after(one.get("commit"), one.get("head")):
+                out.append(f"{text} is fixed, and {one.get('commit')!r} is not a commit of this change made after {str(one.get('head'))[:12]}")
             elif state != "fixed" and not says(one.get("reason"), 3):
                 out.append(f"{text} is {state} without a reason")
             elif state == "rejected" and not small and not self._line(one.get("evidence")):
@@ -416,9 +439,8 @@ def problems(folder, task, verification, docs_only=False):
         if entry.get("result") == "PASS":
             wrong = proof.check(entry)
             out += [f"check {entry.get('id')} {wrong}"] if wrong else []
-            if entry.get("id") == "review":
-                out += proof.findings(waived)
-    return out
+    reviewed = any(entry.get("id") == "review" and entry.get("result") == "PASS" for entry in verification.get("checks") or [])
+    return out + proof.findings(waived, reviewed)
 
 
 # The proof table
