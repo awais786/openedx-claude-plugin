@@ -3,7 +3,8 @@
 [← Back to the README](../../README.md)
 
 `/openedx:review <PR link>` reviews a pull request with Claude Code's built-in `/code-review`, at `high`. Step 6 of
-a ticket runs it on the branch.
+a ticket runs it on the branch. The findings you choose to fix go through the ticket workflow: tests, checks, end to end, and a push
+to the same pull request.
 
 ## Components
 
@@ -32,7 +33,17 @@ a ticket runs it on the branch.
                │ ► STOP: you pick findings; nothing is posted   │
                │   until your yes                               │
                └───────────────────────────────────────────────┘
+                                    ▼
+   5 Fix       the ticket workflow again, from Build: tests, checks, end to end, push to the same PR
 ```
+
+Step 2 also reads what reviewers already asked for on the pull request, and step 3 checks it like any other finding.
+
+## Fixing what you choose
+
+The review looks for the task folder whose `task.json` names this pull request, and resumes that ticket at Build, or at Plan when a fix changes
+the approach, a requirement or the risk. A pull request that `/openedx:ticket` did not make has no task folder: the review changes nothing there,
+and offers to post the findings.
 
 ## Why the built-in review alone
 

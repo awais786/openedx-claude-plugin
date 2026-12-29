@@ -138,7 +138,8 @@ Look in the code first: do not ask what it can answer. For a smaller gap, choose
    show them and ask before going on.
 3. Read the ticket's comments again for answers since the last run. An approval counts only for the current `plan_version`.
 4. Go on from the first stage that is not done. Do not redo finished research or code; say which stages you skip, and why.
-5. When every stage is done, read the review of the pull request. Show what it asks and what you suggest. For a change in the code start
+5. When every stage is done, read the review of the pull request. Show what it asks and what you suggest. When `/openedx:review` handed
+   over the findings the developer chose, those are the work: do not ask again. For a change in the code start
    `build` again, or `plan` when it changes the approach, a requirement or the risk. Then steps 6 and 7: the push updates the same
    pull request. Post an answer only after a yes.
 
