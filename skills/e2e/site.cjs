@@ -9,7 +9,7 @@
 // E2E_PLAYWRIGHT. Exit code: 0 all passed, 1 a check failed or none ran, 2 it could not start.
 const fs = require('node:fs');
 const path = require('node:path');
-const { SETTINGS, playwright } = require('./browser.cjs');
+const { SETTINGS, openChrome } = require('./browser.cjs');
 
 function hosts(env) {
   if (!env.E2E_PASSWORD) throw new Error('E2E_PASSWORD is not set');
@@ -33,12 +33,14 @@ async function main(env, checksFile) {
   const direct = `http://${host.lms}:8100`; // for calls that this script makes itself, outside Chrome
 
   const show = env.E2E_SHOW === '1';
-  const browser = await playwright(env).chromium.launch({ channel: 'chrome', headless: !show, slowMo: show ? 350 : 0,
-    args: [`--host-resolver-rules=${rules(host)}`] });
+  const { browser, close } = await openChrome(env, show, [`--host-resolver-rules=${rules(host)}`]);
   const problems = new Set();
   const allowed = [];
   const results = [];
   const started = [];
+  // Such as a waitForResponse that a failed check never came to await: it fails the run, but must not end this script.
+  const stray = (error) => problems.add(`not awaited: ${String(error && error.message).slice(0, 200)}`);
+  process.on('unhandledRejection', stray);
 
   // In a window that is watched: names the check on every page it opens, and stays for a moment.
   const labels = new Map();
@@ -112,8 +114,9 @@ async function main(env, checksFile) {
       },
     });
     await Promise.all(started); // also the checks a ticket forgot to await
+    if (show) await new Promise((resolve) => { setTimeout(resolve, 5000); });
   } finally {
-    await browser.close();
+    await close();
   }
   const unexpected = [];
   for (const problem of problems) {
