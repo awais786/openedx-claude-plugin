@@ -14,7 +14,7 @@ LMS and Studio from the worktree, next to your site, and leaves your site's code
 
 | Component | Type | Role |
 |---|---|---|
-| [`e2e`](../../skills/e2e/SKILL.md) | Skill, Sonnet | Plans one check per requirement, starts the servers, runs the checks, reports, cleans up |
+| [`e2e`](../../skills/e2e/SKILL.md) | Skill in a context of its own, Sonnet | Plans one check per requirement, starts the servers, runs the checks, reports, cleans up |
 | [`make_user.py`](../../skills/e2e/make_user.py) | Script, run in a server's shell | Makes an `e2e-` user with a profile and this run's password |
 | [`cleanup.py`](../../skills/e2e/cleanup.py) | Script, run in the Studio and LMS shells | Deletes the `E2E` organization, its courses and libraries and the rows that point at them, and `e2e-` users; prints what is left |
 

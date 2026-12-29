@@ -16,7 +16,7 @@ where it goes through your fork.
 | You need | For |
 |---|---|
 | Claude Code, Git, and `gh`, logged in | Every run |
-| Python 3.9 or later, as `python3` | Every Bash command: the plugin checks each one with a small script before it runs |
+| Python 3.9 or later, as `python3` | Every Bash command and file edit: the plugin checks each one with a small script before it runs |
 | Docker and Tutor, with your development site running | Tests and end-to-end checks. They use its databases |
 | An `edx-platform` checkout at your site's release | Research, which only reads it. The first run finds it, or asks |
 | Google Chrome, Node.js and `playwright` | Only when an MFE changes |
@@ -88,7 +88,7 @@ It continues where it stopped, and posts no answer without your yes.
 | 3. Research and plan | A read-only agent traces the code; then the plan, with the tests for each requirement |
 | 4. Worktree | A separate copy to work in: your own checkouts are left alone |
 | 5. Build | Failing tests first, then the code |
-| 6. Check | Tests, lint and a code review, then end to end on a throwaway LMS and Studio |
+| 6. Check | A code review, tests and lint, then end to end on a throwaway LMS and Studio |
 | 7. Draft pull request | With the proof, and what was not checked |
 | 8. Remember | Offers a lesson for the team, when there is one, and lists problems with the plugin itself |
 
@@ -111,17 +111,22 @@ What counts as high risk, and how to leave it running: [the ticket workflow](doc
 
 | Limit | Enforced by |
 |---|---|
-| Only you can start the workflow | Claude Code |
+| Only you can start `/openedx:ticket` | Claude Code |
+| Claude may start `/openedx:review` when you ask for a review. It goes on to fix and push only your own pull request | Instructions only. Say "only review" for no changes |
 | The research agent cannot edit, run or post anything | Claude Code: its list of tools |
 | No push or pull request from a ticket's worktree after a failed check, or with a missing one that you did not waive | A hook, on `git push`, `gh pr create` and `gh api` |
 | In a repository you cannot push to, only the approved commit is pushed, to your fork | The same hook |
 | No code before a plan that needs your approval has it | `check_task.py`, which the instructions run |
 | A ticket's branch is the only one its worktree is pushed to, never by force | The same hook |
-| While a session works on a ticket: no merge, no push to a main branch or by force, no Tutor, Docker or `migrate` command that changes your running site | The same hook |
+| While a session works on a ticket: no merge or approval, only draft pull requests, no push to a main branch or by force, no command that empties a database, no Tutor, Docker or `migrate` command that changes your running site | The same hook |
+| While a session works on a ticket: files of a repository are edited only in a worktree, not in the checkouts your site runs | The same hook, on Claude's edit tools |
+| No comment on somebody else's project before you approved its exact text | The same hook |
+| When the check itself fails, the command does not run | The same hook. When `python3` is missing or it takes too long: Claude Code 2.1.295 or later |
 | No deploy | Instructions only |
 
-**The hook catches a skipped step, not every way out.** Claude writes the results and records your approvals, so read the evidence. It does
-not see a command inside a script or a saved Git alias, one made with another tool (a GitHub MCP server, for example), or a worktree
+**The hook catches a skipped step and a pass without a recorded run, not every way out.** A script runs the tests and keeps the logs, but whether a
+test asks the right question is for you, and Claude records your approvals: read the evidence. It does
+not see a file that a Bash command writes, a command inside a script or a saved Git alias, one made with another tool (a GitHub MCP server, for example), or a worktree
 whose task folder was deleted.
 
 **End to end cannot test** a database migration, or the platform's own JavaScript and Sass: it reports those as blocked, and asks for

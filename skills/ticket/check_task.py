@@ -8,6 +8,7 @@ Exit 0 when nothing is wrong; otherwise exit 1 and print one problem per line.
 task.json
     ticket         the issue URL
     risk           low | medium | high | critical
+    highest_risk   the highest it has been, kept by save_task.py. From high or critical, a lower one needs the developer's approval
     author_association  who wrote the ticket: GitHub's value (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...), or
                    DEVELOPER when the developer typed the ticket in. Anyone not in TRUSTED needs the developer's approval
     fork           true or false, always there: true when the repository is somebody else's, so the pull request comes from a fork: the plan then needs
@@ -19,7 +20,8 @@ task.json
     requirements   ["REQ-01", ...], the REQ ids in plan.md, at least one
     stages         {name: {"status": "done" | "skipped" | "pending", "reason": "...", "started_at": "...",
                    "finished_at": "...", "session": "<the one it started in>"}}, written by stage.py;
-                   before a PR, FINISHED_FOR_PR must be done or skipped
+                   before a PR, FINISHED_FOR_PR must be done; only e2e may be
+                   skipped, when its result is not PASS
     approvals      [{"plan_version": N, "risk": "<risk when approved>", "plan_sha256": "<sha256 of plan.md>",
                      "reporter_answer": "<comment URL, or 'skipped by developer: why'>" (high risk only),
                      "session_approval": "approved" | "pending" | "rejected", "at": "<time>"}]
@@ -27,6 +29,10 @@ task.json
                    a waiver counts only for its plan version
     worktree       optional {"path", "branch", "base", "head", "commits"}: base is the commit the run started from, head
                    the commit saved at the last step, commits the ones this run made
+    commands       {"unit_tests" | "lint": {"run": "<the repository's own command, for the whole suite>", "source": "<file>:<line> of its CI, or
+                   why there is none"}}. `run` is one command, or a list. A PASS of that check must rest on a run of each. At its end, `<changed files>`,
+                   or `<changed .py files>` for some kinds, stands for them
+    comment_approvals  for somebody else's project, [{"sha256": "<of the file with the comment's text>", "at": "<time>"}], what the developer approved
     sessions       optional [session id], the Claude Code sessions that worked on the ticket (ladder.py)
     cost           optional {"<stage>": <task_cost.py output for that stage>}
     pr             optional, the draft PR's URL
@@ -44,7 +50,16 @@ verification.json
                    A passed review also has "head", the commit it reviewed. When tests failed before the change too, and
                    nothing else fails, unit_tests is PASS with "failed_before": ["<test>", ...] and "baseline": the
                    commit they were seen to fail on, which must be worktree.base
-    A requirement or required check that is not PASS needs a waiver. Another check needs one when it is BLOCKED or NOT_RUN.
+    What a PASS rests on, in the same entry; evidence.py makes the runs, and holds them against the commit:
+        run            the id of a run on `head`, or for a check a list of them. For e2e, and a requirement without a test, it may be an attached log
+        test           a requirement's test, "<path in the repository>::<name>", which passed in `run`; or no_test, why there is none
+        baseline_run   the run in which that test failed on worktree.base, with only test files added; also for failed_before
+        baseline_note  why the test passes, or cannot run, without the change. At least one requirement needs a real failure there,
+                       or a waiver for "baseline"
+        not_end_to_end only for e2e: {"<requirement>": "why a user cannot see it"}. The log names every other requirement
+    A requirement of a change to documents only needs just its evidence. The review's findings are in review.json (evidence.py).
+    A requirement or required check that is not PASS needs a waiver, with a reason of three words or more. Another check needs one when it is BLOCKED or NOT_RUN.
+    When the commits change a Django model or a migration, the check "migrations" is required too, and a migration needs risk high.
     A FAIL cannot be waived. When the commits change only .md and .rst files, unit_tests and e2e may be NOT_APPLICABLE
     without a waiver: this script looks at the files itself.
 """
@@ -56,10 +71,14 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import evidence  # noqa: E402
+
 STATES = {"NEW", "UNDERSTANDING", "PROJECT_ANALYSIS", "RESEARCHING", "PLANNING", "AWAITING_APPROVAL",
           "READY_TO_BUILD", "IMPLEMENTING", "VERIFYING", "REVIEWING", "PR_READY", "COMPLETED", "BLOCKED",
           "FAILED", "CANCELLED"}
-RISKS = {"low", "medium", "high", "critical"}
+RISK_ORDER = ("low", "medium", "high", "critical")
+RISKS = set(RISK_ORDER)
 RESULTS = {"PASS", "FAIL", "NOT_APPLICABLE", "BLOCKED", "NOT_RUN"}
 STAGES = {"build", "pr"}
 REQUIRED_CHECKS = ("unit_tests", "lint", "review", "e2e")
@@ -67,6 +86,8 @@ NOT_FOR_DOCS = ("unit_tests", "e2e")
 STOPPED = {"AWAITING_APPROVAL", "BLOCKED", "FAILED", "CANCELLED"}
 FINISHED_FOR_PR = ("build", "check", "e2e")
 OUTCOMES = {"confirmed", "outdated", "contradicted", "unverified", "not applicable"}
+MIGRATION = re.compile(r"(^|/)migrations/\d\w*\.py$")
+MODEL = re.compile(r"(^|/)models(\.py|/.*\.py)$")
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR", "DEVELOPER"}
 
 
@@ -93,11 +114,15 @@ def _types(task):
         out.append("task.json: fork must be true or false")
     if not isinstance(task.get("publish_approval", {}), dict):
         out.append("task.json: publish_approval must be an object")
-    for name in ("approvals", "waivers"):
+    for name in ("approvals", "waivers", "comment_approvals"):
         if not _list_of_dicts(task.get(name, [])):
             out.append(f"task.json: {name} must be a list of objects")
         elif name == "waivers" and not all(isinstance(w.get("check", ""), str) for w in task.get(name, [])):
             out.append("task.json: a waiver's check must be one id")
+    commands = task.get("commands", {})
+    if not isinstance(commands, dict) or not all(isinstance(v, dict) and isinstance(v.get("run", ""), (str, list)) and
+                                                all(isinstance(one, str) for one in v.get("run", "")) for v in commands.values()):
+        out.append('task.json: commands must be {"unit_tests" or "lint": {"run": "...", "source": "..."}}')
     reqs = task.get("requirements", [])
     if not (isinstance(reqs, list) and all(isinstance(r, str) for r in reqs)):
         out.append("task.json: requirements must be a list of ids such as \"REQ-01\"")
@@ -240,7 +265,9 @@ def _task_problems(task, plan, repo, stage):
     if stage == "pr":
         for name in FINISHED_FOR_PR:
             status = (task.get("stages") or {}).get(name, {}).get("status")
-            if status not in ("done", "skipped"):
+            if status == "skipped" and name != "e2e":
+                out.append(f"stage {name} was skipped: a pull request needs it. What could not run is a result, with a waiver")
+            elif status not in ("done", "skipped"):
                 out.append(f"stage {name} is {status or 'not recorded'}: finish it before the PR")
         if not (task.get("worktree") or {}).get("base"):
             out.append("task.json: worktree.base is missing, so commits made outside the run cannot be found")
@@ -249,10 +276,15 @@ def _task_problems(task, plan, repo, stage):
         if stage == "build" and not _build_started(task):
             out += _memory_problems(plan)
     out += _repo_problems(task, repo, stage)
+    moves = [name for name in (repo or {}).get("files") or [] if MIGRATION.search(name) and not evidence.TEST_FILE.search(name)]
+    if stage == "pr" and moves and risk in ("low", "medium"):
+        out.append(f"{moves[0]} is a migration, which is high risk, and the ticket says {risk}: raise the risk and the plan version, and get it approved")
     if risk == "critical":
         out.append("risk is critical: the critical operation is not run automatically; prepare a proposal for people")
     elif risk == "high":
         out += _approval_problems(task, plan, "high risk", True)
+    elif task.get("highest_risk") in ("high", "critical"):
+        out += _approval_problems(task, plan, f"risk lowered from {task['highest_risk']}", False)
     elif foreign(task):
         out += _approval_problems(task, plan, "someone else's project", False)
     elif not task.get("author_association"):
@@ -277,8 +309,8 @@ def _result_problems(kind, entry, waived, docs_only=False):
         return [f"{kind} {rid} is {result}: it must pass before a PR, or the developer waives it"]
     if result in ("BLOCKED", "NOT_APPLICABLE") and not entry.get("reason"):
         return [f"{kind} {rid} is {result} without a reason"]
-    if result == "PASS" and not entry.get("evidence"):
-        return [f"{kind} {rid} is PASS without evidence"]
+    if result == "PASS" and not evidence.says(entry.get("evidence")):
+        return [f"{kind} {rid} is PASS without evidence that says what was seen"]
     return []
 
 
@@ -310,8 +342,10 @@ def _verification_problems(task, v, repo):
     elif v.get("head") != head:
         out.append(f"verification.json is for commit {str(v.get('head'))[:12]}, the worktree is at {head[:12]}: "
                    "run the checks and e2e again")
-    waived = {w.get("check") for w in task.get("waivers") or []
-              if w.get("reason") and w.get("plan_version") == task.get("plan_version")}
+    waived = evidence._waived(task)
+    for w in task.get("waivers") or []:
+        if w.get("plan_version") == task.get("plan_version") and not evidence.says(w.get("reason"), 3):
+            out.append(f"the waiver for {w.get('check')} has no reason that says why (reason: {w.get('reason')!r})")
     wanted = set(task.get("requirements") or [])
     found = {r.get("id") for r in v.get("requirements") or [] if isinstance(r.get("id"), str)}
     for rid in sorted(wanted - found):
@@ -322,6 +356,13 @@ def _verification_problems(task, v, repo):
     for cid in REQUIRED_CHECKS:
         if cid not in checks:
             out.append(f"check {cid} has no result in verification.json")
+    data = [name for name in (repo or {}).get("files") or []
+            if (MODEL.search(name) or MIGRATION.search(name)) and not evidence.TEST_FILE.search(name)]
+    if data and "migrations" not in checks:
+        out.append(f"check migrations has no result in verification.json, and {data[0]} changed")
+    e2e = next((c.get("result") for c in v.get("checks") or [] if c.get("id") == "e2e"), None)
+    if e2e == "PASS" and ((task.get("stages") or {}).get("e2e") or {}).get("status") == "skipped":
+        out.append("check e2e is PASS, and its stage was skipped")
     for r in v.get("requirements") or []:
         out += _result_problems("requirement", r, waived)
     for c in v.get("checks") or []:
@@ -336,7 +377,7 @@ def _verification_problems(task, v, repo):
 def problems(task, verification, stage, plan=None, repo=None):
     """Everything that stops `stage` ("build" or "pr"); an empty list means go on.
     `plan` is the text of plan.md; `repo` is {"head", "new_commits" (None if HEAD is not after the saved head),
-    "all_commits" (since worktree.base, optional), "base_error", "dirty", "docs_only"} or {"error"} for the worktree. Either left out is not checked."""
+    "all_commits" (since worktree.base, optional), "base_error", "dirty", "docs_only", "files" (what the change touches, optional)} or {"error"} for the worktree. Either left out is not checked."""
     if stage not in STAGES:
         return [f"unknown stage {stage!r}: use build or pr"]
     out = _task_problems(task, plan, repo, stage)
@@ -382,20 +423,22 @@ def _repo(task):
         new = None
         if _git(path, "merge-base", "--is-ancestor", saved, head)[0] == 0:
             new = _git(path, "rev-list", "--reverse", f"{saved}..{head}")[1].split()
-        every, base, docs_only = None, wt.get("base"), False
+        every, base, docs_only, own = None, wt.get("base"), False, []
         if isinstance(base, str) and base and _git(path, "merge-base", "--is-ancestor", base, head)[0] == 0:
             # First parents only: merging the base branch brings in its commits, which are nobody's work here.
             every = _git(path, "rev-list", "--first-parent", "--reverse", f"{base}..{head}")[1].split()
             # Without renames, code that became a document still shows as removed code.
             code, names = _git(path, "diff", "--no-renames", "--name-only", "-z", base, head)
             files = [name for name in names.split("\0") if name]
+            log = _git(path, "log", "--first-parent", "--no-merges", "--no-renames", "--name-only", "--format=", "-z", f"{base}..{head}")[1]
+            own = sorted({name.strip("\n") for name in log.split("\0")} & set(files))
             docs_only = code == 0 and bool(files) and all(name.lower().endswith((".md", ".rst")) for name in files)
         # Without looking inside submodules: Git would run commands that their own settings name.
         dirty = bool(_git(path, "status", "--porcelain", "--ignore-submodules=dirty")[1])
     except OSError as e:
         return {"error": f"git did not run: {e}"}
     return {"head": head, "new_commits": new, "all_commits": every, "base_error": bool(base) and every is None,
-            "dirty": dirty, "docs_only": docs_only}
+            "dirty": dirty, "docs_only": docs_only, "files": own}
 
 
 def check(folder, stage):
@@ -416,7 +459,14 @@ def check(folder, stage):
         found.append("plan.md: missing")
     except UnicodeDecodeError:
         found.append("plan.md: not UTF-8 text")
-    result = problems(task, verification, stage, plan=plan, repo=_repo(task))
+    repo = _repo(task)
+    result = problems(task, verification, stage, plan=plan, repo=repo)
+    if stage == "pr" and verification is not None and repo and not repo.get("error") and repo.get("all_commits") is not None \
+            and not _types(task) and all(_list_of_dicts(verification.get(name, [])) for name in ("requirements", "checks")):
+        try:
+            result += evidence.problems(folder, task, verification, repo["docs_only"])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            result.append(f"the evidence cannot be read ({type(error).__name__}: {error}): show it to the developer")
     return found + [p for p in result if not (broken and p.startswith("verification.json: missing"))]
 
 

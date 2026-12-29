@@ -2,10 +2,18 @@
 name: e2e
 description: End-to-end check of a change on Tutor - starts a throwaway LMS and Studio from the worktree's code, runs the ticket's requirements against them over HTTP, records the results, deletes its test data and stops. Leaves the running site's code and services alone, but shares its databases. Used by /openedx:ticket in step 6, or on its own.
 model: sonnet
-argument-hint: <worktree path> [task folder with the requirements]
+context: fork
+background: false
+argument-hint: <worktree path> [task folder with the requirements] [decisions made since the plan]
 ---
 
 # End to end
+
+Check this: $ARGUMENTS
+
+If no worktree is named, reply only that one is needed. You cannot ask the developer and do not see the conversation before this. Where you need an
+answer, stop, clean up what you started (step 5), and reply with the question and what you recommend. Otherwise reply with the results of step 4, the
+run's id, and the `LEFT` and `FAILED` lines of the cleanup.
 
 The running site runs the developer's own checkout, not the worktree, so it cannot show the change. This skill starts a
 second LMS and Studio from the worktree, next to it, and checks each requirement the way a user would reach it.
@@ -21,7 +29,7 @@ decision changed after review gets its own check. Use the server the user would 
 Save it as `e2e.md` in the task folder (`.tutor-agent/local/tasks/<repo>-<issue>/`).
 
 Requirements that are not visible from outside (a log line, an internal call) stay with the unit tests: list them as
-"not end to end".
+"not end to end". The ticket workflow saves them, each with its reason, as `not_end_to_end`.
 
 **A change with a migration:** never run it; the database is the running site's. The servers would fail on the missing table
 or column, so do not start them: report the run as `BLOCKED`, with that reason. The unit tests, which make their own
@@ -34,7 +42,7 @@ where the tests mount it.
 
 One run at a time. First check `docker ps -a --filter name=e2e-` and the ports (`lsof -nP -iTCP:8100 -iTCP:8101 -sTCP:LISTEN`).
 If either shows anything, another run is going on or was cut off: start nothing, skip step 5 (it would delete that run's
-data and stop its servers), and ask the developer.
+data and stop its servers), and reply with what you found and the question what to do.
 
 ```bash
 tutor dev run --rm --no-deps -d --name e2e-lms -p 8100:8000 -v "<worktree>:/mnt/<name>" lms \
@@ -104,7 +112,7 @@ starting state first, so a second run gives the same result. After a save, open 
 ```js
 const assert = require('node:assert');
 module.exports = async ({ page, open, save, alter, check }) => {
-  await check('a saved title is kept', async () => {
+  await check('REQ-01 a saved title is kept', async () => {
     await open('/course/course-v1:E2E+T+<run>/settings/details');
     await page.getByLabel('Course title').fill('New');
     const status = await save(() => page.getByRole('button', { name: 'Save changes' }).click());
@@ -132,7 +140,7 @@ The bundle is the folder with the MFE's `index.html`. `E2E_MFE` is the first par
 Tutor serves from the shared site bundle. `save` returns the worst status of the saves it saw. To upload a file, use
 `setInputFiles({ name, mimeType, buffer })`: a file from disk would arrive empty, so the check fails. Set `LMS_HOST`, `CMS_HOST` and `MFE_HOST` when the site does not
 use `local.openedx.io`, and `E2E_SHOW=1` when the developer wants to watch. It needs Chrome and the `playwright` package;
-if one is missing, ask, do not install it. It passes only when it exits 0 and prints `E2E RESULT` with no failures and no
+if one is missing, say so in the reply, do not install it. It passes only when it exits 0 and prints `E2E RESULT` with no failures and no
 unexpected errors. Look at the screenshots. Where you can, run the same checks on
 the page without the change: they must fail there.
 
@@ -143,6 +151,21 @@ Run only the scenario's steps. Change no files in the worktree, and nothing on t
 
 Append the results to `e2e.md`: each check passed or failed, with its evidence; then "Not end to end" and "Not run".
 A failed check is a finding for the ticket workflow, like a failing test.
+
+With a task folder, keep the log as a run, and give its id to the ticket workflow. In `e2e-run.log`, start each check with the id of its requirement, and
+in `e2e-checks.cjs` the name of each `check`. The checker refuses a log that leaves one out without a reason:
+
+```bash
+python3 "${CLAUDE_SKILL_DIR}/../ticket/evidence.py" attach <task folder> e2e <task folder>/e2e-run.log
+```
+
+An attached log is shown as "as reported": nothing proves that it is what ran. `browser.cjs` can be recorded as it runs, which is better. Start it from the
+worktree, and set the password before `python3`, never after `--`, where it would be saved:
+
+```bash
+cd <worktree> && E2E_DIST=... E2E_MFE=... E2E_USER=... E2E_PASSWORD="$PW" python3 "${CLAUDE_SKILL_DIR}/../ticket/evidence.py" \
+  run <task folder> e2e -- node ${CLAUDE_SKILL_DIR}/browser.cjs <task folder>/e2e-checks.cjs
+```
 
 ## 5. Clean up
 

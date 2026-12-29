@@ -40,6 +40,12 @@ class Stage(unittest.TestCase):
         self.assertEqual((task["state"], task["sessions"], task["cost"]["define"]), ("PROJECT_ANALYSIS", ["s1"], COST))
         self.assertTrue(task["stages"]["define"]["finished_at"] and task["stages"]["learn"]["started_at"])
 
+    def test_a_session_that_resumes_the_ticket_is_saved(self):
+        self.run_it("--start", "define", "--session", "s1")
+        code, out, task = self.run_it("--session", "s2")
+        self.assertEqual((code, task["sessions"], task["state"], task["stages"]["define"]["session"]), (0, ["s1", "s2"], "UNDERSTANDING", "s1"))
+        self.assertIn("▶ define", out)
+
     def test_a_stage_that_runs_again_adds_its_cost_and_done_twice_does_not(self):
         with mock.patch.object(stage, "_cost", return_value=COST):
             for _ in range(2):
@@ -141,7 +147,7 @@ class Stage(unittest.TestCase):
         self.assertEqual(task["state"], "PR_READY")
 
     def test_a_checked_stage_cannot_be_done_without_having_started(self):
-        for name in ("worktree", "build", "pr"):
+        for name in ("worktree", "build", "check", "e2e", "pr"):
             code, out, task = self.run_it("--done", name)
             self.assertEqual((code, task["state"], task.get("stages")), (1, "NEW", None), name)
             self.assertIn("never started", out)

@@ -9,6 +9,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_task  # noqa: E402
+import real_results  # noqa: E402
 
 PLAN = "Plan version: 1\n\nREQ-01 the field takes several courses\nREQ-02 saving stores all\n"
 NONE = "\n## Memory consulted\n\nNone. No note names this part.\n"
@@ -229,6 +230,21 @@ class Build(unittest.TestCase):
 
 
 class PullRequest(unittest.TestCase):
+    def test_a_lower_risk_needs_the_developers_approval(self):
+        for highest in ("high", "critical"):
+            for now in ("low", "medium"):
+                lowered = task(risk=now, highest_risk=highest)
+                for stage in ("build", "pr"):
+                    p = check_task.problems(lowered, verification(), stage, plan=PLAN + NONE)
+                    self.assertTrue(mentions(p, f"risk lowered from {highest}: no approval"), (highest, now, stage))
+                approval = {"plan_version": 1, "risk": now, "plan_sha256": check_task.sha256(PLAN + NONE), "session_approval": "approved"}
+                self.assertEqual(check_task.problems({**lowered, "approvals": [approval]}, verification(), "pr", plan=PLAN + NONE), [])
+        self.assertEqual(check_task.problems(task(risk="low", highest_risk="medium"), verification(), "pr"), [])
+
+    def test_commands_are_text(self):
+        for wrong in (["pytest"], {"lint": "pytest"}, {"lint": {"run": 1}}, {"lint": {"run": ["make lint", 1]}}):
+            self.assertTrue(mentions(check_task.problems(task(commands=wrong), verification(), "pr"), "commands must be"), wrong)
+
     def test_all_passing_may_open_a_pr(self):
         self.assertEqual(check_task.problems(task(), verification(), "pr"), [])
 
@@ -278,7 +294,7 @@ class PullRequest(unittest.TestCase):
                 v = verification()
                 v[place][i] = {"id": name, "result": result, "reason": "why"}
                 self.assertTrue(mentions(check_task.problems(task(), v, "pr"), name), (name, result))
-                waived = task(waivers=[{"check": name, "plan_version": 1, "reason": "developer: fine"}])
+                waived = task(waivers=[{"check": name, "plan_version": 1, "reason": "developer: CI runs it"}])
                 self.assertEqual(check_task.problems(waived, v, "pr"), [], (name, result))
 
     def test_a_failure_cannot_be_waived(self):
@@ -366,6 +382,30 @@ class PullRequest(unittest.TestCase):
         p = check_task.problems(t, verification(), "pr", repo={"head": "aaa111", "new_commits": [], "dirty": True})
         self.assertTrue(mentions(p, "uncommitted"))
 
+    def test_a_placeholder_is_no_evidence_and_no_reason(self):
+        for text in ("x", "ok", ".", "passed", "- - - - -", ["931 passed"], True):
+            v = verification()
+            v["checks"][0]["evidence"] = text
+            self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "unit_tests is PASS without evidence"), text)
+        v = verification()
+        v["checks"][3] = {"id": "e2e", "result": "NOT_RUN"}
+        for reason in (".", "fine", "not needed", None, 1):
+            p = check_task.problems(task(waivers=[{"check": "e2e", "plan_version": 1, "reason": reason}]), v, "pr")
+            self.assertTrue(mentions(p, "the waiver for e2e has no reason") and mentions(p, "check e2e is NOT_RUN"), reason)
+
+    def test_a_skipped_stage_does_not_stand_for_its_results(self):
+        skipped = {"status": "skipped", "reason": "nothing to do here"}
+        for name in ("build", "check"):
+            t = task()
+            t["stages"][name] = skipped
+            self.assertTrue(mentions(check_task.problems(t, verification(), "pr"), f"stage {name} was skipped"), name)
+        t = task(waivers=[{"check": "e2e", "plan_version": 1, "reason": "developer: no Studio change"}])
+        t["stages"]["e2e"] = skipped
+        self.assertTrue(mentions(check_task.problems(t, verification(), "pr"), "e2e is PASS, and its stage was skipped"))
+        v = verification()
+        v["checks"][3] = {"id": "e2e", "result": "NOT_RUN"}
+        self.assertEqual(check_task.problems(t, v, "pr"), [])
+
     def test_pass_needs_evidence(self):
         v = verification({"id": "REQ-01", "result": "PASS"}, {"id": "REQ-02", "result": "PASS", "evidence": "ok"})
         self.assertTrue(mentions(check_task.problems(task(), v, "pr"), "REQ-01"))
@@ -383,10 +423,11 @@ class CommandLine(unittest.TestCase):
         git = ["git", "-C", path, "-c", "user.name=t", "-c", "user.email=t@example.com"]
         subprocess.run(["git", "init", "-q", path], check=True)
         subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
-        head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        base = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        head = real_results.commit_a_document(path)
         results = dict(verification(), head=head)
         results["checks"][2]["head"] = head
-        return task(worktree={"path": path, "base": head, "head": head}), results
+        return task(commands=real_results.COMMANDS, worktree={"path": path, "base": base, "head": head, "commits": [head]}), results
 
     def run_cli(self, folder, stage):
         r = subprocess.run([sys.executable, "-I", SCRIPT, folder, stage], capture_output=True, text=True)
@@ -429,7 +470,11 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(self.run_cli(d, "build")[0], 0)
             code, out = self.run_cli(d, "pr")
             json.dump(results, open(os.path.join(d, "verification.json"), "w"))
+            without_runs = self.run_cli(d, "pr")
+            json.dump(real_results.for_documents(d), open(os.path.join(d, "verification.json"), "w"))
             self.assertEqual(self.run_cli(d, "pr"), (0, "ok: pr may go on\n"))
+        self.assertEqual(without_runs[0], 1)
+        self.assertIn("names no run", without_runs[1])
         self.assertEqual(code, 1)
         self.assertIn("verification.json", out)
 
@@ -546,6 +591,53 @@ class DocsOnly(unittest.TestCase):
         self.assertTrue(left("review", "NOT_APPLICABLE", True))
         self.assertTrue(check_task._result_problems("requirement", {"id": "REQ-01", "result": "NOT_APPLICABLE", "reason": "x"},
                                                     set(), True))
+
+    def files(self):
+        head = self.git("rev-parse", "HEAD")
+        return check_task._repo({"worktree": {"path": self.repo, "base": self.base, "head": head}})["files"]
+
+    def test_the_files_of_the_change_are_its_own(self):
+        """Not those that merging the base branch brought in, and not those that were added and taken out again."""
+        main = self.git("symbolic-ref", "--short", "HEAD")
+        self.git("checkout", "-q", "-b", "ticket")
+        self.commit({"app.py": "x = 2\n", "0002_gone.py": ""})
+        self.git("rm", "-q", "0002_gone.py")
+        self.git("commit", "-qm", "c")
+        self.git("checkout", "-q", main)
+        self.commit({"0003_theirs.py": ""})
+        self.git("checkout", "-q", "ticket")
+        self.git("merge", "-q", "--no-edit", main)
+        self.assertEqual(self.files(), ["app.py"])
+
+
+class ChangedFiles(unittest.TestCase):
+    """What the change touches decides what is asked of it, not what the ticket was called."""
+
+    def ask(self, files, extra=(), **over):
+        v = verification()
+        v["checks"] += extra
+        repo = {"head": "aaa111", "new_commits": [], "dirty": False, "files": files}
+        return check_task.problems(over.pop("task", None) or task(**over), v, "pr", repo=repo)
+
+    def test_models_and_migrations_need_the_migrations_check(self):
+        done = {"id": "migrations", "result": "PASS", "evidence": "No changes detected"}
+        for name in ("app/models.py", "app/models/course.py"):
+            self.assertTrue(mentions(self.ask([name]), "check migrations has no result"), name)
+            self.assertEqual(self.ask([name], [done]), [], name)
+            self.assertEqual(self.ask([name], [{"id": "migrations", "result": "NOT_APPLICABLE", "reason": "only a comment changed"}]), [])
+            self.assertTrue(mentions(self.ask([name], [{"id": "migrations", "result": "NOT_RUN"}]), "migrations is NOT_RUN"), name)
+        self.assertTrue(mentions(self.ask(["app/migrations/0002_x.py"], task=high()), "check migrations has no result"))
+
+    def test_a_migration_is_high_risk(self):
+        done = [{"id": "migrations", "result": "PASS", "evidence": "No changes detected"}]
+        for risk in ("low", "medium"):
+            self.assertTrue(mentions(self.ask(["app/migrations/0002_x.py"], done, risk=risk), "is high risk, and the ticket says " + risk))
+        self.assertEqual(self.ask(["app/migrations/0002_x.py"], done, task=high()), [])
+
+    def test_other_files_ask_for_nothing(self):
+        for name in ("app/views.py", "app/migrations/__init__.py", "app/tests/models.py", "tests/test_app/migrations/0001_initial.py", "src/models.js", "app/data_models.py"):
+            self.assertEqual(self.ask([name]), [], name)
+
 
 class TestMemoryConsulted(unittest.TestCase):
     def ask(self, section, **over):

@@ -40,6 +40,8 @@ say otherwise, and so do the conventions its recent merged PRs show (`git log`, 
 - One feature per PR, on a topic branch from the base branch recent merged PRs target.
 - Commits split by function, each saying what it adds: the code (`feat(<area>):` or `fix(<area>):`, one per piece), then
   its tests (`test(<area>):`), then docs (`docs:`). No rename, move or tidy-up commits: code lands in its final form.
+- A fix for what a check or a review found is a commit of its own that says what it fixes. Never amend, squash or rebase a commit that was
+  checked, reviewed or pushed: the results are for that commit.
 - **No attribution lines** in commits or PR text (`Co-Authored-By`, "Generated with", "Made with"), unless the developer
   asks for one. Disclosing AI help is something else: one plain sentence in the PR text, when the project's rules ask for it or
   the developer chooses it.

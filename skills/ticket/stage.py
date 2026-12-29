@@ -4,8 +4,9 @@
 
 --done marks a stage done, with the time and what it cost since it started. --start marks a stage as the current one, with
 the time, sets the ticket's `state` and adds the session; stages after it that were done or started go back to pending. Before
-`worktree`, `build` and `pr` it runs check_task.py, and does not start the stage when that finds problems; these three cannot be done
-without having started. It prints the problems, or the ladder. Either option may be left out.
+`worktree`, `build` and `pr` it runs check_task.py, and does not start the stage when that finds problems; these three, `check` and `e2e`
+cannot be done without having started. With `--start pr` it also prints the proof table for the pull request. It prints the problems, or the ladder. Either option may be left out;
+with only --session, that session is added, as when a ticket is resumed: from then on the hook limits what it can run.
 """
 
 import argparse
@@ -15,6 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_task  # noqa: E402
+import evidence  # noqa: E402
 import ladder  # noqa: E402
 import save_task  # noqa: E402
 import task_cost  # noqa: E402
@@ -22,6 +24,7 @@ import task_cost  # noqa: E402
 STATE = {"define": "UNDERSTANDING", "learn": "PROJECT_ANALYSIS", "research": "RESEARCHING", "plan": "PLANNING",
          "worktree": "READY_TO_BUILD", "build": "IMPLEMENTING", "check": "VERIFYING", "e2e": "VERIFYING"}
 GATE = {"worktree": "build", "build": "build", "pr": "pr"}
+NEEDS_START = {*GATE, "check", "e2e"}
 
 
 def _now():
@@ -64,7 +67,7 @@ def finish(folder, task, name, session):
     stage = (task.get("stages") or {}).get(name) or {}
     if stage.get("status") == "done":
         return []  # already counted
-    if name in GATE and not stage.get("started_at"):
+    if name in NEEDS_START and not stage.get("started_at"):
         return [f"{name} was never started, so nothing was checked: run --start {name} first"]
     change = {"stages": {name: {"status": "done", "finished_at": _now()}}}
     # The stage may have started in another session, before a wait for people.
@@ -113,7 +116,14 @@ def main(argv):
             if wrong:
                 print(f"{name} not {'done' if step is finish else 'started'}:", *wrong, sep="\n")
                 return 1
+    if a.session and not a.start:
+        wrong = save_task.save(a.folder, {"sessions": [a.session]}, add=True)
+        if wrong:
+            print("session not saved:", *wrong, sep="\n")
+            return 1
     ladder.main([a.folder])
+    if a.start == "pr":
+        evidence.main(["evidence.py", "report", a.folder])
     return 0
 
 

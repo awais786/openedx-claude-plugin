@@ -56,6 +56,14 @@ class Save(unittest.TestCase):
         self.assertEqual(self.read(), {"state": "NEW"})
         self.assertEqual(os.listdir(self.folder), ["task.json"])
 
+    def test_the_highest_risk_is_kept(self):
+        for risk, highest in (("low", "low"), ("high", "high"), ("medium", "high"), ("critical", "critical"), ("low", "critical")):
+            self.assertEqual(save_task.save(self.folder, {"risk": risk}), [])
+            self.assertEqual((self.read()["risk"], self.read()["highest_risk"]), (risk, highest))
+        for change in ({"highest_risk": "low"}, {"highest_risk": None}, {"risk": None, "highest_risk": None}):
+            save_task.save(self.folder, change)
+            self.assertEqual(self.read()["highest_risk"], "critical", change)
+
     def test_command_line(self):
         for text, code, out in (('{"state": "NEW"}', 0, "saved"), ("{", 1, "not valid JSON")):
             r = subprocess.run([sys.executable, "-B", SCRIPT, self.folder], input=text, capture_output=True, text=True)

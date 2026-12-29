@@ -24,9 +24,10 @@ class TestSkill(unittest.TestCase):
             self.assertTrue(text.strip(), name)
 
     def test_the_workflow_explains_what_the_checker_and_the_hook_ask_for(self):
-        page = read("SKILL.md")
+        self.assertIn("${CLAUDE_SKILL_DIR}/evidence.md", read("SKILL.md"))
+        page = read("SKILL.md") + read("evidence.md")
         for word in ("publish_approval", "plan_sha256", "verification.json", "failed_before", "waivers", "save_task.py", "stage.py",
-                     "check_memory.py", "## Memory consulted", "lesson.md", "corrections.md", "- plugin: ", "Plugin problems"):
+                     "check_memory.py", "evidence.py", "baseline_run", "baseline_note", "no_test", "review.json", "## Memory consulted", "lesson.md", "corrections.md", "- plugin: ", "Plugin problems"):
             self.assertIn(word, page)
 
     def test_every_outcome_the_checker_accepts_is_explained(self):
@@ -59,6 +60,36 @@ class TestSkill(unittest.TestCase):
         page = read("adopt.md")
         for word in ("isCrossRepository", "review/<number>", "HEAD:refs/heads/<branch>", "never force", "author is the developer"):
             self.assertIn(word, page)
+
+    def test_a_resumed_ticket_saves_its_session_first(self):
+        self.assertIn("stage.py\" <task folder> --session ${CLAUDE_SESSION_ID}", read("SKILL.md").split("**On resume,**")[1].split("2. If")[0])
+
+    def test_the_page_does_not_grow(self):
+        """After a compaction only its start is kept: what one step needs goes in a page of its own."""
+        self.assertLess(len(read("SKILL.md").split()), 4250)
+
+    def test_every_field_and_result_the_checker_knows_is_explained(self):
+        page = read("evidence.md")
+        for word in ("not_end_to_end", "no_test", "baseline_note", "baseline_run", "failed_before", *check_task.RESULTS):
+            self.assertIn(f"`{word}`", page)
+
+    def test_a_merged_pull_request_completes_the_ticket(self):
+        self.assertIn("`COMPLETED`", read("SKILL.md").split("**On resume,**")[1].split("\n\nRead the project's")[0])
+
+    def test_the_whole_suite_runs_after_the_review(self):
+        step = read("SKILL.md").split("**Stage `check`:**")[1].split("**Stage `e2e`,**")[0]
+        self.assertLess(step.index("**Review:**"), step.index("**Tests, lint, migrations,**"))
+        self.assertLess(step.index("**Try to break it:**"), step.index("**Tests, lint, migrations,**"))
+
+    def test_end_to_end_runs_in_a_context_of_its_own(self):
+        """Without the fork, Claude Code leaves out `model: sonnet` when the ticket runs the skill. A fork cannot ask, and sees no conversation."""
+        page = read(os.path.join(os.pardir, "e2e", "SKILL.md"))
+        header = page.split("---")[1]
+        for line in ("model: sonnet", "context: fork", "background: false"):
+            self.assertIn("\n" + line + "\n", header)
+        self.assertIn("$ARGUMENTS", page)
+        self.assertIn("You cannot ask the developer", page)
+        self.assertNotIn("ask the developer.\n", page)
 
     def test_tutors_commands_are_only_in_tutor_md(self):
         page = read("SKILL.md")

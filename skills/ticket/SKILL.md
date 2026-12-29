@@ -7,7 +7,8 @@ disable-model-invocation: true
 
 # Ticket to pull request
 
-**After the conversation was compacted,** read `${CLAUDE_SKILL_DIR}/SKILL.md` again before you go on, and `task.json` in the task folder:
+**After the conversation was compacted,** read `${CLAUDE_SKILL_DIR}/SKILL.md` again before you go on, and `task.json` in the task folder, and from step 5 on
+`evidence.md`:
 only the start of this page is kept, so the last steps are missing.
 
 Ticket: $ARGUMENTS
@@ -45,7 +46,8 @@ Rules for the whole run:
 `.tutor-agent/local/tasks/<repository>-<issue>/` in the workspace root tells a later run, or another session, where the work is:
 
 - `task.json`: the state of the ticket. Its fields are described at the top of `${CLAUDE_SKILL_DIR}/check_task.py`.
-- `plan.md` (step 3), `verification.json` (step 6), and the reports `ask.md` and `e2e.md`.
+- `plan.md` (step 3), `verification.json` and `review.json` (step 6), and the reports `ask.md` and `e2e.md`.
+- `runs/`: what `${CLAUDE_SKILL_DIR}/evidence.py` ran, each with its log, its exit code and the files it ran on. Never write one by hand.
 - `corrections.md`: what went wrong, and what was right.
 
 **Write a correction down when it happens,** because step 8 may run in a later session. Add one line to `corrections.md`, in any stage, when
@@ -63,7 +65,7 @@ or hook that fails or refuses something right. A refusal by the hook is always w
 
     python3 "${CLAUDE_SKILL_DIR}/stage.py" <task folder> --done <stage> --start <next stage> --session ${CLAUDE_SESSION_ID}
 
-It saves the times, the state and what the stage cost, and prints the ladder. Before `worktree`, `build` and `pr` it runs the
+It saves times, state and cost, and prints the ladder. Before `worktree`, `build` and `pr` it runs the
 checker, and does not start the stage while there are problems.
 
 **Save anything else** with the next script, never by hand. Give it only what changes; `--add` adds to lists (commits,
@@ -78,14 +80,14 @@ A stage you skip gets `{"stages": {"<stage>": {"status": "skipped", "reason": "<
 
 **When the checker finds problems,** fix what you can (a missing result, your own commit not yet saved) and run it again; for
 an approval or a waiver, ask the developer. Commits it calls "made outside the run" are not yours: show them, and add them to
-`worktree.commits` only after the developer accepts them. Never edit the files only to make it pass. The plugin's hook runs
-the same check before a `git push` or `gh pr create` from the worktree, and blocks the command.
+`worktree.commits` only after the developer accepts them. Never edit the files only to make it pass. The plugin's hook runs the same check
+before a push or a pull request.
 
 **Show the final ladder once,** at the end of your message, with only an offer from step 8 after it, whenever the run ends or stops to wait for people:
 
     python3 "${CLAUDE_SKILL_DIR}/ladder.py" <task folder> --final
 
-Copy its output into the message in a code block. Between steps, do not repeat the ladder.
+Copy its output into the message in a code block.
 
 ## 1. Define the work
 
@@ -121,6 +123,7 @@ lines:
 
 Save the risk and the requirement ids. If later work moves the ticket up a level, save the new `risk`, raise `plan_version`,
 go back to step 3 for the plan and its approval, and say so: an approval given at a lower level does not count.
+The highest risk stays on record: to lower it from high or critical, ask the developer to approve the plan at the lower risk, and say why.
 
 A ticket whose `author_association` is not `OWNER`, `MEMBER`, `COLLABORATOR` or `DEVELOPER` comes from outside the project: at any
 risk, the developer approves the plan before any code (step 3).
@@ -132,11 +135,14 @@ Look in the code first: do not ask what it can answer. For a smaller gap, choose
 
 **On resume,** first:
 
-1. Read `task.json` and run `python3 "${CLAUDE_SKILL_DIR}/check_task.py" <task folder> build`, to see the state and anything
+1. Run `python3 "${CLAUDE_SKILL_DIR}/stage.py" <task folder> --session ${CLAUDE_SESSION_ID}`: the hook then knows this session.
+   Read `task.json` and run `python3 "${CLAUDE_SKILL_DIR}/check_task.py" <task folder> build`, to see the state and anything
    wrong. Before the plan exists, a missing `plan.md` is expected.
 2. If `worktree.path` exists, compare its HEAD with `worktree.head` and look at `git status`. Changes made outside the run:
    show them and ask before going on.
 3. Read the ticket's comments again for answers since the last run. An approval counts only for the current `plan_version`.
+   When `pr` is set, look at `gh pr view <pr> --json state`: for `MERGED`, save `state` as `COMPLETED`, say so and stop. For `CLOSED`, ask
+   whether to go on or to save `CANCELLED`.
 4. Go on from the first stage that is not done. Do not redo finished research or code; say which stages you skip, and why.
 5. When every stage is done, read the review of the pull request. Show what it asks and what you suggest. When `/openedx:review` handed
    over findings to fix, those are the work: do not ask again. For a change in the code start
@@ -147,7 +153,7 @@ Read the project's `CLAUDE.md` and README: team rules there win over this skill 
 Discover, then find out:
 
 - **Which repository needs the change,** its base branch (what recent merged PRs target, not only the default branch), and
-  how its CI runs tests and lint.
+  how its CI runs tests and lint: save both now, for the whole suite, as `commands` (the form is in `evidence.md`).
 - **What the team already knows:** if `CLAUDE.md` names a `.tutor-agent/` folder, `git fetch` the repository that holds it, then look over its
   notes, with a `--repo` for that repository and each repository of the project, and its base branch:
 
@@ -207,7 +213,7 @@ and an earlier approval no longer counts. Show the plan. What happens next:
    the `path:line` it rests on; each question, numbered, with its options and your recommendation; and what you have not
    checked. No secrets, no learner data, nothing from config files.
 2. Show it and ask the developer: Post it, Change it, or Skip (decide here instead). Post only after the yes:
-   `gh issue comment <url> --body-file <file>`.
+   `gh issue comment <url> --body-file <file>`, alone. With `fork`, first add `{"comment_approvals": [{"sha256": "<of the file>", "at": "<time>"}]}`.
 3. Set `state` to `AWAITING_APPROVAL` and stop, with the comment's link.
 4. On the next run, read the new comments first (`gh issue view <url> --json author,comments`). An answer counts only from the
    reporter (`author.login`) or from someone whose comment has `authorAssociation` `OWNER`, `MEMBER` or `COLLABORATOR`; name who
@@ -243,7 +249,15 @@ for now) and `commits` (empty).
 
 Read the `openedx:guidelines` skill first, and follow its Code and Tests sections. Write the tests for the requirements and run
 them: they must fail because the behaviour is missing, not because of an import or setup error. Then make the smallest change
-that passes them. Match the code around it.
+that passes them. Match the code around it. A test calls the code that changes: never mock what it is there to prove.
+
+**Record the failing run** before you write any code, and keep its id: it is the `baseline_run` of step 6. Only test files may differ from
+`worktree.base` in it. The command is one program with its arguments, without a pipe, and names the worktree or starts in it:
+
+    python3 "${CLAUDE_SKILL_DIR}/evidence.py" run <task folder> before -- <test command that lists each test, such as pytest -q -rA>
+
+Read `${CLAUDE_SKILL_DIR}/evidence.md` now: how to make that run later, and how to write down findings and results. Its `<ticket skill>` is
+`${CLAUDE_SKILL_DIR}`.
 
 **Run tests against the worktree,** never against the developer's checkout, with the commands under Commands in `tutor.md`.
 
@@ -252,11 +266,11 @@ that passes them. Match the code around it.
 - If tests cannot run, say what is missing and ask. Do not go on as if they had passed.
 
 **Run them through the test agent.** Every test, lint and migration command goes to the `openedx:test-run` skill, in one call when
-they are independent: it runs them on Sonnet and returns a short summary, so the long output never fills this conversation.
-Pass the worktree path, where it is mounted, the environment `tutor.md` names and
-the exact commands. Check first that each tool they need exists; if `pre-commit` is missing, give `uvx pre-commit run ...`, and
+they are independent: it returns a short summary, so the long output never fills this conversation.
+Pass the worktree path, its mount, the environment `tutor.md` names and the exact commands, each a whole `evidence.py run` with its path
+written out. Check first that each tool they need exists; if `pre-commit` is missing, give `uvx pre-commit run ...`, and
 never ask the agent to install anything. Read its Failures section, fix the code here, and run it again. If the skill cannot
-run, run the commands here with `-q` and keep only the summary and the failures.
+run, run the commands here and keep only the summary and the failures.
 
 ## 6. Check it
 
@@ -264,40 +278,32 @@ Commit first, and again after every fix: a result counts only for the commit it 
 
 **Stage `check`:**
 
-1. **Tests, lint, migrations,** in one `openedx:test-run` call:
-   - the repository's whole test suite the way its CI runs it, with coverage if CI requires it;
-   - its lint (`pre-commit run --files <changed files>` where it is configured);
-   - the extra checks under Checks in `tutor.md`.
-2. **Review:** run the `openedx:review` skill on the branch, saying it is for the ticket workflow. It may run in the
+1. **Review:** run the `openedx:review` skill on the branch, saying it is for the ticket workflow, and give it the requirements with the test of
+   each: there is no pull request yet to read them from. It may run in the
    background: wait for its findings before you end the stage. Fix blockers and majors that
-   hold, commit, and rerun the tests. Post nothing from it here. Code written after a review is not reviewed: review
-   `<reviewed commit>..HEAD` after any later fix. Record the last commit reviewed as the `head` of the `review` check.
-3. **Try to break it:** what a stranger or ordinary user could learn or do, the "other ways in" from step 3, old data, and stock
+   hold, commit, and rerun the tests they touch. Post nothing from it here. After any later fix, review
+   `<reviewed commit>..HEAD`. Record the last commit reviewed as the `head` of the `review` check.
+   **Save every finding,** also those you drop, with `evidence.py review`, and later what became of each.
+2. **Try to break it:** what a stranger or ordinary user could learn or do, the "other ways in" from step 3, old data, and stock
    protections that no longer run, such as rate limits.
+3. **Tests, lint, migrations,** last, on the commit that was reviewed, in one `openedx:test-run` call, each through `evidence.py run <task folder> <check id> -- <command>`:
+   - the two saved `commands`: the whole test suite, and the lint;
+   - the extra checks under Checks in `tutor.md`.
 
 **Stage `e2e`,** last, on the final code, for every ticket: check each requirement the way a user would reach it, as
-`tutor.md` says under End to end. Fix a failed check like a failing test. When
+`tutor.md` says under End to end. It runs in a context of its own: give it the decisions made since the plan, and when it comes back with a
+question, answer it or ask the developer, and run it again. Fix a failed check like a failing test. When
 code changes after `check` or `e2e`, start `check` again, and run both. It is `BLOCKED` when it cannot run, and `NOT_APPLICABLE` when a user can see
 nothing of the change, a README for example.
 
-**Write `verification.json`,** with the plan's `plan_version` and the `head` the checks ran on: a result for every requirement id,
-and for the checks `unit_tests`, `lint`, `review` and `e2e` always, and the extra checks of `tutor.md` when they apply. Each has its evidence
-(the command and its summary line) or its reason:
+**Write `verification.json`** as `evidence.md` says: a result for every requirement and check, with its run on the final commit.
+`build` and `check` are never skipped. If no requirement is `PASS`, there is no pull request, and no waiver changes that.
 
-| Result | Means | The PR |
-|---|---|---|
-| `PASS` | Ran on the final code and succeeded | Goes on |
-| `FAIL` | Ran and failed | Waits for a fix; cannot be waived |
-| `BLOCKED` | Relevant but could not run | Needs a waiver |
-| `NOT_RUN` | Not attempted | Needs a waiver |
-| `NOT_APPLICABLE` | Does not apply | Needs a waiver for a requirement, `unit_tests`, `lint`, `review` and `e2e`; not for `unit_tests` and `e2e` when only `.md` and `.rst` files change, which the checker looks at itself |
-
-Ask the developer for all waivers in one question, with the reason for each, and save them in `waivers` with the `plan_version`: a
+Ask the developer for all waivers in one question, with the reason for each in their words, and save them in `waivers` with the `plan_version`: a
 new plan needs new waivers.
 
-If a test fails and you suspect it failed before your change, prove it on the commit in `worktree.base`. When those are the only
-failures, `unit_tests` is `PASS` with `failed_before` (the name of each) and `baseline` (that commit), and the PR names them. After three failed attempts at the
-same check, stop: report what you tried and what you think is wrong.
+If a test failed before your change too, prove it as `evidence.md` says. After three failed attempts at the same check, stop:
+report what you tried and what you think is wrong.
 
 ## 7. Open the draft pull request
 
@@ -319,9 +325,9 @@ For both, follow the Commits and Pull request text sections of the `openedx:guid
 template if it has one, and include:
 
 - What changed and why, the design that was rejected, and the assumptions from the plan.
-- **Proof:** a table built from `verification.json`: each requirement and check with its result and evidence, and the
-  end-to-end results from `e2e.md`. Name every result that is not `PASS`, its reason and its waiver; a PR with one is never
-  described as fully verified.
+- **Proof:** the table that `stage.py --start pr` printed (again with `evidence.py report <task folder>`), word for word, with the review's findings
+  that were rejected or left, and the end-to-end results from `e2e.md`. Take out anything private. Name every result that is not `PASS`, its reason
+  and its waiver; a PR with one is never described as fully verified. "Verified" means that the run was recorded, not that the test is a good one.
 - The commands you ran, with their results.
 - Existing tests you changed, and why.
 - Rollout steps for people.

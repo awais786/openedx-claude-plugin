@@ -8,7 +8,9 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_task  # noqa: E402
 import pr_guard  # noqa: E402
+import real_results  # noqa: E402
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pr_guard.py")
 PLAN = "Plan version: 1\n\nREQ-01 it works\n"
@@ -54,14 +56,12 @@ class Guard(unittest.TestCase):
         git = ["git", "-C", self.worktree, "-c", "user.name=t", "-c", "user.email=t@example.com"]
         subprocess.run([*git, "init", "-q", "-b", "feat/1-x"], check=True)
         subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
-        head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        base = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        head = real_results.commit_a_document(self.worktree)
         self.task = {"ticket": "t", "risk": "low", "author_association": "OWNER", "fork": False, "state": "VERIFYING", "plan_version": 1,
-                     "requirements": ["REQ-01"], "sessions": ["s1"],
+                     "requirements": ["REQ-01"], "sessions": ["s1"], "commands": real_results.COMMANDS,
                      "stages": {name: {"status": "done"} for name in ("build", "check", "e2e")},
-                     "worktree": {"path": self.worktree, "branch": "feat/1-x", "base": head, "head": head}}
-        ok = {"result": "PASS", "evidence": "ran", "head": head}
-        self.results = {"plan_version": 1, "head": head, "requirements": [{"id": "REQ-01", **ok}],
-                        "checks": [{"id": name, **ok} for name in ("unit_tests", "lint", "review", "e2e")]}
+                     "worktree": {"path": self.worktree, "branch": "feat/1-x", "base": base, "head": head, "commits": [head]}}
         self.save("task.json", json.dumps(self.task))
         self.save("plan.md", PLAN)
 
@@ -94,12 +94,12 @@ class Guard(unittest.TestCase):
         git = ["git", "-C", site, "-c", "user.name=t", "-c", "user.email=t@example.com"]
         subprocess.run(["git", "init", "-q", "-b", "feat/1-x", site], check=True)
         subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "site"], check=True)
-        head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
-        task = {**self.task, "worktree": {"path": site, "branch": "feat/1-x", "base": head, "head": head}}
-        results = json.loads(json.dumps(self.results).replace(self.results["head"], head))
-        for name, text in (("task.json", json.dumps(task)), ("plan.md", PLAN), ("verification.json", json.dumps(results))):
+        base = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        head = real_results.commit_a_document(site)
+        task = {**self.task, "worktree": {"path": site, "branch": "feat/1-x", "base": base, "head": head, "commits": [head]}}
+        for name, text in (("task.json", lambda: task), ("plan.md", None), ("verification.json", lambda: real_results.for_documents(folder))):
             with open(os.path.join(folder, name), "w") as f:
-                f.write(text)
+                f.write(json.dumps(text()) if text else PLAN)
         r = self.run_hook(f"git -C {site} push origin feat/1-x")
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         # Still refused: the other ticket's own push, and commands that may reach it.
@@ -113,7 +113,7 @@ class Guard(unittest.TestCase):
             self.assertIn("app-1", r.stderr, command)
 
     def test_a_complete_ticket_is_published(self):
-        self.save("verification.json", json.dumps(self.results))
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         r = self.run_hook("git push", self.worktree)
         self.assertEqual((r.returncode, r.stderr), (0, ""))
 
@@ -122,14 +122,14 @@ class Guard(unittest.TestCase):
         subprocess.run(["git", "-C", self.worktree, "branch", "-m", "review/7"], check=True)
         push = f"git -C {self.worktree} push origin HEAD"
         self.assertEqual(self.run_hook(f"{push}:refs/heads/feat/1-x").returncode, 2)  # no results yet
-        self.save("verification.json", json.dumps(self.results))
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         r = self.run_hook(f"{push}:refs/heads/feat/1-x")
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         for wrong in (push, f"{push}:refs/heads/main", f"{push}:refs/heads/review/7", f"{push}:refs/heads/feat/1-x --force"):
             self.assertEqual(self.run_hook(wrong).returncode, 2, wrong)
 
     def test_a_command_that_also_makes_a_commit_is_not_published(self):
-        self.save("verification.json", json.dumps(self.results))
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         for command in ("git commit --amend -m x && git push", "git pull --rebase origin main && git push", "git merge main && git push",
                         "git checkout -B feat/1-x other && git push", "git switch other && git push", "bash -c 'git commit -am x && git push'",
                         "git commit -F - <<'E'\ndon't\nE\ngit push", "git commit -m \"$(cat <<'E'\ndon't\nE\n)\" && git push",
@@ -143,7 +143,7 @@ class Guard(unittest.TestCase):
             return subprocess.run(["git", "-C", self.worktree, "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
                                   check=True, capture_output=True, text=True).stdout.strip()
         second = os.path.join(self.workspace, "second")
-        git("worktree", "add", "-q", "-b", "own", second)
+        git("worktree", "add", "-q", "-b", "own", second, self.task["worktree"]["base"])
         git("checkout", "-q", "feat/1-x")
         git("commit", "-q", "--allow-empty", "-m", "the ticket's")
         head = git("rev-parse", "HEAD")
@@ -157,7 +157,7 @@ class Guard(unittest.TestCase):
         approval = {"plan_version": 1, "risk": "low", "plan_sha256": pr_guard.check_task.sha256(PLAN), "session_approval": "approved"}
         self.save("task.json", json.dumps({**self.task, "fork": True, "approvals": [approval], "publish_approval": {
             "head": head, "target": "org/app", "fork": "me/app"}}))
-        self.save("verification.json", json.dumps(self.results))
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         push, to = f"git -C {self.worktree} push", f"{head}:refs/heads/feat/1-x"
         create = "gh pr create --draft --repo org/app --head me:feat/1-x"
         for command in (f"{push} https://github.com/me/app.git {to}", f"{push} -q git@github.com:me/app {to}",
@@ -223,7 +223,7 @@ class Guard(unittest.TestCase):
             self.assertEqual(self.run_hook(f"git -C {path} push -u origin a-branch").returncode, code, path)
 
     def test_a_ticket_session_never_merges_or_changes_the_running_site(self):
-        self.save("verification.json", json.dumps(self.results))
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         for command in ("gh pr merge 5 --squash", "gh -R o/r pr merge 5", "gh pr -R o/r merge 5", "gh pr --repo o/r merge 5 --admin",
                         "gh pr -Ro/r merge 5", "tutor k8s delete --yes", "tutor k8s scale lms 0", "tutor k8s apply -f x", "tutor k8s init",
                         "git push origin 'refs/heads/*:refs/heads/*'", "git push origin :", "cat > f <<E\n$(tutor dev stop)\nE",
@@ -279,7 +279,7 @@ class Guard(unittest.TestCase):
             self.assertEqual(self.run_hook("tutor dev launch", session="s1").returncode, 0, state)
 
     def test_a_checked_ticket_is_pushed_only_to_its_own_branch(self):
-        self.save("verification.json", json.dumps(self.results))
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         for session in ("s1", "s2"):
             for push in ("push", "push -u origin HEAD", "push origin feat/1-x", "push origin HEAD:feat/1-x",
                          "push origin HEAD:refs/heads/feat/1-x", "push -q -o ci.skip origin feat/1-x"):
@@ -292,7 +292,7 @@ class Guard(unittest.TestCase):
                 self.assertEqual(self.run_hook(f"git -C {self.worktree} {push}", session=session).returncode, 2, push)
 
     def test_the_branch_may_be_in_a_variable_that_the_command_sets(self):
-        self.save("verification.json", json.dumps(self.results))
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         for command, code in ((f'W={self.workspace}; B=feat/1-x; git -C "$W/.worktrees/app-1" push origin "HEAD:${{B}}"', 0),
                               (f'W={self.worktree}; cd $W && git push origin HEAD', 0),
                               (f"B=main; git -C {self.worktree} push origin HEAD:$B", 2),
@@ -307,10 +307,131 @@ class Guard(unittest.TestCase):
             self.assertEqual(self.run_hook(f"git -C {self.other} {push}", session="s1").returncode, code, push)
             self.assertEqual(self.run_hook(f"git -C {self.other} {push}", session="s2").returncode, 0, push)
 
-    def test_input_it_cannot_read_never_blocks(self):
+    def test_a_person_makes_it_ready_and_approves_it(self):
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
+        for command in ("gh pr ready 5", "gh pr -R o/r ready", "gh pr review 5 --approve", "gh pr review -a 5 -b fine", "gh pr review 5 -ab fine",
+                        "gh api repos/o/r/pulls/5/reviews -f event=APPROVE", "gh api repos/o/r/pulls/5/reviews --input r.json",
+                        "gh api repos/o/r/pulls/5/reviews/7/events -f event=APPROVE",
+                        "gh api graphql -f query='mutation {markPullRequestReadyForReview(input: {})}'",
+                        "gh api graphql -f query='mutation {addPullRequestReview(input: {event: APPROVE})}'",
+                        "gh pr create --head other", "gh pr new --draft=false --head other", "gh pr create --draft --draft=false --head other",
+                        "gh pr create --title --draft --head other", "gh pr create -t -d --head other", "gh api repos/o/r/pulls -f title=draft=true -F draft=false", "gh api repos/o/r/pulls -f title=x -f head=other"):
+            r = self.run_hook(command, session="s1")
+            self.assertEqual(r.returncode, 2, command)
+            self.assertIn("a person does that", r.stderr, command)
+            self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
+        for command in ("gh pr ready 5 --undo", "gh pr review 5 --comment --body-file f", "gh pr review 5 --request-changes -b x",
+                        "gh pr create --draft --head other", "gh pr create -d --head other", "gh pr create -fd --head other", "gh pr -R o/r create -dt x --head other",
+                        "gh api repos/o/r/pulls/5/reviews --jq '.[]|select(.state==\"APPROVED\")'", "gh api -X GET repos/o/r/pulls/5/reviews -f per_page=100",
+                        "gh api repos/o/r/pulls/5/reviews -f event=COMMENT -f body='I APPROVE of this'", "gh api repos/o/r/pulls/5/reviews",
+                        "gh api repos/o/r/pulls -f title=x -f head=other -F draft=true"):
+            r = self.run_hook(command, session="s1")
+            self.assertEqual((r.returncode, r.stderr), (0, ""), command)
+
+    def test_a_query_that_cannot_be_read_is_written_out(self):
+        for command in ("gh api graphql -F query=@q.graphql", "gh api graphql --input q.json"):
+            r = self.run_hook(command, session="s1")
+            self.assertEqual(r.returncode, 2, command)
+            self.assertIn("write it in the command", r.stderr)
+            self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
+        self.assertEqual(self.run_hook("gh api graphql -f query='{viewer{login}}'", session="s1").returncode, 0)
+
+    def test_a_ticket_session_does_not_empty_a_database(self):
+        for command in ("tutor dev exec lms ./manage.py lms flush --no-input", "docker exec e2e-lms python manage.py lms flush",
+                        "python manage.py cms reset_db", "docker exec lms bash -c 'django-admin sqlflush | mysql'"):
+            r = self.run_hook(command, session="s1")
+            self.assertEqual(r.returncode, 2, command)
+            self.assertIn("deletes a database's data", r.stderr)
+            self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
+
+    def test_a_comment_on_someone_elses_project_needs_its_text_approved(self):
+        text = os.path.join(self.workspace, "ask.md")
+        with open(text, "w") as f:
+            f.write("Which one?\n")
+        ask = f"gh issue comment https://github.com/o/r/issues/1 --body-file {text}"
+        self.assertEqual(self.run_hook(ask, session="s1").returncode, 0)  # the team's own project
+        approved = {"sha256": check_task.sha256("Which one?\n"), "at": "2026-12-29T10:00:00Z"}
+        for given in ({}, {"comment_approvals": [{**approved, "sha256": "0" * 64}]}):
+            self.save("task.json", json.dumps({**self.task, "fork": True, **given}))
+            r = self.run_hook(ask, session="s1")
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("comment_approvals", r.stderr)
+        self.save("task.json", json.dumps({**self.task, "fork": True, "comment_approvals": [approved]}))
+        for command in (ask, "gh issue comment 1 -R o/r -F ask.md", f"gh pr review 5 --comment --body-file={text}", "gh issue view 1 --comments",
+                        "gh api repos/o/r/issues/1/comments", "gh api --method GET repos/o/r/issues/1/comments -F per_page=100",
+                        "gh issue close 1 -R o/r"):
+            r = self.run_hook(command, session="s1")
+            self.assertEqual((r.returncode, r.stderr), (0, ""), command)
+        for command in ("gh issue comment 1 -b 'Which one?'", f"echo more >> {text}; {ask}", "gh pr comment 5 --body-file $F", "gh pr comment 5",
+                        "gh api repos/o/r/issues/1/comments -f body=x", "gh api graphql -f query='mutation {addComment(input: {})}'",
+                        "gh pr review 5 --request-changes -b no", f"{ask} -b more",
+                        "gh issue close 1 -R o/r --comment 'Duplicate of #7'", "gh pr close 5 -c bye", "gh issue reopen 1 --comment=again", "gh pr reopen 5 -c x"):
+            self.assertEqual(self.run_hook(command, session="s1").returncode, 2, command)
+            self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
+        with open(text, "a") as f:
+            f.write("And this?\n")
+        self.assertEqual(self.run_hook(ask, session="s1").returncode, 2)
+
+    def edit(self, path, session="s1", key="file_path"):
+        data = {"cwd": self.workspace, "session_id": session, "tool_input": {key: path}}
+        return subprocess.run([sys.executable, "-B", SCRIPT], input=json.dumps(data), capture_output=True, text=True)
+
+    def test_a_ticket_session_edits_repository_files_only_in_a_worktree(self):
+        subprocess.run(["git", "init", "-q", self.other], check=True)
+        # The site's own checkout, outside the workspace: the ticket's worktree is one of it.
+        site, mine = os.path.join(os.path.dirname(self.workspace), "site"), os.path.join(self.workspace, ".worktrees", "site-2")
+        git = ["git", "-C", site, "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run(["git", "init", "-q", site], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        subprocess.run([*git, "worktree", "add", "-q", "--detach", mine], check=True)
+        self.save("task.json", json.dumps({**self.task, "worktree": {**self.task["worktree"], "path": mine}}))
+        link = os.path.join(self.workspace, "link.py")
+        os.symlink(os.path.join(self.other, "app.py"), link)
+        for path in (os.path.join(self.other, "app.py"), os.path.join(self.other, "new", "folder", "app.py"), os.path.join(site, "app.py"),
+                     os.path.join(mine, "..", "..", "other", "app.py"), "other/app.py", link):
+            r = self.edit(path)
+            self.assertEqual(r.returncode, 2, path)
+            self.assertIn("outside the ticket's worktree", r.stderr)
+            self.assertEqual(self.edit(path, "s2").returncode, 0, path)
+        self.assertEqual(self.edit(os.path.join(self.other, "a.ipynb"), key="notebook_path").returncode, 2)
+        elsewhere = os.path.join(os.path.dirname(self.workspace), "unrelated")
+        subprocess.run(["git", "init", "-q", elsewhere], check=True)
+        for path in (os.path.join(mine, "app.py"), os.path.join(self.worktree, "new", "app.py"), os.path.join(self.folder, "plan.md"),
+                     os.path.join(self.workspace, "notes.md"), os.path.join(self.other, "CLAUDE.md"),
+                     os.path.join(self.other, ".tutor-agent", "memory", "INDEX.md"), os.path.join(elsewhere, "a.py")):
+            r = self.edit(path)
+            self.assertEqual((r.returncode, r.stderr), (0, ""), path)
+
+    def test_before_there_is_a_worktree_and_after_the_ticket(self):
+        subprocess.run(["git", "init", "-q", self.other], check=True)
+        path = os.path.join(self.other, "app.py")
+        self.save("task.json", json.dumps({**self.task, "worktree": {}}))
+        self.assertEqual(self.edit(path).returncode, 2)
+        self.save("task.json", json.dumps({**self.task, "state": "COMPLETED"}))
+        self.assertEqual(self.edit(path).returncode, 0)
+
+    def test_a_workspace_that_is_the_repository_itself(self):
+        subprocess.run(["git", "init", "-q", self.workspace], check=True)
+        self.assertEqual(self.edit(os.path.join(self.workspace, "app.py")).returncode, 2)
+        for path in (os.path.join(self.worktree, "app.py"), os.path.join(self.folder, "plan.md"), os.path.join(self.workspace, "CLAUDE.md")):
+            self.assertEqual(self.edit(path).returncode, 0, path)
+
+    def test_the_hook_sees_every_tool_that_edits(self):
+        with open(os.path.join(os.path.dirname(SCRIPT), os.pardir, os.pardir, "hooks", "hooks.json"), encoding="utf-8") as f:
+            seen = {name for entry in json.load(f)["hooks"]["PreToolUse"] for name in entry["matcher"].split("|")}
+        self.assertEqual(seen, {"Bash", "Edit", "Write", "NotebookEdit"})
+
+    def test_input_it_cannot_read_blocks_and_says_so(self):
         for text in ("", "[]", "{}", '{"cwd": 1, "tool_input": {"command": "git push"}}'):
             r = subprocess.run([sys.executable, "-B", SCRIPT], input=text, capture_output=True, text=True)
-            self.assertEqual((r.returncode, r.stderr), (0, ""), text)
+            self.assertEqual(r.returncode, 2, text)
+            self.assertIn("the plugin's own check failed", r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
+
+    def test_a_check_that_cannot_run_blocks(self):
+        with open(os.path.join(os.path.dirname(SCRIPT), os.pardir, os.pardir, "hooks", "hooks.json"), encoding="utf-8") as f:
+            for entry in json.load(f)["hooks"]["PreToolUse"]:
+                self.assertEqual([hook["onFailure"] for hook in entry["hooks"]], ["block"])
 
 
 if __name__ == "__main__":

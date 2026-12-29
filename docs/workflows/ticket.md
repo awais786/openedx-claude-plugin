@@ -14,7 +14,7 @@ its own, and stops only when it is blocked, the ticket is really unclear, or the
 | [`knowledge`](../../skills/knowledge/SKILL.md) | Skill, hidden | Reads the team notes in `.tutor-agent/` in step 2 and checks them against the code; in step 8, after your yes, opens a draft pull request with a lesson or a correction |
 | [`research`](../../skills/research/SKILL.md) → [`tutor-research-agent`](../../agents/tutor-research-agent.md) | Skill → Agent | Step 3: read-only research in a fresh context ([Research](research.md)) |
 | [`test-run`](../../skills/test-run/SKILL.md) → [`tutor-test-agent`](../../agents/tutor-test-agent.md) | Skill → Agent, Sonnet | Steps 5 and 6: runs tests, lint and migration checks in a fresh Tutor container and returns a short summary |
-| [`e2e`](../../skills/e2e/SKILL.md) | Skill, Sonnet | Step 6: the requirements against a throwaway LMS and Studio from the worktree ([End to end](e2e.md)) |
+| [`e2e`](../../skills/e2e/SKILL.md) | Skill in a context of its own, Sonnet | Step 6: the requirements against a throwaway LMS and Studio from the worktree ([End to end](e2e.md)) |
 | [`review`](../../skills/review/SKILL.md) | Skill | Step 6: the built-in `code-review` at high, findings checked ([Review](review.md)) |
 
 ## Flow
@@ -43,9 +43,9 @@ its own, and stops only when it is blocked, the ticket is really unclear, or the
   5 Build        failing tests first, then the code (your session, its model)
                  test-run ──► tutor-test-agent (Sonnet): runs them, returns a summary
                                        ▼
-  6 Check        full suite, lint, migrations ── test-run ──► tutor-test-agent
-                 review ──► built-in code-review (high)
-                 try to break it, prove each requirement
+  6 Check        review ──► built-in code-review (high)
+                 try to break it, fix what was found
+                 full suite, lint, migrations ── test-run ──► tutor-test-agent
                                        ▼
     End to end   e2e ──► throwaway LMS and Studio: required, on the final code
                                        ▼
@@ -98,6 +98,8 @@ It never merges, deploys, force-pushes, or touches the running site or your own 
 | `task.json` | Where the ticket is: state, risk, plan version, requirement ids, stages done or skipped (with the reason), approvals, waivers, the worktree's branch and commit, and each step's cost |
 | `plan.md` | The plan from step 3, starting with `Plan version: N` |
 | `verification.json` | A result for every requirement and check: `PASS`, `FAIL`, `BLOCKED`, `NOT_APPLICABLE` or `NOT_RUN`, with the evidence or the reason, and the commit they are for: a newer commit needs a new run |
+| `runs/` | Each recorded run: its command, exit code, commit, the files it ran on, and its whole log |
+| `review.json` | Every review finding, and whether it was fixed, rejected or left, with the reason |
 | `ask.md`, `e2e.md` | The ticket comment and the end-to-end report |
 | `e2e-run.log`, `e2e-checks.cjs` | The end-to-end commands and their output, and the browser checks when an MFE changed |
 | `corrections.md` | One line for each mistake: what was wrong, what was right, and the cause. `plugin:` marks a problem with the plugin itself |
@@ -113,20 +115,43 @@ pull request is open, it reads the review and takes a change through the checks 
   outside the project or for a repository you cannot push to without your approval, critical risk, a ticket that is waiting or blocked,
   no requirements, no record of whether you can push to the repository, or a plan without a complete "Memory consulted" section;
 - before step 7: a `FAIL`; a requirement, unit tests, lint, review or end to end that is not `PASS` and that you have not
-  waived; `PASS` without evidence; an unfinished stage; results or a review for an older commit; or commits the run did not make. For a
+  waived; `PASS` that its recorded run does not show (next paragraph); a review finding that is not settled; an unfinished stage, or a skipped build or check; results or a review for an older commit; or commits the run did not make. For a
   repository you cannot push to, also your approval of the exact commit.
   A waived result is named in the PR, which then never says "fully verified".
 
+**The evidence,** `skills/ticket/evidence.py`. It runs the tests and lint itself and keeps the log, so a `PASS` rests on a run and not on what Claude
+says of it. The checker opens that run: it must be on the exact commit, with a log that shows the test passing. The same test must have failed on
+the code from before the change, with only test files added. The proof table in the PR is printed from the same records:
+
+| In the table | Means |
+|---|---|
+| Verified PASS | A recorded run on this commit passed. For a requirement, its test also failed without the change |
+| PASS, but ... | It passed, and the test passes or cannot run without the change, or there is no test, for the reason given |
+| PASS as reported | A log or a review that Claude wrote down: read it |
+| Verified FAIL, NOT_RUN, BLOCKED, SKIPPED | As it says. A failure cannot be waived |
+| WAIVED (...) | It did not pass, and you accepted that |
+
+**The suite and the lint are the repository's own:** the commands are saved when the ticket starts, each with the CI line it comes from, and a run of
+only some tests, or of another command, does not count. Claude saves them, so look at the source in the table.
+
+**What it cannot show:** whether a test asks the right question. A test that mocks a new function can fail before the change, pass after it, and prove
+nothing. The review is asked to look for that, and so should you. Nor does it stop somebody who writes the records by hand.
+**A ticket started before 0.17.0** has no records: run its checks again, and its tests once on the old code.
+
 **The hook,** `skills/ticket/pr_guard.py`, runs the second check before a `git push`, `gh pr create` or `gh api` call that publishes a ticket's
 branch, and blocks the command when something is missing, or when the ticket's `task.json` is damaged. That file is
-written only by `skills/ticket/save_task.py`, so a crash cannot cut it off. It catches a skipped step. It does not prove the results: Claude
-writes them, so read the evidence in the PR.
+written only by `skills/ticket/save_task.py`, so a crash cannot cut it off. It catches a skipped step and a result without a run behind it, not a forged one: read the
+evidence in the PR.
 
 It also blocks what a run must never do. A ticket's worktree is pushed only to the ticket's own branch, never by force. And from the first
-stage until the ticket is `COMPLETED` or `CANCELLED`, the session that runs it cannot merge, push to a main branch or by force, or change the
-running site: `tutor ... launch`, `stop`, `restart` or `do`, `tutor config save`, `docker stop`, `migrate` and the like. The throwaway
+stage until the ticket is `COMPLETED` or `CANCELLED`, the session that runs it cannot merge or approve, make a pull request ready, open one
+that is not a draft, push to a main branch or by force, empty a database, or change the running site: `tutor ... launch`, `stop`, `restart` or `do`, `tutor config save`, `docker stop`, `migrate` and the like. The throwaway
 `e2e-` servers, and a Tutor root in a temporary folder, are left alone. When such a command is needed, run it in a terminal of your own.
-Sessions without a ticket are not limited.
+On somebody else's project a comment is posted only when you approved its exact text. A session that resumes a ticket is limited from its first step.
+When the hook itself fails, it blocks: without `python3`, no Bash command or edit runs (Claude Code 2.1.295 or later).
+Until then that session also edits files of a repository only under `.worktrees/`, never in the checkouts your site runs. `CLAUDE.md` and
+`.tutor-agent/` are left alone, and a file that a Bash command writes is not seen.
+Sessions without a ticket are not limited. The ticket becomes `COMPLETED` when you run it again after its pull request was merged.
 
 ## Clean up
 
