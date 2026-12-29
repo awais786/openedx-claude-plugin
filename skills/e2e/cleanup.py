@@ -16,6 +16,7 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Q
+from lms.djangoapps.grades.models import PersistentCourseGrade, PersistentSubsectionGrade, VisibleBlocks
 from milestones.models import CourseContentMilestone, CourseMilestone, Milestone, UserMilestone
 from openedx.core.djangoapps.content.course_overviews.models import CourseOverview
 from openedx.core.djangoapps.content_libraries.api import delete_library
@@ -26,6 +27,7 @@ from xmodule.modulestore.django import modulestore
 org = "E2E"
 store = modulestore()
 studio = settings.ROOT_URLCONF.startswith("cms.")
+GRADES = (PersistentCourseGrade, PersistentSubsectionGrade, VisibleBlocks)
 # Prerequisites are milestones, and deleting a course leaves them. A milestone's namespace is the prerequisite: a test
 # course or its subsection, or a real course that a test course requires. Never one that a real course requires too.
 prefix = f"course-v1:{org}+"
@@ -92,6 +94,9 @@ else:
     enrolled = partial(course_ids, CourseEnrollment)
     step("course modes", lambda: CourseMode.objects.filter(course_id__in=course_ids(CourseMode)).delete()[0])
     step("enrollments", lambda: CourseEnrollment.objects.filter(course_id__in=enrolled()).delete()[0])
+    # Grades name the course and the user without a foreign key, so deleting those leaves them. The block lists come last: grades use them.
+    for grades in GRADES:
+        step(grades.__name__, lambda grades=grades: grades.objects.filter(course_id__in=course_ids(grades)).delete()[0])
     step("course overviews", lambda: CourseOverview.objects.filter(id__in=overviews()).delete()[0])
     step("rerun records", lambda: sum(r.delete()[0] for r in CourseRerunState.objects.all() if r.course_key.org == org))
     step("course roles", lambda: CourseAccessRole.objects.filter(user__in=users).delete()[0])
@@ -114,6 +119,8 @@ else:
         len(course_ids(CourseMode)),
         "enrollments",
         len(enrolled()),
+        "grades",
+        sum(len(course_ids(grades)) for grades in GRADES),
         "rerun_records",
         len([r for r in CourseRerunState.objects.all() if r.course_key.org == org]),
         "milestones",
