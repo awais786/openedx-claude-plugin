@@ -54,6 +54,12 @@ class TestSkill(unittest.TestCase):
         self.assertNotIn("After a yes to fix", review)
         self.assertIn("Post nothing until the developer says yes", review)
 
+    def test_the_review_takes_over_the_developers_own_pull_request(self):
+        self.assertIn("${CLAUDE_SKILL_DIR}/../ticket/adopt.md", read(os.path.join(os.pardir, "review", "SKILL.md")))
+        page = read("adopt.md")
+        for word in ("isCrossRepository", "review/<number>", "HEAD:refs/heads/<branch>", "never force", "author is the developer"):
+            self.assertIn(word, page)
+
     def test_tutors_commands_are_only_in_tutor_md(self):
         page = read("SKILL.md")
         self.assertIn("${CLAUDE_SKILL_DIR}/tutor.md", page)

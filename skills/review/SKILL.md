@@ -39,5 +39,6 @@ the one finding that mattered (paid-course reruns got a free mode) where a plan-
    - **Found:** read `${CLAUDE_SKILL_DIR}/../ticket/SKILL.md` in full and follow it from "On resume" in its step 2, with that task folder
      and the findings to fix. In its commands, `CLAUDE_SKILL_DIR` stands for that `ticket`
      folder, and `CLAUDE_SESSION_ID` for `${CLAUDE_SESSION_ID}`: put the values in yourself.
-   - **Not found:** the workflow did not make this pull request and does not push to its branch. Say so, change nothing, and offer to
-     post the findings instead.
+   - **Not found:** the pull request was opened by hand. Read `${CLAUDE_SKILL_DIR}/../ticket/SKILL.md` in full, then
+     `${CLAUDE_SKILL_DIR}/../ticket/adopt.md`, and follow that page, with the same two values put in. It takes over only the developer's own pull
+     request. For anybody else's, change nothing, and offer to post the findings instead.
