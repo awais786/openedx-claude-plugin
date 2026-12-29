@@ -91,6 +91,11 @@ MODEL = re.compile(r"(^|/)models(\.py|/.*\.py)$")
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR", "DEVELOPER"}
 
 
+def _of_tests(name):
+    """Is it in a folder of tests? A migration's own name may end in `_test.py`."""
+    return bool(evidence.TEST_FILE.search(os.path.dirname(name) + "/"))
+
+
 def foreign(task):
     """Somebody else's project: nothing is published without the developer's yes."""
     return bool(task.get("fork"))
@@ -276,7 +281,7 @@ def _task_problems(task, plan, repo, stage):
         if stage == "build" and not _build_started(task):
             out += _memory_problems(plan)
     out += _repo_problems(task, repo, stage)
-    moves = [name for name in (repo or {}).get("files") or [] if MIGRATION.search(name) and not evidence.TEST_FILE.search(name)]
+    moves = [name for name in (repo or {}).get("files") or [] if MIGRATION.search(name) and not _of_tests(name)]
     if stage == "pr" and moves and risk in ("low", "medium"):
         out.append(f"{moves[0]} is a migration, which is high risk, and the ticket says {risk}: raise the risk and the plan version, and get it approved")
     if risk == "critical":
@@ -357,7 +362,7 @@ def _verification_problems(task, v, repo):
         if cid not in checks:
             out.append(f"check {cid} has no result in verification.json")
     data = [name for name in (repo or {}).get("files") or []
-            if (MODEL.search(name) or MIGRATION.search(name)) and not evidence.TEST_FILE.search(name)]
+            if (MODEL.search(name) or MIGRATION.search(name)) and not _of_tests(name)]
     if data and "migrations" not in checks:
         out.append(f"check migrations has no result in verification.json, and {data[0]} changed")
     e2e = next((c.get("result") for c in v.get("checks") or [] if c.get("id") == "e2e"), None)

@@ -311,7 +311,8 @@ class Guard(unittest.TestCase):
         self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         for command in ("gh pr ready 5", "gh pr -R o/r ready", "gh pr review 5 --approve", "gh pr review -a 5 -b fine", "gh pr review 5 -ab fine",
                         "gh api repos/o/r/pulls/5/reviews -f event=APPROVE", "gh api repos/o/r/pulls/5/reviews --input r.json",
-                        "gh api repos/o/r/pulls/5/reviews/7/events -f event=APPROVE",
+                        "gh api repos/o/r/pulls/5/reviews/7/events -f event=APPROVE", "gh api repos/o/r/pulls/5/reviews -f event=APPROVE -f body='checked with -X GET'",
+                        "gh api -X GET repos/o/r/pulls/5/reviews -XPOST -fevent=APPROVE",
                         "gh api graphql -f query='mutation {markPullRequestReadyForReview(input: {})}'",
                         "gh api graphql -f query='mutation {addPullRequestReview(input: {event: APPROVE})}'",
                         "gh pr create --head other", "gh pr new --draft=false --head other", "gh pr create --draft --draft=false --head other",
@@ -329,12 +330,14 @@ class Guard(unittest.TestCase):
             self.assertEqual((r.returncode, r.stderr), (0, ""), command)
 
     def test_a_query_that_cannot_be_read_is_written_out(self):
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
         for command in ("gh api graphql -F query=@q.graphql", "gh api graphql --input q.json"):
             r = self.run_hook(command, session="s1")
             self.assertEqual(r.returncode, 2, command)
             self.assertIn("write it in the command", r.stderr)
             self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
-        self.assertEqual(self.run_hook("gh api graphql -f query='{viewer{login}}'", session="s1").returncode, 0)
+        for command in ("gh api graphql -f query='{viewer{login}}'", "gh api graphql -f query='mutation($b:String!){addPullRequestReviewThreadReply(input:{body:$b}){id}}' -F b=@reply.md"):
+            self.assertEqual(self.run_hook(command, session="s1").returncode, 0, command)
 
     def test_a_ticket_session_does_not_empty_a_database(self):
         for command in ("tutor dev exec lms ./manage.py lms flush --no-input", "docker exec e2e-lms python manage.py lms flush",
@@ -359,13 +362,14 @@ class Guard(unittest.TestCase):
         self.save("task.json", json.dumps({**self.task, "fork": True, "comment_approvals": [approved]}))
         for command in (ask, "gh issue comment 1 -R o/r -F ask.md", f"gh pr review 5 --comment --body-file={text}", "gh issue view 1 --comments",
                         "gh api repos/o/r/issues/1/comments", "gh api --method GET repos/o/r/issues/1/comments -F per_page=100",
-                        "gh issue close 1 -R o/r"):
+                        "gh issue close 1 -R o/r", "gh issue list -R o/r --label review", "gh issue edit 1 --add-label comment"):
             r = self.run_hook(command, session="s1")
             self.assertEqual((r.returncode, r.stderr), (0, ""), command)
         for command in ("gh issue comment 1 -b 'Which one?'", f"echo more >> {text}; {ask}", "gh pr comment 5 --body-file $F", "gh pr comment 5",
                         "gh api repos/o/r/issues/1/comments -f body=x", "gh api graphql -f query='mutation {addComment(input: {})}'",
                         "gh pr review 5 --request-changes -b no", f"{ask} -b more",
-                        "gh issue close 1 -R o/r --comment 'Duplicate of #7'", "gh pr close 5 -c bye", "gh issue reopen 1 --comment=again", "gh pr reopen 5 -c x"):
+                        "gh issue close 1 -R o/r --comment 'Duplicate of #7'", "gh pr close 5 -c bye", "gh pr close 5 -dc bye", "gh issue -R o/r comment 1 -b x",
+                        "gh api repos/o/r/issues/1/comments -f body='I ran curl -X GET /api'", "gh issue reopen 1 --comment=again", "gh pr reopen 5 -c x"):
             self.assertEqual(self.run_hook(command, session="s1").returncode, 2, command)
             self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
         with open(text, "a") as f:

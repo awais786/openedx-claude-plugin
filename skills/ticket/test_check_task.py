@@ -627,6 +627,8 @@ class ChangedFiles(unittest.TestCase):
             self.assertEqual(self.ask([name], [{"id": "migrations", "result": "NOT_APPLICABLE", "reason": "only a comment changed"}]), [])
             self.assertTrue(mentions(self.ask([name], [{"id": "migrations", "result": "NOT_RUN"}]), "migrations is NOT_RUN"), name)
         self.assertTrue(mentions(self.ask(["app/migrations/0002_x.py"], task=high()), "check migrations has no result"))
+        p = self.ask(["app/migrations/0007_add_ab_test.py"])
+        self.assertTrue(mentions(p, "check migrations has no result") and mentions(p, "is high risk"))
 
     def test_a_migration_is_high_risk(self):
         done = [{"id": "migrations", "result": "PASS", "evidence": "No changes detected"}]
