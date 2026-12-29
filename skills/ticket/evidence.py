@@ -209,11 +209,15 @@ def save_review(folder, change):
 # Reading a log
 
 
-def _same_file(one, other):
-    """The same file, though a log may name it from another folder: `../../mnt/app/tests/test_x.py`."""
-    one, other = ([part for part in path.split("/") if part not in ("", ".", "..")] for path in (one, other))
-    size = min(len(one), len(other))
-    return size > 0 and one[-size:] == other[-size:]
+def _same_file(seen, name, known=()):
+    """Is the path in a log or a command this file of the repository? It may be named from the root of the disk, from another folder
+    (`../../mnt/app/tests/test_x.py`), or from a folder inside the repository, unless that is another of its files (`known`)."""
+    short, full = ([part for part in path.split("/") if part not in ("", ".", "..")] for path in (seen, name))
+    if short == full or not short or "/".join(short) in known:
+        return bool(short) and short == full
+    if len(short) < len(full):
+        return full[-len(short):] == short
+    return seen.startswith(("/", "../")) and short[-len(full):] == full
 
 
 def _unittest_name(method, where):
@@ -223,13 +227,37 @@ def _unittest_name(method, where):
     return "/".join(parts[:-1]) + f".py::{parts[-1]}::{method}"
 
 
-def _same_test(one, other):
-    (file, _, name), (other_file, _, other_name) = one.partition("::"), other.partition("::")
-    return name == other_name and _same_file(file, other_file)
+def _same_test(seen, test, known=()):
+    (file, _, name), (other_file, _, other_name) = seen.partition("::"), test.partition("::")
+    return name == other_name and _same_file(file, other_file, known)
 
 
-def outcome(log, test):
-    """What the log says of one test, named `<path>::<name>`: passed, failed, error, skipped, or None when it is not there."""
+def _pytest_failure(log, name, reason):
+    """What a FAILED of pytest means. Its reason is cut off when the line is wider than the terminal: then the traceback has it."""
+    kind = re.match(r"\s+- ([\w.]*(?:Error|Exception|Failure|Timeout)|assert\b)", reason)
+    if not kind:
+        title = re.escape(name.replace("::", "."))
+        section = re.search(rf"^_+ {title}(?:\[.*?\])? _+$(.*?)(?=^_{{3,}}|^={{3,}}|\Z)", log, re.M | re.S)
+        found = re.findall(r"^E\s+([\w.]*(?:Error|Exception)\w*)\b|^\S+:\d+: (\w+)$", section.group(1), re.M) if section else []
+        if not found:
+            return "failed" if section and re.search(r"^E\s", section.group(1), re.M) or re.match(r"\s+- .*[^.]$", reason) else "unclear"
+        return "error" if NOT_THERE.search("".join(found[-1])) else "failed"
+    return "error" if NOT_THERE.search(kind.group(1)) else "failed"
+
+
+def _unittest_failures(log):
+    """[(FAIL or ERROR, method, where, its traceback)] of the list that unittest prints at the end. A failed subTest is only there."""
+    return re.findall(r"^(FAIL|ERROR): (\w+) \(([\w.]+)\)(.*?)(?=^={10,}|^(?:FAIL|ERROR): \w+ \(|^Ran \d+ test|\Z)", log, re.M | re.S)
+
+
+def _jest_files(log):
+    """[(PASS or FAIL, file, what Jest prints of it)]"""
+    return re.findall(r"^(PASS|FAIL) (\S+\.\w+)(?: \([\d.]+ m?s\))?$(.*?)(?=^(?:PASS|FAIL) \S+\.\w+|\Z)", log, re.M | re.S)
+
+
+def outcome(log, test, known=()):
+    """What the log says of one test, named `<path>::<name>`: passed, failed, error (it could not run), unclear (it failed, and the log does
+    not say why), skipped, or None when it is not there. `known`: the repository's files of the same name."""
     path, _, name = test.partition("::")
     base, last, seen, listed = os.path.basename(path), name.split("::")[-1], set(), set()
     log = COLOUR.sub("", log)
@@ -238,31 +266,43 @@ def outcome(log, test):
         end = re.search(rf"^(PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\s+{pytest}(.*)", line)
         found = re.search(rf"^{pytest}.*?\s(PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b", line)
         unread = re.search(rf"^ERROR\s+(\S*{re.escape(base)})(?:\s|$)", line)
-        if end and _same_file(end.group(2), path):
-            listed.add("error" if NOT_THERE.search(end.group(3)) else WORDS.get(end.group(1), "skipped"))
-        elif found and _same_file(found.group(1), path):
-            seen.add(WORDS.get(found.group(2), "skipped"))
-        elif unread and _same_file(unread.group(1), path):
+        if end and _same_file(end.group(2), path, known):
+            listed.add(_pytest_failure(log, name, end.group(3)) if end.group(1) == "FAILED" else WORDS.get(end.group(1), "skipped"))
+        elif found and _same_file(found.group(1), path, known):
+            seen.add(_pytest_failure(log, name, "") if found.group(2) == "FAILED" else WORDS.get(found.group(2), "skipped"))
+        elif unread and _same_file(unread.group(1), path, known):
             seen.add("error")  # the file could not be read, so none of its tests ran
-    for where, word in re.findall(rf"^{re.escape(last)} \(([\w.]+)\)(?:\n[^\n]*?)? \.\.\. "
-                                  r"(ok|FAIL|ERROR|skipped|expected failure|unexpected success)", log, re.M):
-        if _same_test(_unittest_name(last, where), test):
-            seen.add(WORDS.get(word, "skipped"))
+    for word, method, where, trace in _unittest_failures(log):
+        if _same_test(_unittest_name(method, where), test, known):
+            raised = re.findall(r"^([A-Za-z_][\w.]*)(?::|$)", trace, re.M)
+            could_not = not raised or NOT_THERE.search(raised[-1]) or re.search(r"\bin (?:async)?setUp\b", trace)
+            listed.add("error" if word == "ERROR" and could_not else "failed")
+    # What the test itself prints comes between its name and its result.
+    for where, printed in re.findall(rf"^{re.escape(last)} \(([\w.]+)\)(?:\n[^\n]*?)? \.\.\. (.*?)(?=^\w+ \([\w.]+\)|^[=-]{{10,}}|\Z)", log, re.M | re.S):
+        words = re.findall(r"^(ok|FAIL|ERROR|skipped|expected failure|unexpected success)\b", printed, re.M)
+        if words and _same_test(_unittest_name(last, where), test, known):
+            seen.add(WORDS.get(words[-1], "skipped"))
     stem = re.escape(os.path.splitext(base)[0])
     if re.search(rf"_FailedTest\b.*\b{stem}\b|^ERROR: .*\b{stem}\b.*_FailedTest", log, re.M):
         seen.add("error")
-    marks = re.findall(rf"^\s*(✓|√|✔|✕|×|✖|○)\s+{re.escape(last)}(?=\s*(?:\(|$))", log, re.M) if base in log else []
+    files = _jest_files(log)
+    mine = [text for _, file, text in files if _same_file(file, path, known)] if files else [log] if base in log else []
+    marks = [mark for text in mine for mark in re.findall(rf"^\s*(✓|√|✔|✕|×|✖|○)\s+{re.escape(last)}(?=\s*(?:\(|$))", text, re.M)]
     if len(marks) == 1:  # two tests with one title cannot be told apart
         seen.add(WORDS.get(marks[0], "skipped"))
-    # pytest's list at the end says why a test failed, and the lines while it runs do not.
-    return next((word for word in ("failed", "error", "skipped", "passed") if word in (listed or seen)), None)
+    if files and any(re.search(r"^\s*● Test suite failed to run", text, re.M) for text in mine):
+        seen.add("error")
+    # The list at the end says why a test failed, and the lines while it runs do not.
+    return next((word for word in ("failed", "error", "unclear", "skipped", "passed") if word in (listed or seen)), None)
 
 
 def failures(log):
-    """The tests that failed, as `<path>::<name>`, from the list that pytest -rfE or unittest prints."""
+    """The tests that failed, as `<path>::<name>`, from the list that pytest -rfE, unittest or Jest prints."""
     log = COLOUR.sub("", log)
+    jest = [f"{file}::{title.replace(' › ', '::')}" for word, file, text in _jest_files(log) if word == "FAIL"
+            for title in re.findall(r"^\s*● (.+?)\s*$", text, re.M) if title != "Console"]
     return re.findall(r"^(?:FAILED|ERROR) (\S+\.py\S*)", log, re.M) + \
-        [_unittest_name(method, where) for method, where in re.findall(r"^(?:FAIL|ERROR): (\w+) \(([\w.]+)\)", log, re.M)]
+        [_unittest_name(method, where) for _, method, where, _ in _unittest_failures(log)] + list(dict.fromkeys(jest))
 
 
 # The repository's own commands
@@ -314,7 +354,7 @@ def not_run(saved, command, files):
             more = re.sub(r"(^| )-p no:cacheprovider(?= |$)", "", " ".join(words[at + len(wanted):])).split()
             other = [word for word in more if not SAME_TESTS.fullmatch(word)]
             if each:
-                left = [name for name in files if not any(_same_file(name, word) for word in other)]
+                left = [name for name in files if not any(_same_file(word, name, set(files)) for word in other)]
                 last = f"ran `{' '.join(wanted)}` without {', '.join(left[:3])}, which changed" if left else None
             else:
                 last = f"adds {', '.join(other[:3])} to `{saved}`: run it as the repository does" if other else None
@@ -339,6 +379,12 @@ class _Proof:
         self.commands = task.get("commands") or {}
         self.head, self.tree = _git(self.path, "rev-parse", "HEAD"), _git(self.path, "rev-parse", "HEAD^{tree}")
         self.commits = set((_git(self.path, "rev-list", f"{self.base}..HEAD") or "").split())
+
+    def named(self, name):
+        """The files of the commit with the same last name."""
+        base = os.path.basename(name)
+        every = (_git(self.path, "ls-tree", "-r", "-z", "--name-only", "HEAD") or "").split("\0")
+        return {one for one in every if os.path.basename(one) == base}
 
     def blob(self, name):
         return _git(self.path, "rev-parse", "--verify", "--quiet", f"HEAD:{name}")
@@ -428,7 +474,8 @@ class _Proof:
         _, log, wrong = self.on_head(entry.get("run"))
         if wrong:
             return None, wrong
-        now = outcome(log, test)
+        known = self.named(name)
+        now = outcome(log, test, known)
         if now != "passed":
             return None, f"has test {test}, which {'is not in' if now is None else now + ' in'} the log of {entry.get('run')}" + \
                 (": have the runner list each test (pytest -rA, unittest -v, jest --verbose)" if now is None else "")
@@ -437,9 +484,11 @@ class _Proof:
             return None, "has no usable baseline_run: " + wrong
         if run["changed"].get(name, _git(self.path, "rev-parse", "--verify", "--quiet", f"{self.base}:{name}")) != blob:
             return None, f"has test {test}, and {name} changed after baseline {run['id']}: run today's test on worktree.base"
-        before = outcome(log, test)
+        before = outcome(log, test, known)
         if before == "failed":
             return "Verified PASS", None
+        if before == "unclear":
+            return None, f"has test {test}, which failed in baseline {run['id']}, and the log does not say why: run it again with its traceback (pytest --tb=short)"
         if before not in ("passed", "error"):
             return None, f"has test {test}, which {'is not in' if before is None else before + ' in'} the log of baseline {run['id']}"
         if says(note, 3):
@@ -476,15 +525,15 @@ class _Proof:
     def _failed_before(self, entry, run, log):
         names, failed = entry["failed_before"], failures(log)
         if not failed and run.get("exit"):
-            return f"has failed_before, and the log of {run['id']} does not list what failed: use pytest -rfE or unittest"
-        new = [one for one in failed if not any(_same_test(one, name) for name in names)]
+            return f"has failed_before, and the log of {run['id']} does not list what failed: use pytest -rfE, unittest or Jest"
+        new = [one for one in failed if not any(_same_test(one, name, self.named(name.partition("::")[0])) for name in names)]
         if new:
             return f"says PASS, and {', '.join(new[:3])} failed in {run['id']}, which failed_before does not name"
         before, log, wrong = self.without_change(entry.get("baseline_run"))
         if wrong:
             return "has failed_before without a usable baseline_run: " + wrong
         earlier = failures(log)
-        fine = [name for name in names if not any(_same_test(one, name) for one in earlier)]
+        fine = [name for name in names if not any(_same_test(one, name, self.named(name.partition("::")[0])) for one in earlier)]
         return f"has failed_before, and {', '.join(fine[:3])} did not fail in baseline {before['id']}" if fine else None
 
     def _after(self, commit, found):

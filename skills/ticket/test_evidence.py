@@ -430,6 +430,26 @@ class Commits(unittest.TestCase):
         unit["failed_before"].append("tests/test_old.py::Old::test_nobody_pays_less_than_total")
         self.assertIn("test_nobody_pays_less_than_total did not fail in baseline before-1", t.problems())
 
+    def test_two_test_files_of_the_same_name(self):
+        """The one that ran is the root's; the one that is claimed is the app's."""
+        test = GOOD.replace("Price(", "Same(")
+        t = Ticket(self.root, tests={"tests/test_price.py": test, "app/tests/__init__.py": "", "app/tests/test_price.py": test})
+        t.results["requirements"][0].update(test="app/tests/test_price.py::Same::test_a_member_pays_less",
+                                            run=t.run("part", [*UNIT, "tests.test_price"]))
+        self.assertIn("is not in the log", t.problems())
+
+    def test_a_failure_without_its_reason_is_no_proof(self):
+        t = Ticket(self.root)
+        t.git("stash", "-q") if t.git("status", "--porcelain") else None
+        with open(os.path.join(t.folder, "runs", t.before + ".log"), "w") as f:
+            f.write(f"$ pytest\nFAILED {MEMBER}\n")
+        with open(os.path.join(t.folder, "runs", t.before + ".json")) as f:
+            record = json.load(f)
+        with open(os.path.join(t.folder, "runs", t.before + ".log")) as f:
+            record["sha256"] = check_task.sha256(f.read())
+        evidence._write(os.path.join(t.folder, "runs", t.before + ".json"), record)
+        self.assertIn("does not say why", t.problems())
+
     def test_a_failure_whose_exit_code_was_lost(self):
         t = Ticket(self.root, code=NEW.replace("total * 0.9 if member else total", "total * 0.9"))
         t.results["checks"][0]["run"] = t.run("unit_tests", ["sh", "-c", f"'{sys.executable}' -B -m unittest -v; true"])
@@ -543,6 +563,74 @@ class Logs(unittest.TestCase):
         title = "src/Page.test.jsx::Page::shows the date (UTC)"
         for mark, expected in (("✓", "passed"), ("✕", "failed"), ("○", "skipped")):
             self.assertEqual(evidence.outcome(f"PASS src/Page.test.jsx\n  Page\n    {mark} shows the date (UTC) (12 ms)", title), expected)
+
+    def test_a_failure_whose_reason_was_cut_off(self):
+        """pytest leaves the reason out of a line that is wider than the terminal."""
+        cut = "FAILED tests/a/test_x.py::C::test_y"
+        section = "=== FAILURES ===\n____ C.test_y ____\n\n    def test_y(self):\n>       {0}\nE       {1}: z\n\ntests/a/test_x.py:3: {1}\n=== short test summary info ===\n"
+        for log, expected in ((section.format("from a import z", "ImportError") + cut, "error"), (section.format("a.z()", "KeyError") + cut, "failed"),
+                              ("____ C.test_y ____\ntests/a/test_x.py:3: in test_y\nE   assert 1 == 2\n=== short ===\n" + cut, "failed"),
+                              ("____ C.test_y ____\ntests/a/test_x.py:3: in test_y\nE   NameError: z\n=== short ===\n" + cut + " - NameErr...", "error"),
+                              (section.format("z", "NameError").replace("C.test_y", "C.test_other") + cut, "unclear"), (cut, "unclear"), (cut + " - Imp...", "unclear"),
+                              (cut + " - AssertionError: a long...", "failed"), ("tests/a/test_x.py::C::test_y FAILED [ 9%]", "unclear")):
+            self.assertEqual(evidence.outcome(log, self.TEST), expected, log)
+
+    def test_unittest_as_it_really_prints(self):
+        code = "import sys, unittest\n\n\nclass C(unittest.TestCase):\n" + "".join(f"    def test_{name}(self):\n{body}\n" for name, body in (
+            ("prints", "        print('a warning', file=sys.stderr)"), ("prints_and_fails", "        print('ok', file=sys.stderr)\n        self.fail()"),
+            ("sub", "        for i in range(2):\n            with self.subTest(i=i):\n                self.assertEqual(i, 0)"), ("key", "        {}['price']"),
+            ("gone", "        from os import nothing_here"), ("fine", "        pass"), ("skips", "        self.skipTest('no')")))
+        code += "\n\nclass D(unittest.TestCase):\n    def setUp(self):\n        {}['x']\n\n    def test_key(self):\n        pass\n"
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "test_x.py"), "w") as f:
+                f.write(code)
+            log = subprocess.run(UNIT, cwd=d, capture_output=True, text=True).stderr
+        for name, expected in (("C::test_prints", "passed"), ("C::test_prints_and_fails", "failed"), ("C::test_sub", "failed"), ("C::test_key", "failed"),
+                               ("C::test_gone", "error"), ("C::test_fine", "passed"), ("C::test_skips", "skipped"), ("D::test_key", "error"), ("D::test_fine", None)):
+            self.assertEqual(evidence.outcome(log, "test_x.py::" + name), expected, name + log)
+
+    JEST = """FAIL src/Price.test.jsx
+  ● Test suite failed to run
+
+    Cannot find module './Price' from 'src/Price.test.jsx'
+
+PASS src/Other.test.jsx
+  Other
+    ✓ saves (3 ms)
+FAIL src/Page.test.jsx (5.1 s)
+  ● Console
+
+    console.error
+  Page
+    ✕ saves (3 ms)
+    ✓ loads (1 ms)
+
+  ● Page › saves
+
+    expect(received).toBe(expected)
+
+Summary of all failing tests
+FAIL src/Page.test.jsx (5.1 s)
+  ● Page › saves
+
+Tests:       1 failed, 2 passed, 3 total
+"""
+
+    def test_jest(self):
+        for test, expected in (("src/Price.test.jsx::Price::saves", "error"), ("src/Other.test.jsx::Other::saves", "passed"),
+                               ("src/Page.test.jsx::Page::saves", "failed"), ("src/Page.test.jsx::Page::loads", "passed"), ("src/Gone.test.jsx::Page::loads", None)):
+            self.assertEqual(evidence.outcome(self.JEST, test), expected, test)
+        self.assertEqual(evidence.failures(self.JEST), ["src/Price.test.jsx::Test suite failed to run", "src/Page.test.jsx::Page::saves"])
+
+    def test_the_same_name_in_another_folder_is_another_file(self):
+        name = "app/tests/test_api.py"
+        for seen, known, expected in ((name, (), True), ("/mnt/x/app/tests/test_api.py", (), True), ("../../mnt/x/" + name, (), True), ("./" + name, (), True),
+                                      ("tests/test_api.py", (), True), ("tests/test_api.py", {"tests/test_api.py", name}, False),
+                                      ("plugins/app/tests/test_api.py", (), False), ("test_apis.py", (), False), ("", (), False)):
+            self.assertEqual(evidence._same_file(seen, name, known), expected, seen)
+        log = "PASSED tests/test_api.py::test_y"
+        self.assertIsNone(evidence.outcome(log, name + "::test_y", {"tests/test_api.py"}))
+        self.assertEqual(evidence.outcome(log, name + "::test_y"), "passed")
 
     def test_a_title_that_two_tests_share_shows_neither(self):
         self.assertIsNone(evidence.outcome("FAIL src/P.test.jsx\n A\n  ✓ saves\n B\n  ✕ saves", "src/P.test.jsx::A::saves"))
