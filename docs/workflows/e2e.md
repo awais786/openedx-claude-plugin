@@ -27,8 +27,8 @@ LMS and Studio from the worktree, next to your site, and leaves your site's code
                same MySQL, MongoDB and Redis as your dev site
                                     ▼
    3 Run       LMS: real HTTP as a signed-in user (pages and APIs a browser uses)
-               Studio: its REST API, or the function its view calls
-               changed MFE: its built page in a headless browser
+               Studio and LMS pages: in a Chrome window you can watch
+               changed MFE: its built page, in the same way
                                     ▼
    4 Report    each check passed or failed, with its evidence ──► e2e.md, e2e-run.log
                                     ▼
@@ -37,15 +37,15 @@ LMS and Studio from the worktree, next to your site, and leaves your site's code
 
 ## Limits
 
-- **Studio's older pages:** their sign-in goes through your running LMS, so those actions run as the function the view
-  calls, with the same events. Studio's REST API is used over HTTP, signed in through the throwaway LMS. The report says
-  which steps ran which way.
+- **Studio's pages:** opened in Chrome by `skills/e2e/site.cjs`, at your site's addresses but connected to the throwaway
+  servers. The MFEs' files come from your site's MFE server, which must be running. Without Chrome or the `playwright`
+  package, the function the view calls runs instead, with the same events. The report says which steps ran which way.
 - **The platform's own JavaScript and Sass:** a platform change is checked through Python and the APIs. Its built files would
   need a build in the throwaway servers, which this does not do.
 - **MFEs:** your site's MFEs talk to your running site. A changed MFE is built from the change and opened in Chrome by
   `skills/e2e/browser.cjs`, signed in, with its calls passed on to the throwaway servers and to no other host. Each ticket
   adds only its own checks. A refused call or a page error that the
-  ticket did not expect fails the run. Ask to watch it, and the window is shown. It needs Chrome and the `playwright` package.
+  ticket did not expect fails the run. The window is shown, slowed down; ask for a hidden run if you do not want it. It needs Chrome and the `playwright` package.
 - **Test data:** written to your dev database while it runs, and deleted at the end. Do not keep your own work in an
   organization named `E2E`, or in users named `e2e-...@example.com`.
 - **Migrations:** a change with one is `BLOCKED` here, because your dev database is never migrated. You are asked for a waiver.

@@ -9,6 +9,7 @@ claude plugin validate .
 python3 skills/dashboard/test_serve.py
 node --test skills/e2e/test_browser.cjs
 node --test skills/e2e/test_browser_chrome.cjs           # needs Chrome and playwright, and is skipped without them
+node --test skills/e2e/test_site_chrome.cjs              # the same; not at the same time, both use ports 8100 and 8101
 ```
 
 GitHub runs all but the first two and the last on every pull request. To release, raise `version` in both files under `.claude-plugin/`: without it,

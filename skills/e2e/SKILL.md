@@ -47,9 +47,12 @@ data and stop its servers), and reply with what you found and the question what 
 ```bash
 tutor dev run --rm --no-deps -d --name e2e-lms -p 8100:8000 -v "<worktree>:/mnt/<name>" lms \
   bash -c "pip install -q -e /mnt/<name> >/dev/null 2>&1; ./manage.py lms runserver 0.0.0.0:8000"
-tutor dev run --rm --no-deps -d --name e2e-cms -p 8101:8000 -v "<worktree>:/mnt/<name>" cms \
+tutor dev run --rm --no-deps -d --name e2e-cms -p 8101:8000 -v "<worktree>:/mnt/<name>" \
+  -v "${CLAUDE_SKILL_DIR}/studio_settings:/openedx/e2e:ro" -e PYTHONPATH=/openedx/e2e -e DJANGO_SETTINGS_MODULE=e2e_cms cms \
   bash -c "pip install -q -e /mnt/<name> >/dev/null 2>&1; ./manage.py cms runserver 0.0.0.0:8000"
 ```
+
+Studio's extra settings (`studio_settings/`) make its sign-in ask the throwaway LMS. Keep them in every run.
 
 Two kinds of change are mounted differently:
 
@@ -96,13 +99,49 @@ The servers write links with the running site's ports. Before following a link o
 - **An MFE change:** build the MFE from the change (never under the running site's image tag; a
   Tutor root of its own goes in a temporary folder, and a container made to copy files out is named `e2e-copy`), and run it in Chrome with
   `browser.cjs`, below. It signs in and sends the page's LMS and Studio calls to `:8100` and `:8101`.
-- **Studio's older pages:** their sign-in goes through the running LMS, so they cannot be used here. Run the function the view
-  calls, in the throwaway Studio (`docker exec e2e-cms ... python manage.py cms shell`), for example
+- **What staff or learners do on a page** (create or rerun a course in Studio, a Django admin page, enroll): in Chrome, with
+  `site.cjs`, below. Without Chrome or `playwright`, or for setup only, run the function the view calls, in the throwaway
+  Studio (`docker exec e2e-cms ... python manage.py cms shell`), for example
   `cms.djangoapps.contentstore.views.course.create_new_course(user, org, number, run, fields)`, which sends the same
   events. Say in the report which steps ran this way.
 - **What the user sees:** for each check, keep the evidence: status code, the part of the page or JSON that proves it, a
   file's checksum. Save the commands and their output in the task folder as `e2e-run.log`, with passwords, cookies,
   tokens and other people's names and emails replaced by `***`.
+
+### The window
+
+The developer watches: `E2E_SHOW=1` opens a Chrome window, slowed down, that names each check. Always set it, unless the
+developer asked for a hidden run or the machine has no screen. Say in the report which it was.
+
+### Studio and LMS pages in the browser
+
+Chrome opens the site's own addresses (`:8000`, `:8001`), as Studio's sign-in requires, and connects to the throwaway servers
+behind them. The MFEs' files come from the dev site's MFE server, so it must be running; a changed MFE needs `browser.cjs`.
+Write the checks as `e2e-checks.cjs` in the task folder. `as(user)` gives a signed-in page, one for each user the checks need:
+
+```js
+const assert = require('node:assert');
+module.exports = async ({ as, lms, studio, check, allow }) => {
+  const staff = await as('e2e-staff', { inStudio: true });  // shows Studio's home
+  await check('REQ-01 a course made in Studio', staff, async () => {
+    await staff.getByRole('button', { name: 'New course' }).click();
+    for (const [name, value] of Object.entries({ displayName: 'New', org: 'E2E', number: 'T', run: '<run>' })) {
+      await staff.locator(`input[name=${name}]`).fill(value);
+      await staff.locator(`input[name=${name}]`).press('Tab');
+    }
+    const saved = staff.waitForResponse((r) => r.url() === `${studio}/course/` && r.request().method() === 'POST');
+    await staff.getByRole('button', { name: 'Create', exact: true }).click();
+    assert.equal((await saved).status(), 200);
+    return (await (await saved).json()).course_key;  // the evidence
+  });
+};
+```
+
+```bash
+E2E_SHOW=1 E2E_PASSWORD="$PW" node ${CLAUDE_SKILL_DIR}/site.cjs <task folder>/e2e-checks.cjs
+```
+
+All users share the password. `allow`, the hosts, the result line and the exit code work as described below for `browser.cjs`.
 
 ### A changed MFE in the browser
 
@@ -132,14 +171,14 @@ above. Match one call or message, never everything. An error that the page also 
 with that as its reason, after you have seen it there. Copy each `E2E allowed` line into the report.
 
 ```bash
-E2E_DIST=<built bundle> E2E_MFE=authoring E2E_USER=e2e-author E2E_PASSWORD="$PW" \
+E2E_SHOW=1 E2E_DIST=<built bundle> E2E_MFE=authoring E2E_USER=e2e-author E2E_PASSWORD="$PW" \
   node ${CLAUDE_SKILL_DIR}/browser.cjs <task folder>/e2e-checks.cjs
 ```
 
 The bundle is the folder with the MFE's `index.html`. `E2E_MFE` is the first part of its path; give `/` for an MFE that
 Tutor serves from the shared site bundle. `save` returns the worst status of the saves it saw. To upload a file, use
 `setInputFiles({ name, mimeType, buffer })`: a file from disk would arrive empty, so the check fails. Set `LMS_HOST`, `CMS_HOST` and `MFE_HOST` when the site does not
-use `local.openedx.io`, and `E2E_SHOW=1` when the developer wants to watch. It needs Chrome and the `playwright` package;
+use `local.openedx.io`. It needs Chrome and the `playwright` package;
 if one is missing, say so in the reply, do not install it. It passes only when it exits 0 and prints `E2E RESULT` with no failures and no
 unexpected errors. Look at the screenshots. Where you can, run the same checks on
 the page without the change: they must fail there.
@@ -159,11 +198,11 @@ in `e2e-checks.cjs` the name of each `check`. The checker refuses a log that lea
 python3 "${CLAUDE_SKILL_DIR}/../ticket/evidence.py" attach <task folder> e2e <task folder>/e2e-run.log
 ```
 
-An attached log is shown as "as reported": nothing proves that it is what ran. `browser.cjs` can be recorded as it runs, which is better. Start it from the
+An attached log is shown as "as reported": nothing proves that it is what ran. `browser.cjs` and `site.cjs` can be recorded as it runs, which is better. Start it from the
 worktree, and set the password before `python3`, never after `--`, where it would be saved:
 
 ```bash
-cd <worktree> && E2E_DIST=... E2E_MFE=... E2E_USER=... E2E_PASSWORD="$PW" python3 "${CLAUDE_SKILL_DIR}/../ticket/evidence.py" \
+cd <worktree> && E2E_SHOW=1 E2E_DIST=... E2E_MFE=... E2E_USER=... E2E_PASSWORD="$PW" python3 "${CLAUDE_SKILL_DIR}/../ticket/evidence.py" \
   run <task folder> e2e -- node ${CLAUDE_SKILL_DIR}/browser.cjs <task folder>/e2e-checks.cjs
 ```
 
