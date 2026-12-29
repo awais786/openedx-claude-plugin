@@ -3,14 +3,14 @@
 [← Back to the README](../../README.md)
 
 `/openedx:review <PR link>` reviews a pull request with Claude Code's built-in `/code-review`, at `high`. Step 6 of
-a ticket runs it on the branch. The findings you choose to fix go through the ticket workflow: tests, checks, end to end, and a push
-to the same pull request.
+a ticket runs it on the branch. It then goes on by itself: the findings are fixed through the ticket workflow, with tests, checks, end to end,
+and a push to the same pull request. Asking "review <PR link>" in a session does the same. Say "only review" for no changes.
 
 ## Components
 
 | Component | Type | Role |
 |---|---|---|
-| [`review`](../../skills/review/SKILL.md) | Skill | Runs the built-in review, checks its findings against the code, asks before posting |
+| [`review`](../../skills/review/SKILL.md) | Skill | Runs the built-in review, checks its findings against the code, hands them to the ticket workflow, asks before posting |
 | Built-in `code-review` | Skill (Claude Code) | Reviews the change in a context of its own, with the PR's text and the project's `CLAUDE.md` rules |
 | [`guidelines`](../../skills/guidelines/SKILL.md) | Skill, hidden | The plugin's coding and PR guidelines; the review checks the PR against them, since the built-in review does not read plugin files |
 
@@ -29,17 +29,17 @@ to the same pull request.
                a finding about an approved decision names that decision
                                     ▼
    4 Show      findings, most serious first
-               ┌───────────────────────────────────────────────┐
-               │ ► STOP: you pick findings; nothing is posted   │
-               │   until your yes                               │
-               └───────────────────────────────────────────────┘
+               goes on without asking; stops only for a finding that changes
+               a decision, or a request from outside the project
                                     ▼
    5 Fix       the ticket workflow again, from Build: tests, checks, end to end, push to the same PR
 ```
 
 Step 2 also reads what reviewers already asked for on the pull request, and step 3 checks it like any other finding.
 
-## Fixing what you choose
+## Fixing what it finds
+
+Blockers, majors and what the project's reviewers asked for are fixed. Minor findings are listed, not fixed. Nothing is posted without your yes.
 
 The review looks for the task folder whose `task.json` names this pull request, and resumes that ticket at Build, or at Plan when a fix changes
 the approach, a requirement or the risk. A pull request that `/openedx:ticket` did not make has no task folder: the review changes nothing there,
