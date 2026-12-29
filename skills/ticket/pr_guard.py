@@ -280,7 +280,7 @@ def _same_repository(places, words, worktree):
 def tickets(command, cwd, session):
     """The task folders whose worktree this command publishes, and those that may be but cannot be read."""
     places, words = _places(command, cwd)
-    out, unreadable = [], []
+    out, by_name, unreadable = [], [], []
     for folder in _tasks(places):
         task, _ = check_task._load(folder, "task.json")
         worktree = (task or {}).get("worktree")
@@ -299,8 +299,14 @@ def tickets(command, cwd, session):
         # A folder in a shell variable set earlier cannot be read here: then the session's own unfinished ticket counts.
         hidden = "$" in command and isinstance(task.get("sessions"), list) and session in task["sessions"] \
             and task.get("state") not in ("PR_READY", "COMPLETED", "CANCELLED")
-        if inside or named or hidden or (isinstance(root, str) and _same_repository(places, words, worktree)):
+        if inside or hidden or (isinstance(root, str) and _same_repository(places, words, worktree)):
             out.append(folder)
+        elif named:
+            by_name.append(folder)
+    # One issue may have the same branch name in two repositories. A plain push from one ticket's worktree is not the other's; with a
+    # variable, a backtick or `gh`, which names its repository itself, that is not certain.
+    if not out or re.search(r"[$`]|\bgh\b", command):
+        out += by_name
     return out, [] if out else unreadable
 
 
