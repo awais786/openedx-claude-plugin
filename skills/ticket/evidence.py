@@ -237,7 +237,7 @@ def _pytest_failure(log, name, reason):
     kind = re.match(r"\s+- ([\w.]*(?:Error|Exception|Failure|Timeout)|assert\b)", reason)
     if not kind:
         title = re.escape(name.replace("::", "."))
-        section = re.search(rf"^_+ {title}(?:\[.*?\])? _+$(.*?)(?=^_{{3,}}|^={{3,}}|\Z)", log, re.M | re.S)
+        section = re.search(rf"^_+ {title}(?:\[.*?\])? _+$(.*?)(?=^_+ (?!_)\S.* _+$|^={{3,}}|\Z)", log, re.M | re.S)
         found = re.findall(r"^E\s+([\w.]*(?:Error|Exception)\w*)\b|^\S+:\d+: (\w+)$", section.group(1), re.M) if section else []
         if not found:
             return "failed" if section and re.search(r"^E\s", section.group(1), re.M) or re.match(r"\s+- .*[^.]$", reason) else "unclear"

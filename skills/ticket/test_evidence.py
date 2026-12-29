@@ -620,6 +620,14 @@ class Logs(unittest.TestCase):
                               (cut + " - AssertionError: a long...", "failed"), ("tests/a/test_x.py::C::test_y FAILED [ 9%]", "unclear")):
             self.assertEqual(evidence.outcome(log, self.TEST), expected, log)
 
+    def test_long_names_with_short_dividers(self):
+        """pytest prints `_ name _` when the name fills the line, and `_ _ _ _` between the frames of one traceback."""
+        log = "=== FAILURES ===\n_ C.test_y _\n\n>       load()\n\ntests/a/test_x.py:9: \n_ _ _ _ _ _ _ _\n\n>       import z\nE       ImportError: no z\n\n" \
+              "app/z.py:3: ImportError\n_ C.test_other _\nE       assert 1 == 2\n\ntests/a/test_x.py:5: AssertionError\n=== short test summary info ===\n" \
+              "FAILED tests/a/test_x.py::C::test_y\nFAILED tests/a/test_x.py::C::test_other"
+        self.assertEqual(evidence.outcome(log, self.TEST), "error")
+        self.assertEqual(evidence.outcome(log, "tests/a/test_x.py::C::test_other"), "failed")
+
     def test_unittest_as_it_really_prints(self):
         code = "import sys, unittest\n\n\nclass C(unittest.TestCase):\n" + "".join(f"    def test_{name}(self):\n{body}\n" for name, body in (
             ("prints", "        print('a warning', file=sys.stderr)"), ("prints_and_fails", "        print('ok', file=sys.stderr)\n        self.fail()"),
