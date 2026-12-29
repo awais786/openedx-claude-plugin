@@ -120,7 +120,8 @@ What counts as high risk, and how to leave it running: [the ticket workflow](doc
 | While a session works on a ticket: no merge, no push to a main branch or by force, no Tutor, Docker or `migrate` command that changes your running site | The same hook |
 | No deploy | Instructions only |
 
-**The hook catches a skipped step, not every way out.** Claude writes the results and records your approvals, so read the evidence. It does
+**The hook catches a skipped step and a pass without a recorded run, not every way out.** A script runs the tests and keeps the logs, but whether a
+test asks the right question is for you, and Claude records your approvals: read the evidence. It does
 not see a command inside a script or a saved Git alias, one made with another tool (a GitHub MCP server, for example), or a worktree
 whose task folder was deleted.
 

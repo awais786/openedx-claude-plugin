@@ -37,6 +37,8 @@ and a push to the same pull request. Asking "review <PR link>" in a session does
 
 Step 2 also reads what reviewers already asked for on the pull request, and step 3 checks it like any other finding.
 
+In a ticket, every finding is kept in `review.json`, also a rejected one with its reason, and is shown in the pull request.
+
 ## Fixing what it finds
 
 Blockers, majors and what the project's reviewers asked for are fixed. Minor findings are listed, not fixed. Nothing is posted without your yes.
