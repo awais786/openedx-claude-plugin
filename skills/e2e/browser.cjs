@@ -268,7 +268,7 @@ async function main(env, checksFile) {
   return results.length > 0 && failed === 0 && runnerErrors.length === 0 && unexpected.length === 0 ? 0 : 1;
 }
 
-module.exports = { settings, destination, bundleFile, emptyUpload, playwright };
+module.exports = { SETTINGS, settings, destination, bundleFile, emptyUpload, playwright };
 
 if (require.main === module) {
   main(process.env, process.argv[2]).then(
