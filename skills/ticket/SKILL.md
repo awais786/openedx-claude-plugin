@@ -278,14 +278,10 @@ Commit first, and again after every fix: a result counts only for the commit it 
 
 **Stage `check`:**
 
-1. **Tests, lint, migrations,** in one `openedx:test-run` call, each through `evidence.py run <task folder> <check id> -- <command>`:
-   - the repository's whole test suite the way its CI runs it, with coverage if CI requires it;
-   - its lint (`pre-commit run --files <changed files>` where it is configured);
-   - the extra checks under Checks in `tutor.md`.
-2. **Review:** run the `openedx:review` skill on the branch, saying it is for the ticket workflow, and give it the requirements with the test of
+1. **Review:** run the `openedx:review` skill on the branch, saying it is for the ticket workflow, and give it the requirements with the test of
    each: there is no pull request yet to read them from. It may run in the
    background: wait for its findings before you end the stage. Fix blockers and majors that
-   hold, commit, and rerun the tests. Post nothing from it here. Code written after a review is not reviewed: review
+   hold, commit, and rerun the tests they touch. Post nothing from it here. Code written after a review is not reviewed: review
    `<reviewed commit>..HEAD` after any later fix. Record the last commit reviewed as the `head` of the `review` check.
    **Save every finding,** also those you drop, and later what became of each, by its id. An empty list when there was none:
 
@@ -296,11 +292,18 @@ Commit first, and again after every fix: a result counts only for the commit it 
        JSON
 
    `left` is for a minor one that you do not fix, with the reason. A blocker or major that is left needs the developer's waiver for its id.
-3. **Try to break it:** what a stranger or ordinary user could learn or do, the "other ways in" from step 3, old data, and stock
+2. **Try to break it:** what a stranger or ordinary user could learn or do, the "other ways in" from step 3, old data, and stock
    protections that no longer run, such as rate limits.
+3. **Tests, lint, migrations,** last, on the commit that was reviewed, in one `openedx:test-run` call, each through `evidence.py run <task folder> <check id> -- <command>`:
+   - the repository's whole test suite the way its CI runs it, with coverage if CI requires it;
+   - its lint (`pre-commit run --files <changed files>` where it is configured);
+   - the extra checks under Checks in `tutor.md`.
+
+   When one fails, fix it, review only the fix, and run them again.
 
 **Stage `e2e`,** last, on the final code, for every ticket: check each requirement the way a user would reach it, as
-`tutor.md` says under End to end. Fix a failed check like a failing test. When
+`tutor.md` says under End to end. It runs in a context of its own: give it the decisions made since the plan, and when it comes back with a
+question, answer it or ask the developer, and run it again. Fix a failed check like a failing test. When
 code changes after `check` or `e2e`, start `check` again, and run both. It is `BLOCKED` when it cannot run, and `NOT_APPLICABLE` when a user can see
 nothing of the change, a README for example.
 

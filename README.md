@@ -88,7 +88,7 @@ It continues where it stopped, and posts no answer without your yes.
 | 3. Research and plan | A read-only agent traces the code; then the plan, with the tests for each requirement |
 | 4. Worktree | A separate copy to work in: your own checkouts are left alone |
 | 5. Build | Failing tests first, then the code |
-| 6. Check | Tests, lint and a code review, then end to end on a throwaway LMS and Studio |
+| 6. Check | A code review, tests and lint, then end to end on a throwaway LMS and Studio |
 | 7. Draft pull request | With the proof, and what was not checked |
 | 8. Remember | Offers a lesson for the team, when there is one, and lists problems with the plugin itself |
 

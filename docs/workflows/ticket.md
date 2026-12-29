@@ -14,7 +14,7 @@ its own, and stops only when it is blocked, the ticket is really unclear, or the
 | [`knowledge`](../../skills/knowledge/SKILL.md) | Skill, hidden | Reads the team notes in `.tutor-agent/` in step 2 and checks them against the code; in step 8, after your yes, opens a draft pull request with a lesson or a correction |
 | [`research`](../../skills/research/SKILL.md) → [`tutor-research-agent`](../../agents/tutor-research-agent.md) | Skill → Agent | Step 3: read-only research in a fresh context ([Research](research.md)) |
 | [`test-run`](../../skills/test-run/SKILL.md) → [`tutor-test-agent`](../../agents/tutor-test-agent.md) | Skill → Agent, Sonnet | Steps 5 and 6: runs tests, lint and migration checks in a fresh Tutor container and returns a short summary |
-| [`e2e`](../../skills/e2e/SKILL.md) | Skill, Sonnet | Step 6: the requirements against a throwaway LMS and Studio from the worktree ([End to end](e2e.md)) |
+| [`e2e`](../../skills/e2e/SKILL.md) | Skill in a context of its own, Sonnet | Step 6: the requirements against a throwaway LMS and Studio from the worktree ([End to end](e2e.md)) |
 | [`review`](../../skills/review/SKILL.md) | Skill | Step 6: the built-in `code-review` at high, findings checked ([Review](review.md)) |
 
 ## Flow
@@ -43,9 +43,9 @@ its own, and stops only when it is blocked, the ticket is really unclear, or the
   5 Build        failing tests first, then the code (your session, its model)
                  test-run ──► tutor-test-agent (Sonnet): runs them, returns a summary
                                        ▼
-  6 Check        full suite, lint, migrations ── test-run ──► tutor-test-agent
-                 review ──► built-in code-review (high)
-                 try to break it, prove each requirement
+  6 Check        review ──► built-in code-review (high)
+                 try to break it, fix what was found
+                 full suite, lint, migrations ── test-run ──► tutor-test-agent
                                        ▼
     End to end   e2e ──► throwaway LMS and Studio: required, on the final code
                                        ▼

@@ -2,10 +2,18 @@
 name: e2e
 description: End-to-end check of a change on Tutor - starts a throwaway LMS and Studio from the worktree's code, runs the ticket's requirements against them over HTTP, records the results, deletes its test data and stops. Leaves the running site's code and services alone, but shares its databases. Used by /openedx:ticket in step 6, or on its own.
 model: sonnet
-argument-hint: <worktree path> [task folder with the requirements]
+context: fork
+background: false
+argument-hint: <worktree path> [task folder with the requirements] [decisions made since the plan]
 ---
 
 # End to end
+
+Check this: $ARGUMENTS
+
+If no worktree is named, reply only that one is needed. You cannot ask the developer and do not see the conversation before this. Where you need an
+answer, stop, clean up what you started (step 5), and reply with the question and what you recommend. Otherwise reply with the results of step 4, the
+run's id, and the `LEFT` and `FAILED` lines of the cleanup.
 
 The running site runs the developer's own checkout, not the worktree, so it cannot show the change. This skill starts a
 second LMS and Studio from the worktree, next to it, and checks each requirement the way a user would reach it.
@@ -34,7 +42,7 @@ where the tests mount it.
 
 One run at a time. First check `docker ps -a --filter name=e2e-` and the ports (`lsof -nP -iTCP:8100 -iTCP:8101 -sTCP:LISTEN`).
 If either shows anything, another run is going on or was cut off: start nothing, skip step 5 (it would delete that run's
-data and stop its servers), and ask the developer.
+data and stop its servers), and reply with what you found and the question what to do.
 
 ```bash
 tutor dev run --rm --no-deps -d --name e2e-lms -p 8100:8000 -v "<worktree>:/mnt/<name>" lms \
@@ -132,7 +140,7 @@ The bundle is the folder with the MFE's `index.html`. `E2E_MFE` is the first par
 Tutor serves from the shared site bundle. `save` returns the worst status of the saves it saw. To upload a file, use
 `setInputFiles({ name, mimeType, buffer })`: a file from disk would arrive empty, so the check fails. Set `LMS_HOST`, `CMS_HOST` and `MFE_HOST` when the site does not
 use `local.openedx.io`, and `E2E_SHOW=1` when the developer wants to watch. It needs Chrome and the `playwright` package;
-if one is missing, ask, do not install it. It passes only when it exits 0 and prints `E2E RESULT` with no failures and no
+if one is missing, say so in the reply, do not install it. It passes only when it exits 0 and prints `E2E RESULT` with no failures and no
 unexpected errors. Look at the screenshots. Where you can, run the same checks on
 the page without the change: they must fail there.
 
