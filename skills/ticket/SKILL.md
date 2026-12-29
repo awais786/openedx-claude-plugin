@@ -122,6 +122,7 @@ lines:
 
 Save the risk and the requirement ids. If later work moves the ticket up a level, save the new `risk`, raise `plan_version`,
 go back to step 3 for the plan and its approval, and say so: an approval given at a lower level does not count.
+The highest risk stays on record: to lower it from high or critical, ask the developer to approve the plan at the lower risk, and say why.
 
 A ticket whose `author_association` is not `OWNER`, `MEMBER`, `COLLABORATOR` or `DEVELOPER` comes from outside the project: at any
 risk, the developer approves the plan before any code (step 3).

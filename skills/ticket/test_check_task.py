@@ -230,6 +230,17 @@ class Build(unittest.TestCase):
 
 
 class PullRequest(unittest.TestCase):
+    def test_a_lower_risk_needs_the_developers_approval(self):
+        for highest in ("high", "critical"):
+            for now in ("low", "medium"):
+                lowered = task(risk=now, highest_risk=highest)
+                for stage in ("build", "pr"):
+                    p = check_task.problems(lowered, verification(), stage, plan=PLAN + NONE)
+                    self.assertTrue(mentions(p, f"risk lowered from {highest}: no approval"), (highest, now, stage))
+                approval = {"plan_version": 1, "risk": now, "plan_sha256": check_task.sha256(PLAN + NONE), "session_approval": "approved"}
+                self.assertEqual(check_task.problems({**lowered, "approvals": [approval]}, verification(), "pr", plan=PLAN + NONE), [])
+        self.assertEqual(check_task.problems(task(risk="low", highest_risk="medium"), verification(), "pr"), [])
+
     def test_all_passing_may_open_a_pr(self):
         self.assertEqual(check_task.problems(task(), verification(), "pr"), [])
 

@@ -8,6 +8,7 @@ Exit 0 when nothing is wrong; otherwise exit 1 and print one problem per line.
 task.json
     ticket         the issue URL
     risk           low | medium | high | critical
+    highest_risk   the highest it has been, kept by save_task.py. From high or critical, a lower one needs the developer's approval
     author_association  who wrote the ticket: GitHub's value (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...), or
                    DEVELOPER when the developer typed the ticket in. Anyone not in TRUSTED needs the developer's approval
     fork           true or false, always there: true when the repository is somebody else's, so the pull request comes from a fork: the plan then needs
@@ -71,7 +72,8 @@ import evidence  # noqa: E402
 STATES = {"NEW", "UNDERSTANDING", "PROJECT_ANALYSIS", "RESEARCHING", "PLANNING", "AWAITING_APPROVAL",
           "READY_TO_BUILD", "IMPLEMENTING", "VERIFYING", "REVIEWING", "PR_READY", "COMPLETED", "BLOCKED",
           "FAILED", "CANCELLED"}
-RISKS = {"low", "medium", "high", "critical"}
+RISK_ORDER = ("low", "medium", "high", "critical")
+RISKS = set(RISK_ORDER)
 RESULTS = {"PASS", "FAIL", "NOT_APPLICABLE", "BLOCKED", "NOT_RUN"}
 STAGES = {"build", "pr"}
 REQUIRED_CHECKS = ("unit_tests", "lint", "review", "e2e")
@@ -272,6 +274,8 @@ def _task_problems(task, plan, repo, stage):
         out.append("risk is critical: the critical operation is not run automatically; prepare a proposal for people")
     elif risk == "high":
         out += _approval_problems(task, plan, "high risk", True)
+    elif task.get("highest_risk") in ("high", "critical"):
+        out += _approval_problems(task, plan, f"risk lowered from {task['highest_risk']}", False)
     elif foreign(task):
         out += _approval_problems(task, plan, "someone else's project", False)
     elif not task.get("author_association"):

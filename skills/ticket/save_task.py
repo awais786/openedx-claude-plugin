@@ -42,10 +42,14 @@ def save(folder, change, add=False):
         task, err = check_task._load(folder, "task.json")
         if err:
             return [f"{err}. Nothing was saved: show the file to the developer, do not write over it"]
-    task = merge(task, change, add)
+    before, task = task, merge(task, change, add)
     wrong = check_task._types(task)
     if wrong:
         return wrong
+    # The highest risk stays on record, whatever is saved: a lower one then needs an approval.
+    seen = [risk for risk in (before.get("highest_risk"), before.get("risk"), task.get("risk")) if risk in check_task.RISK_ORDER]
+    if seen:
+        task["highest_risk"] = max(seen, key=check_task.RISK_ORDER.index)
     os.makedirs(folder, exist_ok=True)
     handle, temp = tempfile.mkstemp(dir=folder, prefix=".task-", suffix=".tmp")
     try:
