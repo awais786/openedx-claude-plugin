@@ -5,7 +5,8 @@
 --done marks a stage done, with the time and what it cost since it started. --start marks a stage as the current one, with
 the time, sets the ticket's `state` and adds the session; stages after it that were done or started go back to pending. Before
 `worktree`, `build` and `pr` it runs check_task.py, and does not start the stage when that finds problems; these three, `check` and `e2e`
-cannot be done without having started. With `--start pr` it also prints the proof table for the pull request. It prints the problems, or the ladder. Either option may be left out.
+cannot be done without having started. With `--start pr` it also prints the proof table for the pull request. It prints the problems, or the ladder. Either option may be left out;
+with only --session, that session is added, as when a ticket is resumed: from then on the hook limits what it can run.
 """
 
 import argparse
@@ -115,6 +116,11 @@ def main(argv):
             if wrong:
                 print(f"{name} not {'done' if step is finish else 'started'}:", *wrong, sep="\n")
                 return 1
+    if a.session and not a.start:
+        wrong = save_task.save(a.folder, {"sessions": [a.session]}, add=True)
+        if wrong:
+            print("session not saved:", *wrong, sep="\n")
+            return 1
     ladder.main([a.folder])
     if a.start == "pr":
         evidence.main(["evidence.py", "report", a.folder])

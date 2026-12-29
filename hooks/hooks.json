@@ -9,7 +9,8 @@
             "type": "command",
             "command": "python3",
             "args": ["${CLAUDE_PLUGIN_ROOT}/skills/ticket/pr_guard.py"],
-            "timeout": 30
+            "timeout": 60,
+            "onFailure": "block"
           }
         ]
       }

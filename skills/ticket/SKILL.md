@@ -65,7 +65,7 @@ or hook that fails or refuses something right. A refusal by the hook is always w
 
     python3 "${CLAUDE_SKILL_DIR}/stage.py" <task folder> --done <stage> --start <next stage> --session ${CLAUDE_SESSION_ID}
 
-It saves the times, the state and what the stage cost, and prints the ladder. Before `worktree`, `build` and `pr` it runs the
+It saves times, state and cost, and prints the ladder. Before `worktree`, `build` and `pr` it runs the
 checker, and does not start the stage while there are problems.
 
 **Save anything else** with the next script, never by hand. Give it only what changes; `--add` adds to lists (commits,
@@ -80,14 +80,14 @@ A stage you skip gets `{"stages": {"<stage>": {"status": "skipped", "reason": "<
 
 **When the checker finds problems,** fix what you can (a missing result, your own commit not yet saved) and run it again; for
 an approval or a waiver, ask the developer. Commits it calls "made outside the run" are not yours: show them, and add them to
-`worktree.commits` only after the developer accepts them. Never edit the files only to make it pass. The plugin's hook runs
-the same check before a `git push` or `gh pr create` from the worktree, and blocks the command.
+`worktree.commits` only after the developer accepts them. Never edit the files only to make it pass. The plugin's hook runs the same check
+before a push or a pull request.
 
 **Show the final ladder once,** at the end of your message, with only an offer from step 8 after it, whenever the run ends or stops to wait for people:
 
     python3 "${CLAUDE_SKILL_DIR}/ladder.py" <task folder> --final
 
-Copy its output into the message in a code block. Between steps, do not repeat the ladder.
+Copy its output into the message in a code block.
 
 ## 1. Define the work
 
@@ -135,7 +135,8 @@ Look in the code first: do not ask what it can answer. For a smaller gap, choose
 
 **On resume,** first:
 
-1. Read `task.json` and run `python3 "${CLAUDE_SKILL_DIR}/check_task.py" <task folder> build`, to see the state and anything
+1. Run `python3 "${CLAUDE_SKILL_DIR}/stage.py" <task folder> --session ${CLAUDE_SESSION_ID}`: the hook then knows this session.
+   Read `task.json` and run `python3 "${CLAUDE_SKILL_DIR}/check_task.py" <task folder> build`, to see the state and anything
    wrong. Before the plan exists, a missing `plan.md` is expected.
 2. If `worktree.path` exists, compare its HEAD with `worktree.head` and look at `git status`. Changes made outside the run:
    show them and ask before going on.
@@ -212,7 +213,7 @@ and an earlier approval no longer counts. Show the plan. What happens next:
    the `path:line` it rests on; each question, numbered, with its options and your recommendation; and what you have not
    checked. No secrets, no learner data, nothing from config files.
 2. Show it and ask the developer: Post it, Change it, or Skip (decide here instead). Post only after the yes:
-   `gh issue comment <url> --body-file <file>`.
+   `gh issue comment <url> --body-file <file>`, alone. With `fork`, first add `{"comment_approvals": [{"sha256": "<of the file>", "at": "<time>"}]}`.
 3. Set `state` to `AWAITING_APPROVAL` and stop, with the comment's link.
 4. On the next run, read the new comments first (`gh issue view <url> --json author,comments`). An answer counts only from the
    reporter (`author.login`) or from someone whose comment has `authorAssociation` `OWNER`, `MEMBER` or `COLLABORATOR`; name who
@@ -266,8 +267,8 @@ Read `${CLAUDE_SKILL_DIR}/evidence.md` now: how to make that run later, and how 
 
 **Run them through the test agent.** Every test, lint and migration command goes to the `openedx:test-run` skill, in one call when
 they are independent: it returns a short summary, so the long output never fills this conversation.
-Pass the worktree path, where it is mounted, the environment `tutor.md` names and the exact commands, each a whole `evidence.py run` with its
-path written out. Check first that each tool they need exists; if `pre-commit` is missing, give `uvx pre-commit run ...`, and
+Pass the worktree path, its mount, the environment `tutor.md` names and the exact commands, each a whole `evidence.py run` with its path
+written out. Check first that each tool they need exists; if `pre-commit` is missing, give `uvx pre-commit run ...`, and
 never ask the agent to install anything. Read its Failures section, fix the code here, and run it again. If the skill cannot
 run, run the commands here and keep only the summary and the failures.
 

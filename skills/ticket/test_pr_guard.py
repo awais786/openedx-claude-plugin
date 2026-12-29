@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_task  # noqa: E402
 import pr_guard  # noqa: E402
 import real_results  # noqa: E402
 
@@ -306,10 +307,69 @@ class Guard(unittest.TestCase):
             self.assertEqual(self.run_hook(f"git -C {self.other} {push}", session="s1").returncode, code, push)
             self.assertEqual(self.run_hook(f"git -C {self.other} {push}", session="s2").returncode, 0, push)
 
-    def test_input_it_cannot_read_never_blocks(self):
+    def test_a_person_makes_it_ready_and_approves_it(self):
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
+        for command in ("gh pr ready 5", "gh pr -R o/r ready", "gh pr review 5 --approve", "gh pr review -a 5 -b fine", "gh pr review 5 -ab fine",
+                        "gh api repos/o/r/pulls/5/reviews -f event=APPROVE", "gh api repos/o/r/pulls/5/reviews --input r.json",
+                        "gh api repos/o/r/pulls/5/reviews/7/events -f event=APPROVE",
+                        "gh api graphql -f query='mutation {markPullRequestReadyForReview(input: {})}'",
+                        "gh api graphql -f query='mutation {addPullRequestReview(input: {event: APPROVE})}'",
+                        "gh pr create --head other", "gh pr new --draft=false --head other", "gh api repos/o/r/pulls -f title=x -f head=other"):
+            r = self.run_hook(command, session="s1")
+            self.assertEqual(r.returncode, 2, command)
+            self.assertIn("a person does that", r.stderr, command)
+            self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
+        for command in ("gh pr ready 5 --undo", "gh pr review 5 --comment --body-file f", "gh pr review 5 --request-changes -b x",
+                        "gh pr create --draft --head other", "gh pr create -d --head other", "gh api repos/o/r/pulls/5/reviews",
+                        "gh api repos/o/r/pulls -f title=x -f head=other -F draft=true"):
+            r = self.run_hook(command, session="s1")
+            self.assertEqual((r.returncode, r.stderr), (0, ""), command)
+
+    def test_a_ticket_session_does_not_empty_a_database(self):
+        for command in ("tutor dev exec lms ./manage.py lms flush --no-input", "docker exec e2e-lms python manage.py lms flush",
+                        "python manage.py cms reset_db", "docker exec lms bash -c 'django-admin sqlflush | mysql'"):
+            r = self.run_hook(command, session="s1")
+            self.assertEqual(r.returncode, 2, command)
+            self.assertIn("deletes a database's data", r.stderr)
+            self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
+
+    def test_a_comment_on_someone_elses_project_needs_its_text_approved(self):
+        text = os.path.join(self.workspace, "ask.md")
+        with open(text, "w") as f:
+            f.write("Which one?\n")
+        ask = f"gh issue comment https://github.com/o/r/issues/1 --body-file {text}"
+        self.assertEqual(self.run_hook(ask, session="s1").returncode, 0)  # the team's own project
+        approved = {"sha256": check_task.sha256("Which one?\n"), "at": "2026-12-29T10:00:00Z"}
+        for given in ({}, {"comment_approvals": [{**approved, "sha256": "0" * 64}]}):
+            self.save("task.json", json.dumps({**self.task, "fork": True, **given}))
+            r = self.run_hook(ask, session="s1")
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("comment_approvals", r.stderr)
+        self.save("task.json", json.dumps({**self.task, "fork": True, "comment_approvals": [approved]}))
+        for command in (ask, "gh issue comment 1 -R o/r -F ask.md", f"gh pr review 5 --comment --body-file={text}", "gh issue view 1 --comments",
+                        "gh api repos/o/r/issues/1/comments"):
+            r = self.run_hook(command, session="s1")
+            self.assertEqual((r.returncode, r.stderr), (0, ""), command)
+        for command in ("gh issue comment 1 -b 'Which one?'", f"echo more >> {text}; {ask}", "gh pr comment 5 --body-file $F", "gh pr comment 5",
+                        "gh api repos/o/r/issues/1/comments -f body=x", "gh api graphql -f query='mutation {addComment(input: {})}'",
+                        "gh pr review 5 --request-changes -b no", f"{ask} -b more"):
+            self.assertEqual(self.run_hook(command, session="s1").returncode, 2, command)
+            self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
+        with open(text, "a") as f:
+            f.write("And this?\n")
+        self.assertEqual(self.run_hook(ask, session="s1").returncode, 2)
+
+    def test_input_it_cannot_read_blocks_and_says_so(self):
         for text in ("", "[]", "{}", '{"cwd": 1, "tool_input": {"command": "git push"}}'):
             r = subprocess.run([sys.executable, "-B", SCRIPT], input=text, capture_output=True, text=True)
-            self.assertEqual((r.returncode, r.stderr), (0, ""), text)
+            self.assertEqual(r.returncode, 2, text)
+            self.assertIn("the plugin's own check failed", r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
+
+    def test_a_check_that_cannot_run_blocks(self):
+        with open(os.path.join(os.path.dirname(SCRIPT), os.pardir, os.pardir, "hooks", "hooks.json"), encoding="utf-8") as f:
+            for entry in json.load(f)["hooks"]["PreToolUse"]:
+                self.assertEqual([hook["onFailure"] for hook in entry["hooks"]], ["block"])
 
 
 if __name__ == "__main__":

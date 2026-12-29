@@ -118,7 +118,9 @@ What counts as high risk, and how to leave it running: [the ticket workflow](doc
 | In a repository you cannot push to, only the approved commit is pushed, to your fork | The same hook |
 | No code before a plan that needs your approval has it | `check_task.py`, which the instructions run |
 | A ticket's branch is the only one its worktree is pushed to, never by force | The same hook |
-| While a session works on a ticket: no merge, no push to a main branch or by force, no Tutor, Docker or `migrate` command that changes your running site | The same hook |
+| While a session works on a ticket: no merge or approval, only draft pull requests, no push to a main branch or by force, no command that empties a database, no Tutor, Docker or `migrate` command that changes your running site | The same hook |
+| No comment on somebody else's project before you approved its exact text | The same hook |
+| When the check itself fails, the command does not run | The same hook. When `python3` is missing or it takes too long: Claude Code 2.1.295 or later |
 | No deploy | Instructions only |
 
 **The hook catches a skipped step and a pass without a recorded run, not every way out.** A script runs the tests and keeps the logs, but whether a

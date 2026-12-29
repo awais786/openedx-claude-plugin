@@ -32,6 +32,7 @@ the one finding that mattered (paid-course reruns got a free mode) where a plan-
    - **Only a review:** when the developer asked for no changes, stop after the list.
 
    Post nothing until the developer says yes. Then post only the findings they chose, in one comment: `gh pr review <link> --comment --body-file <file>`.
+   For a ticket of somebody else's project, first save the file's sha256 in `comment_approvals`, as step 3 of the ticket workflow says.
    Do not run `code-review` with `--comment` for this: it reviews again, and posts findings the developer did not choose.
    Never approve or request changes.
 5. Fix them with the ticket workflow in this session, so that each fix gets its tests, the checks and a new end-to-end run, and is pushed to the

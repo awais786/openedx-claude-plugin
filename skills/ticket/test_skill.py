@@ -61,6 +61,9 @@ class TestSkill(unittest.TestCase):
         for word in ("isCrossRepository", "review/<number>", "HEAD:refs/heads/<branch>", "never force", "author is the developer"):
             self.assertIn(word, page)
 
+    def test_a_resumed_ticket_saves_its_session_first(self):
+        self.assertIn("stage.py\" <task folder> --session ${CLAUDE_SESSION_ID}", read("SKILL.md").split("**On resume,**")[1].split("2. If")[0])
+
     def test_the_page_does_not_grow(self):
         """After a compaction only its start is kept: what one step needs goes in a page of its own."""
         self.assertLess(len(read("SKILL.md").split()), 4250)

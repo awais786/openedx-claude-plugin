@@ -31,6 +31,7 @@ task.json
                    the commit saved at the last step, commits the ones this run made
     commands       {"unit_tests" | "lint": {"run": "<the repository's own command, for the whole suite>", "source": "<file>:<line> of its CI, or
                    why there is none"}}. A PASS of that check must rest on a run of it. `<changed files>` at the end of `run` stands for them
+    comment_approvals  for somebody else's project, [{"sha256": "<of the file with the comment's text>", "at": "<time>"}], what the developer approved
     sessions       optional [session id], the Claude Code sessions that worked on the ticket (ladder.py)
     cost           optional {"<stage>": <task_cost.py output for that stage>}
     pr             optional, the draft PR's URL
@@ -112,7 +113,7 @@ def _types(task):
         out.append("task.json: fork must be true or false")
     if not isinstance(task.get("publish_approval", {}), dict):
         out.append("task.json: publish_approval must be an object")
-    for name in ("approvals", "waivers"):
+    for name in ("approvals", "waivers", "comment_approvals"):
         if not _list_of_dicts(task.get(name, [])):
             out.append(f"task.json: {name} must be a list of objects")
         elif name == "waivers" and not all(isinstance(w.get("check", ""), str) for w in task.get(name, [])):

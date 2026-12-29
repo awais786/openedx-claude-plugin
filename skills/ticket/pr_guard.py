@@ -6,12 +6,14 @@ In somebody else's project (check_task.foreign) the command must also be one of 
 approved commit to the approved fork, or `gh pr create` into the approved repository.
 
 A ticket's worktree is pushed only to the ticket's own branch. In a session that worked on a ticket which is not COMPLETED or
-CANCELLED, whatever its checks say, these are blocked everywhere: merging a pull request; a push that forces, deletes, sends every
-branch, or goes to a main branch; and the Tutor, Docker and `migrate` commands that change the running site. The end-to-end servers,
-named `e2e-...`, may be stopped. A person can still run any of these in a terminal of their own.
+CANCELLED, whatever its checks say, these are blocked everywhere: merging or approving a pull request, making it ready, or opening one that
+is not a draft; a push that forces, deletes, sends every branch, or goes to a main branch; the Tutor, Docker and `migrate` commands that
+change the running site; and the ones that empty a database. The end-to-end servers, named `e2e-...`, may be stopped. For a ticket of somebody
+else's project, a comment needs the approval of its exact text, in task.json. A person can still run any of these in a terminal of their own.
 
 It reads the hook's JSON (cwd, session_id, tool_input.command) on standard input. Exit 2 blocks the command and shows the
 reason to Claude; exit 0 leaves it to the normal permission prompts. Other commands, and sessions without a ticket, are left alone.
+When this check itself fails, the command is blocked too, and hooks.json has `onFailure` for when it cannot start or takes too long.
 
 It stops a forgotten or skipped check, not someone who wants past it: a command inside a script or a saved Git alias, a tool other
 than Bash, and a worktree whose task folder was deleted are not seen. The approvals in the task folder are still written by Claude, and so
@@ -19,6 +21,7 @@ could the records of evidence.py be.
 """
 
 import glob
+import hashlib
 import json
 import os
 import re
@@ -51,7 +54,8 @@ COMPOSE = {"down", "stop", "rm", "kill", "restart", "up", "pause"}
 DOCKER = {"stop", "rm", "kill", "restart", "pause"}
 ASSIGNED = re.compile(r"([A-Za-z_]\w*)=(.*)", re.S)
 REDIRECT = re.compile(r"\d*(>>?|<)")
-MAY_MATTER = re.compile(r"\b(git|gh|tutor|docker|docker-compose|migrate)\b")
+EMPTIES = {"flush", "sqlflush", "reset_db"}
+MAY_MATTER = re.compile(r"\b(git|gh|tutor|docker|docker-compose|migrate|flush|sqlflush|reset_db)\b")
 
 
 def parts(command):
@@ -375,6 +379,8 @@ def site_problems(command):
         for rest in _after(words, "gh"):
             if _pr_command(rest) == "merge" or "api" in rest and _api_merges(rest):
                 out.append("it merges: a person does that")
+            elif _finishes(rest):
+                out.append("it approves a pull request, or opens one that is not a draft or makes it ready: a person does that")
             elif "api" in rest and _api_writes_a_branch(rest[rest.index("api") + 1:]):
                 out.append("it writes a branch through the API: use `git push`")
         for rest in _after(words, "tutor"):
@@ -402,7 +408,55 @@ def site_problems(command):
         for rest in _after(words, "manage.py", "django-admin"):
             if "migrate" in rest and not {"--plan", "--check", "--help"} & set(rest):
                 out.append("it migrates a database")
+            if EMPTIES & set(rest):
+                out.append("it deletes a database's data")
     return out
+
+
+def _finishes(rest):
+    """Would this `gh` command approve a pull request, make it ready, or open one that is not a draft?"""
+    name, text = _pr_command(rest), " ".join(rest)
+    if name == "ready":
+        return "--undo" not in rest
+    if name == "review":
+        return any(re.fullmatch(r"--approve(=true)?|-a[a-z]*", word) for word in rest)
+    if name in ("create", "new"):
+        return not {"--draft", "--draft=true", "-d"} & set(rest)
+    if "api" not in rest:
+        return False
+    if "graphql" in rest:
+        return bool(re.search(r"mutation.*(markPullRequestReadyForReview|PullRequestReview\b.*APPROVE)", text, re.S))
+    if re.search(r"repos/[^/\s]+/[^/\s]+/pulls/\d+/reviews", text):
+        return bool(re.search(r"APPROVE|(^|\s)--input", text))
+    return _api_publishes(rest[rest.index("api") + 1:]) and bool(re.search(r"repos/[^/\s]+/[^/\s]+/pulls/?(\s|$)", text)) and "draft=true" not in rest
+
+
+def _comments(rest):
+    """Would this `gh` command write a comment or a review?"""
+    text = " ".join(rest)
+    if "api" in rest:
+        if "graphql" in rest:
+            return bool(re.search(r"mutation.*(Comment|PullRequestReview)", text, re.S))
+        writes = re.search(r"(?:^|\s)(?:-f|-F|--field|--raw-field|--input|-X|--method)", text)
+        return bool(writes) and bool(re.search(r"repos/\S+/(comments|reviews|replies)\b", text))
+    return _pr_command(rest) in ("comment", "review") or "issue" in rest and "comment" in rest[rest.index("issue"):]
+
+
+def comment_problems(command, cwd, tasks):
+    """For a ticket of somebody else's project: is the text of this comment one that the developer approved?"""
+    if not any(check_task.foreign(task) for task in tasks) or not any(_comments(rest) for words in _runs(command) for rest in _after(words, "gh")):
+        return []
+    approved = {one.get("sha256") for task in tasks for one in task.get("comment_approvals") or []}
+    split = parts(command) or []
+    if len(split) == 1 and not _expands(command) and "api" not in split[0] and not _option(split[0], "--body", "-b"):
+        files = _option(split[0], "--body-file", "-F")
+        path = os.path.join(cwd, os.path.expanduser(files[0])) if len(files) == 1 else ""
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                if hashlib.sha256(f.read()).hexdigest() in approved:
+                    return []
+    return ["in somebody else's project a comment is posted only after the developer approved its exact text: show it, save the sha256 of the file in "
+            "`comment_approvals` of task.json, then run `gh ... comment <url> --body-file <file>` as a command of its own"]
 
 
 def _api_merges(rest):
@@ -484,16 +538,17 @@ def push_problems(command, cwd, branch=None):
 
 
 def running(cwd, session):
-    """Did this session work on a ticket of the workspace that is not completed or cancelled?"""
+    """{folder: task} for each ticket of the workspace that this session worked on and that is not completed or cancelled."""
     here = os.path.realpath(cwd)
     # The session may have been started in a folder next to the workspace, as in ladder.find().
     beside = glob.glob(os.path.join(glob.escape(os.path.dirname(here)), "*", TASKS))
+    out = {}
     for folder in _tasks({here}) + [os.path.dirname(path) for path in beside]:
         task, _ = check_task._load(folder, "task.json")
         sessions = (task or {}).get("sessions")
         if session and isinstance(sessions, list) and session in sessions and task.get("state") not in ("COMPLETED", "CANCELLED"):
-            return True
-    return False
+            out[folder] = task
+    return out
 
 
 def _problems(folder, command, cwd):
@@ -513,20 +568,26 @@ def _problems(folder, command, cwd):
 
 def main():
     try:
-        data = json.load(sys.stdin)
-        command, cwd = data["tool_input"]["command"], data["cwd"]
-        if MAY_MATTER.search(command) and running(cwd, data.get("session_id")):
-            found = site_problems(command) + push_problems(command, cwd)
-            if found:
-                print("Not run: this session works on a ticket, and there Claude does not do this:", *dict.fromkeys(found),
-                      "Do not run it another way. If it is needed, say why, and the developer runs it in a terminal.",
-                      sep="\n", file=sys.stderr)
-                return 2
-        if not publishes(command):
-            return 0
-        folders, unreadable = tickets(command, cwd, data.get("session_id"))
-    except (AttributeError, KeyError, TypeError, ValueError, OSError):
-        return 0  # not a command this can judge
+        return judge(json.load(sys.stdin))
+    except Exception as error:  # pylint: disable=broad-except
+        print(f"Not run: the plugin's own check failed ({type(error).__name__}: {error}), so nothing says whether this is allowed. Tell the developer.",
+              file=sys.stderr)
+        return 2
+
+
+def judge(data):
+    command, cwd, session = data["tool_input"]["command"], data["cwd"], data.get("session_id")
+    tasks = running(cwd, session) if MAY_MATTER.search(command) else {}
+    if tasks:
+        found = site_problems(command) + push_problems(command, cwd) + comment_problems(command, cwd, tasks.values())
+        if found:
+            print("Not run: this session works on a ticket, and there Claude does not do this:", *dict.fromkeys(found),
+                  "Do not run it another way. If it is needed, say why, and the developer runs it in a terminal.",
+                  sep="\n", file=sys.stderr)
+            return 2
+    if not publishes(command):
+        return 0
+    folders, unreadable = tickets(command, cwd, session)
     for folder in folders:
         found = _problems(folder, command, cwd)
         if found:
