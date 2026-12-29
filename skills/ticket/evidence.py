@@ -21,7 +21,7 @@ review.json
     findings   [{"id": "F-01", "source", "file": "<path:line, or a commit or PR section>", "severity": one of SEVERITIES, "finding",
                 "head": "<commit it was found on>", "disposition": one of DISPOSITIONS, "reason", "evidence", "commit"}]
     `review` reads {"head": "<commit>", "findings": [...]}: one without an id is new, and one with an id says what became of it. What was
-    found is never changed or removed.
+    found is never changed or removed. `head` says that a review of that commit was done: it goes with new findings or an empty list.
 
 It shows that a command ran, on which files, and what it printed. It cannot show that a test asks the right question: that is for the
 review and for people. The files are plain text that Claude could write by hand; it catches a mistake, not a forgery.
@@ -94,7 +94,7 @@ class _Files:
         self.env = {"GIT_INDEX_FILE": os.path.join(self.temp.name, "index")}
         index = _git(self.top, "rev-parse", "--path-format=absolute", "--git-path", "index")
         if index and os.path.exists(index):
-            shutil.copyfile(index, self.env["GIT_INDEX_FILE"])
+            shutil.copy2(index, self.env["GIT_INDEX_FILE"])  # with its time: Git looks closer at files edited in the same second
 
     def tree(self, *which):
         if _git(self.top, "add", *which, env=self.env) is None:
@@ -177,6 +177,8 @@ def save_review(folder, change):
     if not isinstance(change, dict) or not isinstance(change.get("findings"), list) or not all(isinstance(f, dict) for f in change["findings"]):
         return ['give {"head": "<commit>", "findings": [...]}, with an empty list when the review found nothing']
     if change.get("head"):
+        if change["findings"] and all(given.get("id") for given in change["findings"]):
+            return ["this only says what became of findings: leave head out. After a new review, give head with what it found, or an empty list"]
         review["reviews"].append({"head": change["head"], "at": _now()})
     for given in change["findings"]:
         finding = known.get(given.get("id"))
@@ -353,6 +355,7 @@ class _Proof:
             return None, "", f"names run {rid}, whose record or log is missing or broken: run it again"
         if not log.strip():
             return None, "", f"names run {rid}, whose log is empty"
+        log = log.partition("\n")[2] if run.get("executed") else log  # without the command itself
         return (run, log, None) if same else (None, "", f"names run {rid}, whose log was changed after the run: run it again")
 
     def files(self):
@@ -413,6 +416,8 @@ class _Proof:
             run, log, wrong = self.on_head(entry.get("run"), executed=False)
             if wrong or not re.search(rf"\b{re.escape(entry['id'])}\b", log):
                 return None, wrong or f"is not named in the log of {entry.get('run')}"
+            if run.get("exit") or SOME_FAILED.search(COLOUR.sub("", log)):
+                return None, f"rests on {run['id']}, which failed (exit code {run.get('exit')})"
             return "PASS, without a test" if run["executed"] else "PASS as reported, without a test", None
         if not isinstance(test, str) or "::" not in test:
             return None, f"has test {test!r}: write `<path in the repository>::<name>`"
@@ -494,23 +499,29 @@ class _Proof:
             out.append(f"check review: review.json has no review of {self.head[:12]}: save its findings with `evidence.py review`, or an empty list")
         for one in review["findings"]:
             text, state = f"finding {one['id']} ({one['severity']}, {one['file']})", one["disposition"]
-            small = one["severity"] == "minor"
+            small, prose = one["severity"] == "minor", re.match(r"(PR|pull request)\b", one["file"], re.I)
             if state == "open":
                 out.append(f"{text} is open: fix it, or say why not")
-            elif state == "fixed" and not self._after(one.get("commit"), one.get("head")):
+            elif state == "fixed" and not prose and not self._after(one.get("commit"), one.get("head")):
                 out.append(f"{text} is fixed, and {one.get('commit')!r} is not a commit of this change made after {str(one.get('head'))[:12]}")
-            elif state != "fixed" and not says(one.get("reason"), 3):
+            elif (state != "fixed" or prose) and not says(one.get("reason"), 3):
                 out.append(f"{text} is {state} without a reason")
-            elif state == "rejected" and not small and not self._line(one.get("evidence")):
-                out.append(f"{text} is rejected without evidence: name the `path:line` in the commit that shows it does not hold")
+            elif state == "rejected" and not small and not self._line(one.get("evidence"), True) and one["id"] not in waived:
+                out.append(f"{text} is rejected without evidence: name the `path:line` in the commit that shows it does not hold, or in another "
+                           "repository with its full path")
             elif state == "left" and not small and one["id"] not in waived:
                 out.append(f"{text} is left: only a minor one may be, unless the developer waives {one['id']}")
         return out
 
-    def _line(self, text):
-        """Does it name a line that exists?"""
-        for name, line in re.findall(r"([\w./@-]+):(\d+)", str(text or "")):
-            if 0 < int(line) <= len((_git(self.path, "show", f"HEAD:{name}") or "").splitlines()):
+    def _line(self, text, elsewhere=False):
+        """Does it name a line that exists, in the commit or, by its full path, in a file elsewhere?"""
+        for name, line in re.findall(r"([\w./@~-]+):(\d+)", str(text or "")):
+            path = os.path.expanduser(name)
+            code = _git(self.path, "show", f"HEAD:{name}")
+            if elsewhere and os.path.isabs(path) and os.path.isfile(path):
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    code = f.read()
+            if 0 < int(line) <= len((code or "").splitlines()):
                 return True
         return False
 
@@ -543,7 +554,7 @@ def problems(folder, task, verification, docs_only=False):
 
 
 def _cell(text):
-    return " ".join(str(text or "").split()).replace("|", "\\|")
+    return " ".join(str(text or "").split()).replace("|", "\\|").replace(os.path.expanduser("~") + os.sep, "~/")
 
 
 def report(folder, task, verification, docs_only=False):

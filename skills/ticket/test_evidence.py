@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -209,6 +210,14 @@ class Claims(Case):
         self.requirement["run"] = self.ticket.lint
         self.refused("REQ-01 is not named in the log")
 
+    def test_a_failed_run_or_its_own_command_line_shows_no_requirement(self):
+        self.requirement.pop("test")
+        self.requirement["no_test"] = "only a page shows it, see e2e"
+        for script, text in (("echo 'E2E FAIL REQ-01 a title is kept'; exit 1", "failed (exit code 1)"), ("echo E2E FAIL REQ-01 a title is kept", "failed (exit code 0)"),
+                             ("echo fine # REQ-01", "is not named in the log")):
+            self.requirement["run"] = self.ticket.run("e2e", ["bash", "-c", script])
+            self.refused(text)
+
     def test_the_end_to_end_log_names_each_requirement(self):
         path = os.path.join(self.temp, "said.log")
         with open(path, "w") as f:
@@ -342,6 +351,14 @@ class Commits(unittest.TestCase):
         self.assertIn("run it again", t.problems(results))
         self.assertIn("review.json has no review of", t.problems(results))
 
+    def test_an_edit_in_the_second_of_the_commit_is_seen(self):
+        t = Ticket(self.root)
+        t.write({"app/shop.py": NEW.replace("0.9", "0.7")})
+        t.commit("again")
+        t.write({"app/shop.py": NEW.replace("0.9", "0.8")})  # as long as before
+        time.sleep(1.1)
+        self.assertNotEqual(evidence._Files(t.path).tree("-A"), t.git("rev-parse", "HEAD^{tree}"))
+
     def test_a_baseline_that_already_had_the_change(self):
         t = Ticket(self.root)
         t.results["requirements"][0]["baseline_run"] = t.unit
@@ -463,6 +480,34 @@ class Findings(Case):
         self.assertEqual(self.ticket.problems(self.results), "")
         out = self.ticket.cli("report", self.ticket.folder).stdout
         self.assertIn("| F-01 a member of another site pays less too | app/shop.py:2 | major | rejected | membership is per site; app/shop.py:6", out)
+
+    def test_saying_what_became_of_a_finding_is_not_a_review(self):
+        self.keep({"head": self.ticket.head, "findings": [self.NEW]})
+        before = evidence.load_review(self.ticket.folder)
+        r = self.keep({"head": "abc", "findings": [{"id": "F-01", "disposition": "fixed", "commit": "abc"}]})
+        self.assertEqual((r.returncode, evidence.load_review(self.ticket.folder)), (1, before))
+        self.assertIn("leave head out", r.stdout)
+        self.assertEqual(self.keep({"head": "abc", "findings": [{"id": "F-01", "disposition": "left"}, self.NEW]}).returncode, 0)
+
+    def test_a_finding_about_the_pull_requests_text_is_fixed_without_a_commit(self):
+        self.keep({"head": self.ticket.head, "findings": [{**self.NEW, "file": "PR text, Not checked"}]})
+        self.keep({"findings": [{"id": "F-01", "disposition": "fixed"}]})
+        self.refused("is fixed without a reason")
+        self.keep({"findings": [{"id": "F-01", "disposition": "fixed", "reason": "the section now names the migration"}]})
+        self.assertEqual(self.ticket.problems(self.results), "")
+
+    def test_a_finding_is_rejected_with_the_platforms_code_or_the_developers_yes(self):
+        self.keep({"head": self.ticket.head, "findings": [self.NEW]})
+        platform = os.path.join(self.temp, "views.py")
+        with open(platform, "w") as f:
+            f.write("a\nb\n")
+        reject = {"id": "F-01", "disposition": "rejected", "reason": "the platform asks for a login"}
+        for line, problem in ((2, ""), (3, "rejected without evidence")):
+            self.keep({"findings": [{**reject, "evidence": f"{platform}:{line}"}]})
+            self.assertIn(problem, self.ticket.problems(self.results))
+        self.refused("rejected without evidence", waivers=[])
+        waiver = {"check": "F-01", "plan_version": 1, "reason": "developer: the platform's decorator stops it"}
+        self.assertEqual(self.ticket.problems(self.results, waivers=[waiver]), "")
 
     def test_what_was_found_cannot_be_rewritten(self):
         self.keep({"head": self.ticket.head, "findings": [self.NEW]})

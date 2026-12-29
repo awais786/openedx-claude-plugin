@@ -27,11 +27,15 @@ none. Two commands go in one run, joined with `&&`. The check `migrations` needs
 **Save every finding,** also those you drop, and later what became of each, by its id. An empty list when there was none:
 
     python3 "<ticket skill>/evidence.py" review <task folder> <<'JSON'
-    {"head": "<commit reviewed>", "findings": [{"source": "code review", "file": "<path:line>", "severity": "blocker | major | minor", "finding": "..."},
-     {"id": "F-01", "disposition": "fixed", "commit": "<commit>"},
-     {"id": "F-02", "disposition": "rejected", "reason": "<why it does not hold>", "evidence": "<path:line that shows it>"}]}
+    {"head": "<commit reviewed>", "findings": [{"source": "code review", "file": "<path:line, or PR text>", "severity": "blocker | major | minor", "finding": "..."}]}
     JSON
 
+What became of them goes in a call of its own, without `head`: `head` says that a review of that commit was done.
+
+    {"findings": [{"id": "F-01", "disposition": "fixed", "commit": "<commit>"},
+                  {"id": "F-02", "disposition": "rejected", "reason": "<why it does not hold>", "evidence": "<path:line that shows it>"}]}
+
+One about the pull request's text is `fixed` with a `reason`. When code in another repository shows that a finding does not hold, give its full path.
 `left` is for a minor one that you do not fix, with the reason. A blocker or major that is left needs the developer's waiver for its id.
 
 ## verification.json
