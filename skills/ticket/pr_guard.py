@@ -141,14 +141,18 @@ def _git_command(rest):
     return rest
 
 
+def _api_writes(rest):
+    """Does this `gh api` call change something? With a field and no method, it is a POST."""
+    text = " ".join(rest)
+    method = re.search(r"(?:^|\s)(?:-X|--method)[\s=]*(\w+)", text)
+    return method.group(1).upper() not in ("GET", "HEAD") if method else bool(re.search(r"(?:^|\s)(?:-f|-F|--field|--raw-field|--input)", text))
+
+
 def _api_publishes(rest):
     """`gh api` that writes a branch, a file or a new pull request. Reading is not."""
     if "graphql" in rest:
         return any("mutation" in word or "=@" in word or word.startswith("--input") for word in rest)
-    text = " ".join(rest)
-    method = re.search(r"(?:^|\s)(?:-X|--method)[\s=]*(\w+)", text)
-    writes = method.group(1).upper() != "GET" if method else re.search(r"(?:^|\s)(?:-f|-F|--field|--raw-field|--input)", text)
-    return bool(writes) and any(re.search(r"repos/[^/]+/[^/]+/(pulls/?$|git/|contents/|merges|merge-upstream)", w) for w in rest)
+    return _api_writes(rest) and any(re.search(r"repos/[^/]+/[^/]+/(pulls/?$|git/|contents/|merges|merge-upstream)", w) for w in rest)
 
 
 def _pr_command(rest):
@@ -382,6 +386,8 @@ def site_problems(command):
         for rest in _after(words, "gh"):
             if _pr_command(rest) == "merge" or "api" in rest and _api_merges(rest):
                 out.append("it merges: a person does that")
+            elif "graphql" in rest and any("=@" in word or word.startswith("--input") for word in rest):
+                out.append("its query is in a file, so what it does cannot be told: write it in the command")
             elif _finishes(rest):
                 out.append("it approves a pull request, or opens one that is not a draft or makes it ready: a person does that")
             elif "api" in rest and _api_writes_a_branch(rest[rest.index("api") + 1:]):
@@ -416,6 +422,30 @@ def site_problems(command):
     return out
 
 
+PR_CREATE_FLAGS = {"--draft", "--fill", "--fill-first", "--fill-verbose", "--web", "--editor", "--dry-run", "--no-maintainer-edit", "--help"}
+
+
+def _is_draft(rest):
+    """Has this `gh pr create` the option --draft or -d, on, and not as the value of another option?"""
+    draft, i = False, 0
+    while i < len(rest):
+        word = rest[i]
+        name, given, value = word.partition("=")
+        if name == "--draft":
+            draft = not given or value.lower() in ("true", "t", "1")
+        elif word.startswith("--"):
+            i += not given and name not in PR_CREATE_FLAGS
+        elif word.startswith("-"):
+            for n, char in enumerate(word[1:], 2):
+                if char == "d":
+                    draft = word[n:n + 1] != "=" or value.lower() in ("true", "t", "1")
+                if char in "aBbFHlmpRrTt=":
+                    i += n == len(word) and char != "="  # its value is the next word
+                    break
+        i += 1
+    return draft
+
+
 def _finishes(rest):
     """Would this `gh` command approve a pull request, make it ready, or open one that is not a draft?"""
     name, text = _pr_command(rest), " ".join(rest)
@@ -424,14 +454,15 @@ def _finishes(rest):
     if name == "review":
         return any(re.fullmatch(r"--approve(=true)?|-a[a-z]*", word) for word in rest)
     if name in ("create", "new"):
-        return not {"--draft", "--draft=true", "-d"} & set(rest)
+        return not _is_draft(rest)
     if "api" not in rest:
         return False
     if "graphql" in rest:
         return bool(re.search(r"mutation.*(markPullRequestReadyForReview|PullRequestReview\b.*APPROVE)", text, re.S))
     if re.search(r"repos/[^/\s]+/[^/\s]+/pulls/\d+/reviews", text):
-        return bool(re.search(r"APPROVE|(^|\s)--input", text))
-    return _api_publishes(rest[rest.index("api") + 1:]) and bool(re.search(r"repos/[^/\s]+/[^/\s]+/pulls/?(\s|$)", text)) and "draft=true" not in rest
+        return _api_writes(rest) and bool(re.search(r"(^|\s)(\S*event=(APPROVE\b|@)|--input)", text))
+    drafts = [word for word in rest if word.startswith("draft=")]
+    return _api_publishes(rest[rest.index("api") + 1:]) and bool(re.search(r"repos/[^/\s]+/[^/\s]+/pulls/?(\s|$)", text)) and drafts[-1:] != ["draft=true"]
 
 
 def _comments(rest):
@@ -440,9 +471,9 @@ def _comments(rest):
     if "api" in rest:
         if "graphql" in rest:
             return bool(re.search(r"mutation.*(Comment|PullRequestReview)", text, re.S))
-        writes = re.search(r"(?:^|\s)(?:-f|-F|--field|--raw-field|--input|-X|--method)", text)
-        return bool(writes) and bool(re.search(r"repos/\S+/(comments|reviews|replies)\b", text))
-    return _pr_command(rest) in ("comment", "review") or "issue" in rest and "comment" in rest[rest.index("issue"):]
+        return _api_writes(rest) and bool(re.search(r"repos/\S+/(comments|reviews|replies)\b", text))
+    names = {_pr_command(rest), *(rest[rest.index("issue"):] if "issue" in rest else [])}
+    return bool(names & {"comment", "review"} or names & {"close", "reopen"} and _option(rest, "--comment", "-c"))
 
 
 def comment_problems(command, cwd, tasks):

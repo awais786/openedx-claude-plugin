@@ -314,16 +314,27 @@ class Guard(unittest.TestCase):
                         "gh api repos/o/r/pulls/5/reviews/7/events -f event=APPROVE",
                         "gh api graphql -f query='mutation {markPullRequestReadyForReview(input: {})}'",
                         "gh api graphql -f query='mutation {addPullRequestReview(input: {event: APPROVE})}'",
-                        "gh pr create --head other", "gh pr new --draft=false --head other", "gh api repos/o/r/pulls -f title=x -f head=other"):
+                        "gh pr create --head other", "gh pr new --draft=false --head other", "gh pr create --draft --draft=false --head other",
+                        "gh pr create --title --draft --head other", "gh pr create -t -d --head other", "gh api repos/o/r/pulls -f title=draft=true -F draft=false", "gh api repos/o/r/pulls -f title=x -f head=other"):
             r = self.run_hook(command, session="s1")
             self.assertEqual(r.returncode, 2, command)
             self.assertIn("a person does that", r.stderr, command)
             self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
         for command in ("gh pr ready 5 --undo", "gh pr review 5 --comment --body-file f", "gh pr review 5 --request-changes -b x",
-                        "gh pr create --draft --head other", "gh pr create -d --head other", "gh api repos/o/r/pulls/5/reviews",
+                        "gh pr create --draft --head other", "gh pr create -d --head other", "gh pr create -fd --head other", "gh pr -R o/r create -dt x --head other",
+                        "gh api repos/o/r/pulls/5/reviews --jq '.[]|select(.state==\"APPROVED\")'", "gh api -X GET repos/o/r/pulls/5/reviews -f per_page=100",
+                        "gh api repos/o/r/pulls/5/reviews -f event=COMMENT -f body='I APPROVE of this'", "gh api repos/o/r/pulls/5/reviews",
                         "gh api repos/o/r/pulls -f title=x -f head=other -F draft=true"):
             r = self.run_hook(command, session="s1")
             self.assertEqual((r.returncode, r.stderr), (0, ""), command)
+
+    def test_a_query_that_cannot_be_read_is_written_out(self):
+        for command in ("gh api graphql -F query=@q.graphql", "gh api graphql --input q.json"):
+            r = self.run_hook(command, session="s1")
+            self.assertEqual(r.returncode, 2, command)
+            self.assertIn("write it in the command", r.stderr)
+            self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
+        self.assertEqual(self.run_hook("gh api graphql -f query='{viewer{login}}'", session="s1").returncode, 0)
 
     def test_a_ticket_session_does_not_empty_a_database(self):
         for command in ("tutor dev exec lms ./manage.py lms flush --no-input", "docker exec e2e-lms python manage.py lms flush",
@@ -347,12 +358,14 @@ class Guard(unittest.TestCase):
             self.assertIn("comment_approvals", r.stderr)
         self.save("task.json", json.dumps({**self.task, "fork": True, "comment_approvals": [approved]}))
         for command in (ask, "gh issue comment 1 -R o/r -F ask.md", f"gh pr review 5 --comment --body-file={text}", "gh issue view 1 --comments",
-                        "gh api repos/o/r/issues/1/comments"):
+                        "gh api repos/o/r/issues/1/comments", "gh api --method GET repos/o/r/issues/1/comments -F per_page=100",
+                        "gh issue close 1 -R o/r"):
             r = self.run_hook(command, session="s1")
             self.assertEqual((r.returncode, r.stderr), (0, ""), command)
         for command in ("gh issue comment 1 -b 'Which one?'", f"echo more >> {text}; {ask}", "gh pr comment 5 --body-file $F", "gh pr comment 5",
                         "gh api repos/o/r/issues/1/comments -f body=x", "gh api graphql -f query='mutation {addComment(input: {})}'",
-                        "gh pr review 5 --request-changes -b no", f"{ask} -b more"):
+                        "gh pr review 5 --request-changes -b no", f"{ask} -b more",
+                        "gh issue close 1 -R o/r --comment 'Duplicate of #7'", "gh pr close 5 -c bye", "gh issue reopen 1 --comment=again", "gh pr reopen 5 -c x"):
             self.assertEqual(self.run_hook(command, session="s1").returncode, 2, command)
             self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
         with open(text, "a") as f:
