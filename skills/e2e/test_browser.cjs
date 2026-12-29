@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const { spawnSync } = require('node:child_process');
 const { destination, bundleFile, settings } = require('./browser.cjs');
+const { hosts, rules } = require('./site.cjs');
 
 const env = { E2E_DIST: __dirname, E2E_MFE: 'authoring', E2E_USER: 'e2e-a', E2E_PASSWORD: 'x' };
 const s = settings(env);
@@ -42,4 +43,10 @@ test('without its settings it stops with an error, never a pass', () => {
   const run = spawnSync(process.execPath, [`${__dirname}/browser.cjs`, 'checks.cjs'], { env: { PATH: process.env.PATH }, encoding: 'utf8' });
   assert.equal(run.status, 2);
   assert.doesNotMatch(run.stdout, /PASS/);
+});
+
+test('Chrome is sent to the throwaway servers, and refused every host that is not named', () => {
+  assert.equal(rules(hosts({ E2E_PASSWORD: 'x' })), 'MAP local.openedx.io:8000 127.0.0.1:8100,'
+    + 'MAP studio.local.openedx.io:8001 127.0.0.1:8101,MAP apps.local.openedx.io 127.0.0.1,MAP * ~NOTFOUND');
+  assert.throws(() => hosts({}), /E2E_PASSWORD/);
 });

@@ -9,6 +9,7 @@
 // The running site is never called: requests to its hosts go to :8100 and :8101, every other host gets an empty answer.
 // <checks.cjs> exports an async function; SKILL.md shows one. Exit code: 0 all passed, 1 a check failed or none ran,
 // 2 it could not start.
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -68,6 +69,51 @@ function playwright(env) {
   throw new Error('playwright was not found: ask the developer to install it, or set E2E_PLAYWRIGHT');
 }
 
+// Starts the Chrome to watch with macOS's own `open`, and a profile of its own: one that a script starts itself stays behind
+// the terminal. macOS may still keep it behind while the developer uses another app, so wait until they click it.
+async function openInFront(chromium, args) {
+  const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-chrome-'));
+  execFileSync('open', ['-na', 'Google Chrome', '--args', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+    '--no-first-run', '--no-default-browser-check', '--use-mock-keychain', '--disable-sync', '--disable-background-networking',
+    // As Playwright starts Chrome itself: a page goes on while another window covers it.
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+    '--disable-features=HttpsUpgrades,Translate,CalculateNativeWinOcclusion', ...args, 'about:blank']);
+  const portFile = path.join(profile, 'DevToolsActivePort');
+  const port = () => (fs.existsSync(portFile) ? fs.readFileSync(portFile, 'utf8').split('\n')[0] : '');
+  for (let i = 0; i < 100 && !port(); i += 1) await pause(200);
+  if (!port()) throw new Error('Chrome did not start within 20 seconds');
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port()}`, { slowMo: 350 });
+  const session = await browser.newBrowserCDPSession();
+  const { processInfo } = await session.send('SystemInfo.getProcessInfo');
+  const { id } = processInfo.find((p) => p.type === 'browser');
+  const ask = (...command) => execFileSync('lsappinfo', command, { encoding: 'utf8' }).trim();
+  let inFront = false;
+  for (let i = 0; i < 100 && !inFront; i += 1) {
+    await pause(300);
+    try { inFront = ask('info', '-only', 'pid', ask('front')).endsWith(`=${id}`); } catch { /* ask again */ }
+    if (i === 10 && !inFront) {
+      console.log('E2E window: behind others, waiting up to 30 seconds: click the new Chrome in the Dock');
+      const note = 'display notification "Click the new Chrome in the Dock to watch the checks" with title "End-to-end run"';
+      try { execFileSync('osascript', ['-e', note], { stdio: 'ignore' }); } catch { /* the line above says it too */ }
+    }
+  }
+  console.log(inFront ? 'E2E window: in front' : 'E2E window: still behind others, the run goes on');
+  const close = async () => {
+    await session.send('Browser.close').catch(() => {});
+    await pause(1000);
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  };
+  return { browser, close };
+}
+
+async function openChrome(env, show, args) {
+  const { chromium } = playwright(env);
+  if (show && process.platform === 'darwin') return openInFront(chromium, args);
+  const browser = await chromium.launch({ channel: 'chrome', headless: !show, slowMo: show ? 350 : 0, args });
+  return { browser, close: () => browser.close() };
+}
+
 async function main(env, checksFile) {
   const s = settings(env);
   if (!checksFile) throw new Error('usage: node browser.cjs <checks.cjs>');
@@ -76,9 +122,8 @@ async function main(env, checksFile) {
   const out = path.resolve(s.out || path.join(path.dirname(checksFile), 'e2e-screenshots'));
   fs.mkdirSync(out, { recursive: true });
 
-  const browser = await playwright(env).chromium.launch({ channel: 'chrome', headless: !s.show, slowMo: s.show ? 350 : 0,
-    // Chrome itself can reach no address at all: every answer comes from the handler below.
-    args: ['--host-resolver-rules=MAP * ~NOTFOUND'] });
+  // Chrome itself can reach no address at all: every answer comes from the handler below.
+  const { browser, close } = await openChrome(env, s.show, ['--host-resolver-rules=MAP * ~NOTFOUND']);
   const failedCalls = new Set();
   const notCalled = new Set();
   const pageErrors = new Set();
@@ -250,7 +295,7 @@ async function main(env, checksFile) {
     await Promise.all(started); // also the checks a ticket forgot to await
     if (s.show) await page.waitForTimeout(4000);
   } finally {
-    await browser.close();
+    await close();
     console.log('E2E calls refused or failed:', [...failedCalls].join(', ') || 'none');
     console.log('E2E errors in the page:', [...pageErrors].join(' | ') || 'none');
     console.log('E2E hosts not called:', [...notCalled].join(', ') || 'none');
@@ -268,7 +313,7 @@ async function main(env, checksFile) {
   return results.length > 0 && failed === 0 && runnerErrors.length === 0 && unexpected.length === 0 ? 0 : 1;
 }
 
-module.exports = { settings, destination, bundleFile, emptyUpload, playwright };
+module.exports = { SETTINGS, openChrome, settings, destination, bundleFile, emptyUpload, playwright };
 
 if (require.main === module) {
   main(process.env, process.argv[2]).then(
