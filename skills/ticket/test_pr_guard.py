@@ -92,6 +92,17 @@ class Guard(unittest.TestCase):
         r = self.run_hook("git push", self.worktree)
         self.assertEqual((r.returncode, r.stderr), (0, ""))
 
+    def test_a_pull_request_taken_over_is_pushed_only_to_its_own_branch(self):
+        """adopt.md: the worktree has a local branch of its own, and the task names the pull request's."""
+        subprocess.run(["git", "-C", self.worktree, "branch", "-m", "review/7"], check=True)
+        push = f"git -C {self.worktree} push origin HEAD"
+        self.assertEqual(self.run_hook(f"{push}:refs/heads/feat/1-x").returncode, 2)  # no results yet
+        self.save("verification.json", json.dumps(self.results))
+        r = self.run_hook(f"{push}:refs/heads/feat/1-x")
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        for wrong in (push, f"{push}:refs/heads/main", f"{push}:refs/heads/review/7", f"{push}:refs/heads/feat/1-x --force"):
+            self.assertEqual(self.run_hook(wrong).returncode, 2, wrong)
+
     def test_a_command_that_also_makes_a_commit_is_not_published(self):
         self.save("verification.json", json.dumps(self.results))
         for command in ("git commit --amend -m x && git push", "git pull --rebase origin main && git push", "git merge main && git push",

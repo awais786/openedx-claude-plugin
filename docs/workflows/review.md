@@ -42,8 +42,12 @@ Step 2 also reads what reviewers already asked for on the pull request, and step
 Blockers, majors and what the project's reviewers asked for are fixed. Minor findings are listed, not fixed. Nothing is posted without your yes.
 
 The review looks for the task folder whose `task.json` names this pull request, and resumes that ticket at Build, or at Plan when a fix changes
-the approach, a requirement or the risk. A pull request that `/openedx:ticket` did not make has no task folder: the review changes nothing there,
-and offers to post the findings.
+the approach, a requirement or the risk.
+**A pull request you opened by hand** has no task folder, so the review makes one first, as [`adopt.md`](../../skills/ticket/adopt.md) says: the
+requirements from its text, a short plan for the fixes, and a worktree of its own. Your checkout is not touched: `git pull` there afterwards. At high risk
+you approve the plan once. The checks and end to end cover the whole pull request.
+
+**Somebody else's pull request,** or one from a fork, is never changed: the review offers to post the findings.
 
 ## Why the built-in review alone
 
