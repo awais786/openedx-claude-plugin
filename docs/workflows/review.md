@@ -43,10 +43,10 @@ In a ticket, every finding is kept in `review.json`, also a rejected one with it
 
 Blockers, majors and what the project's reviewers asked for are fixed. Minor findings are listed, not fixed. Nothing is posted without your yes.
 
-The review looks for the task folder whose `task.json` names this pull request, and resumes that ticket at Build, or at Plan when a fix changes
-the approach, a requirement or the risk.
+The review looks for the task folder whose `task.json` names this pull request, and resumes that ticket at Build, at Research when a fix changes
+behaviour, or at Plan when it changes the approach, a requirement or the risk.
 **A pull request you opened by hand** has no task folder, so the review makes one first, as [`adopt.md`](../../skills/ticket/adopt.md) says: the
-requirements from its text, a short plan for the fixes, and a worktree of its own. Your checkout is not touched: `git pull` there afterwards. At high risk
+requirements from its text, research of the fixes unless they only touch text, docs or tests, a short plan, and a worktree of its own. Your checkout is not touched: `git pull` there afterwards. At high risk
 you approve the plan once. The checks and end to end cover the whole pull request.
 
 **Somebody else's pull request,** or one from a fork, is never changed: the review offers to post the findings.
