@@ -87,6 +87,31 @@ class Guard(unittest.TestCase):
         self.assertEqual(self.run_hook('git -C "$W" push', session="s1").returncode, 2)
         self.assertEqual(self.run_hook('git -C "$W" push', session="s2").returncode, 0)
 
+    def test_the_same_branch_name_in_another_repository_is_another_ticket(self):
+        """One issue with a pull request in two repositories: app-1 is not checked yet, site-1 is."""
+        site, folder = (os.path.join(self.workspace, *p) for p in ((".worktrees", "site-1"), (".tutor-agent", "local", "tasks", "site-1")))
+        os.makedirs(folder)
+        git = ["git", "-C", site, "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run(["git", "init", "-q", "-b", "feat/1-x", site], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "site"], check=True)
+        head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        task = {**self.task, "worktree": {"path": site, "branch": "feat/1-x", "base": head, "head": head}}
+        results = json.loads(json.dumps(self.results).replace(self.results["head"], head))
+        for name, text in (("task.json", json.dumps(task)), ("plan.md", PLAN), ("verification.json", json.dumps(results))):
+            with open(os.path.join(folder, name), "w") as f:
+                f.write(text)
+        r = self.run_hook(f"git -C {site} push origin feat/1-x")
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        # Still refused: the other ticket's own push, and commands that may reach it.
+        for command in (f"git -C {self.worktree} push origin feat/1-x", "git -C other push origin feat/1-x",
+                        f"git -C {site} push origin feat/1-x && git -C {self.worktree} push origin feat/1-x",
+                        f'git -C {site} push origin feat/1-x; git -C "$W" push origin feat/1-x',
+                        f"git -C {site} push origin feat/1-x; git -C `cat w` push origin feat/1-x",
+                        f"cd {site} && gh pr create --repo o/app --head feat/1-x"):
+            r = self.run_hook(command)
+            self.assertEqual(r.returncode, 2, command)
+            self.assertIn("app-1", r.stderr, command)
+
     def test_a_complete_ticket_is_published(self):
         self.save("verification.json", json.dumps(self.results))
         r = self.run_hook("git push", self.worktree)
