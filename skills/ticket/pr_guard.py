@@ -3,7 +3,8 @@
 changes the running site. Standard library only.
 
 In somebody else's project (check_task.foreign) the command must also be one of two exact forms, alone on its line: a push of the
-approved commit to the approved fork, or `gh pr create` into the approved repository.
+approved commit to the approved fork, or `gh pr create` into the approved repository. In the team's own, a push that answers review comments
+needs the developer's yes for that commit (feedback.py).
 
 A ticket's worktree is pushed only to the ticket's own branch. In a session that worked on a ticket which is not COMPLETED or
 CANCELLED, whatever its checks say, these are blocked everywhere: merging or approving a pull request, making it ready, or opening one that
@@ -35,6 +36,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_task  # noqa: E402
+import feedback  # noqa: E402
 
 TASKS = os.path.join(".tutor-agent", "local", "tasks", "*", "")
 GIT_OPTIONS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source"}
@@ -611,7 +613,8 @@ def _problems(folder, command, cwd):
             return form_problems(command, task)
         if makes_commits(command):
             return ["the same command also changes the commit, after this check: run the two apart"]
-        return push_problems(command, cwd, task["worktree"].get("branch"))
+        return push_problems(command, cwd, task["worktree"].get("branch")) + \
+            feedback.push_problems(folder, _git(task["worktree"]["path"], "rev-parse", "HEAD"))
     except Exception as error:  # pylint: disable=broad-except
         return [f"the check itself failed: {type(error).__name__}: {error}"]
 

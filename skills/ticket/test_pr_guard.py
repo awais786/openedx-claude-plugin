@@ -301,6 +301,34 @@ class Guard(unittest.TestCase):
                               (f"B=$(cat b); git -C {self.worktree} push origin HEAD:$B", 2)):
             self.assertEqual(self.run_hook(command, session="s1").returncode, code, command)
 
+    def test_a_push_that_answers_review_comments_needs_a_yes_for_the_commit(self):
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
+        push = f"git -C {self.worktree} push origin feat/1-x"
+        self.assertEqual(self.run_hook(push).returncode, 0)
+        item = {"decision": "later"}
+        self.save("feedback.json", json.dumps({"items": {"thread-1": item}}))
+        self.assertEqual(self.run_hook(push).returncode, 0)
+        item["decision"] = "fix"
+        self.save("feedback.json", json.dumps({"items": {"thread-1": item}}))
+        r = self.run_hook(push)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("push_approval", r.stderr)
+        for head, code in (("0" * 40, 2), (self.task["worktree"]["head"], 0)):
+            self.save("feedback.json", json.dumps({"items": {"thread-1": item}, "push_approval": {"head": head}}))
+            self.assertEqual(self.run_hook(push).returncode, code)
+
+    def test_the_commands_that_answer_a_reviewer(self):
+        """As the pr-feedback skill writes them: in the team's own repository only the developer's yes, by instruction, stands before them."""
+        with open(os.path.join(os.path.dirname(SCRIPT), os.pardir, "pr-feedback", "SKILL.md"), encoding="utf-8") as f:
+            block = f.read().split("each from a file:\n")[1].split("\n`thread` is")[0]
+        reply, resolve = ["gh api graphql" + part.split("    gh pr comment")[0] for part in block.split("    gh api graphql")[1:]]
+        self.save("task.json", json.dumps({**self.task, "state": "PR_READY"}))
+        for command in (reply, resolve):
+            r = self.run_hook(command, session="s1")
+            self.assertEqual(r.returncode, 0, r.stderr)
+        self.save("task.json", json.dumps({**self.task, "state": "PR_READY", "fork": True}))
+        self.assertEqual(self.run_hook(reply, session="s1").returncode, 2)
+
     def test_a_ticket_session_pushes_another_repository_but_not_its_main_branch(self):
         subprocess.run(["git", "init", "-q", "-b", "notes", self.other], check=True)
         for push, code in (("push -u origin HEAD", 0), ("push origin notes", 0), ("push origin HEAD:main", 2),
