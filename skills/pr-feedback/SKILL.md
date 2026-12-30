@@ -37,7 +37,8 @@ One ticket at a time. When several have comments waiting, say so and ask which o
   Otherwise say which stage it is in, and ask whether another session is still on it before you touch it.
 - **A commit the ticket does not know** is on the pull request: show who made it (`git -C <worktree> fetch origin <branch>`, then `git log`) and ask
   before going on.
-- Otherwise read `task.json`, `plan.md` and `verification.json` in the task folder, and the change itself,
+- Otherwise add this session to the ticket, so that the hook limits what it can post and push:
+  `python3 "${CLAUDE_SKILL_DIR}/../ticket/stage.py" <task folder> --session ${CLAUDE_SESSION_ID}`. Then read `task.json`, `plan.md` and `verification.json` in the task folder, and the change itself,
   `git -C <worktree> diff <worktree.base>..HEAD`. Do not research, plan or define anything again.
 
 ## 2. Check each comment
@@ -72,7 +73,8 @@ Save each class with the developer's decision, `fix`, `reply`, `none` or `later`
     JSON
 
 `none` and `reply` need a `reason`. A fix of a general comment needs `file`, the `path:line` it is about. A `suggestion` is saved as minor and
-the others as major; `severity` changes that. Each fix becomes a finding in `review.json`, so the ticket cannot be pushed while one is open.
+the others as major; `severity` changes that. A comment that was edited while it is being fixed waits again: save `fix` for what is new in it, or only
+its class when it asks for nothing more. To drop a fix, first settle its finding in `review.json`, then save the new decision. Each fix becomes a finding in `review.json`, so the ticket cannot be pushed while one is open.
 
 ## 4. Continue the ticket
 

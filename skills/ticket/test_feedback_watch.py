@@ -80,6 +80,14 @@ class Watch(unittest.TestCase):
         self.write(self.folder, "task.json", task)
         self.assertIn("1 general comment", self.watch(github)[1])
 
+    def test_an_edit_of_a_comment_that_is_being_fixed_is_told(self):
+        self.watch(answer(comments=[comment(1, "a")]))
+        with mock.patch.object(feedback, "contains", return_value=False):
+            self.assertEqual(feedback.save(self.folder, {"items": {"comment-1": {"class": "bug", "decision": "fix", "file": "app/x.py:3"}}}), [])
+            edited = answer(comments=[comment(1, "a and b")])
+            self.assertIn("1 general comment", self.watch(edited)[1])
+            self.assertEqual(self.watch(edited)[1], "")
+
     def test_a_merged_pull_request_is_told_once(self):
         self.assertIn("is MERGED", self.watch(answer(state="MERGED"))[1])
         self.assertEqual(self.watch(OSError("not asked again"))[1], "")

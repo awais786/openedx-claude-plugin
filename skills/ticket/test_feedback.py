@@ -15,6 +15,7 @@ import evidence  # noqa: E402
 import feedback  # noqa: E402
 
 HEAD, NEXT = "a" * 40, "b" * 40
+CONTAINS = getattr(feedback, "contains", None)
 
 
 def comment(number, body, who="reviewer", kind="User", **more):
@@ -37,6 +38,9 @@ class Feedback(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
+        same = mock.patch.object(feedback, "contains", side_effect=lambda path, commit, head: commit == head)  # these commits are not real
+        same.start()
+        self.addCleanup(same.stop)
         self.workspace = os.path.realpath(temp.name)
         self.folder = self.ticket("app-1", 7)
 
@@ -246,17 +250,17 @@ class Feedback(unittest.TestCase):
     # The yes before a push
 
     def test_a_push_needs_a_yes_for_that_commit_only_while_a_fix_is_open(self):
-        self.assertEqual(feedback.push_problems(self.folder, HEAD), [])  # no feedback at all
+        self.assertEqual(feedback.push_problems(self.folder, [HEAD]), [])  # no feedback at all
         self.sync(answer([thread("T1", comment(1, "a"))]))
-        self.assertEqual(feedback.push_problems(self.folder, HEAD), [])
+        self.assertEqual(feedback.push_problems(self.folder, [HEAD]), [])
         self.save({"thread-1": {"class": "bug", "decision": "fix"}})
-        self.assertIn("push_approval", feedback.push_problems(self.folder, NEXT)[0])
+        self.assertIn("push_approval", feedback.push_problems(self.folder, [NEXT])[0])
         self.save({}, push_approval={"head": NEXT, "at": "now"})
-        self.assertEqual(feedback.push_problems(self.folder, NEXT), [])
-        self.assertTrue(feedback.push_problems(self.folder, "c" * 40))
+        self.assertEqual(feedback.push_problems(self.folder, [NEXT]), [])
+        self.assertTrue(feedback.push_problems(self.folder, ["c" * 40]))
         evidence.save_review(self.folder, {"findings": [{"id": "F-01", "disposition": "fixed", "commit": NEXT}]})
         self.sync(answer([thread("T1", comment(1, "a"))], head=NEXT))
-        self.assertEqual(feedback.push_problems(self.folder, "c" * 40), [])
+        self.assertEqual(feedback.push_problems(self.folder, ["c" * 40]), [])
 
     def test_a_look_before_the_fix_is_made_does_not_close_it(self):
         """The pull request is still at the commit that the ticket knows, so nothing was pushed."""
@@ -264,7 +268,7 @@ class Feedback(unittest.TestCase):
         self.sync(github)
         self.save({"thread-1": {"class": "bug", "decision": "fix"}})
         self.assertIn("to fix (F-01)", self.sync(github))
-        self.assertTrue(feedback.push_problems(self.folder, NEXT))
+        self.assertTrue(feedback.push_problems(self.folder, [NEXT]))
 
     def test_a_push_by_the_developer_also_closes_the_fix(self):
         self.sync(answer([thread("T1", comment(1, "a"))]))
@@ -274,10 +278,78 @@ class Feedback(unittest.TestCase):
         self.write(self.folder, "task.json", {**task, "worktree": {**task["worktree"], "head": NEXT}})
         self.assertIn("fixed, not answered", self.sync(answer([thread("T1", comment(1, "a"))], head=NEXT)))
 
-    def test_an_edit_of_a_comment_that_is_being_fixed_keeps_its_finding(self):
+    def settle(self, name, disposition="fixed", **more):
+        self.assertEqual(evidence.save_review(self.folder, {"findings": [{"id": name, "disposition": disposition, **more}]}), [])
+
+    def test_an_edit_during_the_fix_waits_with_its_new_text_and_the_push_still_needs_a_yes(self):
+        edited = answer([thread("T1", comment(1, "fix a and b"))])
+        self.sync(answer([thread("T1", comment(1, "fix a"))]))
+        self.save({"thread-1": {"class": "bug", "decision": "fix"}})
+        out = self.sync(edited)
+        for text in ("1 waiting", "fix a and b", "being fixed as F-01"):
+            self.assertIn(text, out)
+        self.assertTrue(feedback.push_problems(self.folder, [NEXT]))
+        self.save({"thread-1": {"class": "bug"}})  # the edit asks for nothing more
+        self.assertIn("to fix (F-01)", self.sync(edited))
+        self.sync(answer([thread("T1", comment(1, "fix a, b and c"))]))
+        self.save({"thread-1": {"decision": "fix"}})
+        self.assertEqual([one["finding"] for one in self.read(name="review.json")["findings"]], ["fix a", "fix a, b and c"])
+
+    def test_a_second_round_needs_its_own_yes(self):
+        """The approval of the first round is for the commit that the pull request is still at."""
+        first, second = thread("T1", comment(1, "a")), thread("T2", comment(2, "b"))
+        self.sync(answer([first]))
+        self.save({"thread-1": {"class": "bug", "decision": "fix"}})
+        self.save({}, push_approval={"head": HEAD, "at": "now"})
+        self.settle("F-01", commit=HEAD)
+        self.sync(answer([first, second]))
+        self.assertNotIn("push_approval", self.read())
+        self.save({"thread-2": {"class": "bug", "decision": "fix"}})
+        self.settle("F-02", commit=NEXT)
+        self.assertIn("fixed, not pushed", self.sync(answer([first, second])))
+        self.assertTrue(feedback.push_problems(self.folder, [NEXT]))
+
+    def test_a_fix_that_was_rejected_needs_no_push(self):
+        github = answer([thread("T1", comment(1, "a"))])
+        self.sync(github)
+        self.save({"thread-1": {"class": "suggestion", "decision": "fix"}})
+        self.settle("F-01", "left", reason="not worth it now")
+        self.assertIn("left, not answered", self.sync(github))
+
+    def test_a_decision_to_fix_is_not_a_review_of_the_commit(self):
         self.sync(answer([thread("T1", comment(1, "a"))]))
         self.save({"thread-1": {"class": "bug", "decision": "fix"}})
-        self.assertIn("to fix (F-01), edited since", self.sync(answer([thread("T1", comment(1, "a and b"))])))
+        self.assertEqual(self.read(name="review.json")["reviews"], [])
+
+    def test_a_fix_is_not_dropped_while_its_finding_is_open(self):
+        self.sync(answer([thread("T1", comment(1, "a"))]))
+        self.save({"thread-1": {"class": "suggestion", "decision": "fix"}})
+        self.assertIn("F-01 is open", self.save({"thread-1": {"decision": "later"}}, code=1))
+        self.assertEqual(self.read()["items"]["thread-1"]["decision"], "fix")
+        self.settle("F-01", "left", reason="the developer waits with it")
+        self.save({"thread-1": {"decision": "later"}})
+
+    def test_a_pushed_fix_can_be_chosen_again(self):
+        github = answer([thread("T1", comment(1, "a"))])
+        self.sync(github)
+        self.save({"thread-1": {"class": "bug", "decision": "fix"}})
+        self.settle("F-01", commit=HEAD)
+        self.sync(github)
+        self.save({"thread-1": {"decision": "fix"}})
+        self.assertIn("to fix (F-02)", self.sync(github))
+
+    def test_the_commit_is_looked_for_in_the_pull_request(self):
+        path = os.path.join(self.workspace, "repo")
+        git = ["git", "-C", path, "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run(["git", "init", "-q", path], check=True)
+        commits = []
+        for text in "ab":
+            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", text], check=True)
+            commits.append(subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip())
+        self.assertTrue(CONTAINS(path, commits[0][:9], commits[1]))
+        self.assertFalse(CONTAINS(path, commits[1], commits[0]))
+        self.assertFalse(CONTAINS(path, commits[0], "c" * 40))
+        self.assertFalse(CONTAINS(path, None, commits[0]))
 
     def test_a_broken_file_is_never_written_over(self):
         with open(os.path.join(self.folder, "feedback.json"), "w", encoding="utf-8") as f:
@@ -285,7 +357,7 @@ class Feedback(unittest.TestCase):
         code, out = self.run_it("sync", self.workspace, github=answer())
         self.assertEqual(code, 1)
         self.assertIn("feedback.json", out)
-        self.assertTrue(feedback.push_problems(self.folder, HEAD))
+        self.assertTrue(feedback.push_problems(self.folder, [HEAD]))
 
     def test_gh_is_asked_once_with_the_pull_request(self):
         done = subprocess.CompletedProcess([], 0, json.dumps({"data": answer()}), "")

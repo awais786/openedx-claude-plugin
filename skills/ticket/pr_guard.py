@@ -546,20 +546,34 @@ def _folder(start, path):
     return path if os.path.isdir(path) else None
 
 
-def _targets(place, words, switches):
-    """The branches a push writes to. None among them stands for one that cannot be told."""
+def _named(words):
+    """The words of a push that are not options: the remote, then the refs."""
     named, i = [], 0
     while i < len(words):
         if not words[i].startswith("-"):
             named.append(words[i])
         i += 2 if words[i] in PUSH_OPTIONS_WITH_VALUE else 1
+    return named
+
+
+def _targets(place, words, switches):
+    """The branches a push writes to. None among them stands for one that cannot be told."""
     # With --repo, Git still takes the first word as the remote.
-    refs = [ref.lstrip("+").split(":")[-1] for ref in named[1:]]
+    refs = [ref.lstrip("+").split(":")[-1] for ref in _named(words)[1:]]
     current = not switches and place and _git(place, "symbolic-ref", "--short", "--quiet", "HEAD") or None
     if not refs:
         upstream = not switches and place and _git(place, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{push}")
         return [upstream.split("/", 1)[-1] if upstream else current]
     return [current if ref in ("HEAD", "@") else None if "$" in ref or "`" in ref else re.sub(r"^refs/heads/", "", ref) for ref in refs]
+
+
+def _commits(command, cwd):
+    """The commits that the pushes in this command send; an empty text for one that cannot be told."""
+    out = []
+    for place, words in _pushes(command, cwd):
+        refs = [ref.lstrip("+").split(":")[0] for ref in _named(words)[1:]] or ["HEAD"]
+        out += [_git(place, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") if place and ref else "" for ref in refs]
+    return out or [""]  # `gh api` can write the branch too
 
 
 def push_problems(command, cwd, branch=None):
@@ -614,7 +628,7 @@ def _problems(folder, command, cwd):
         if makes_commits(command):
             return ["the same command also changes the commit, after this check: run the two apart"]
         return push_problems(command, cwd, task["worktree"].get("branch")) + \
-            feedback.push_problems(folder, _git(task["worktree"]["path"], "rev-parse", "HEAD"))
+            feedback.push_problems(folder, _commits(command, cwd))
     except Exception as error:  # pylint: disable=broad-except
         return [f"the check itself failed: {type(error).__name__}: {error}"]
 
