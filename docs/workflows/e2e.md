@@ -40,7 +40,7 @@ LMS and Studio from the worktree, next to your site, and leaves your site's code
 
 - **Studio's pages:** opened in Chrome by `skills/e2e/site.cjs`, at your site's addresses but connected to the throwaway
   servers. The MFEs' files come from your site's MFE server, which must be running. Without Chrome or the `playwright`
-  package, the function the view calls runs instead, with the same events. The report says which steps ran which way.
+  package the checks cannot run, and end to end is `BLOCKED`.
 - **The platform's own JavaScript and Sass:** a platform change is checked through Python and the APIs. Its built files would
   need a build in the throwaway servers, which this does not do.
 - **MFEs:** your site's MFEs talk to your running site. A changed MFE is built from the change and opened in Chrome by

@@ -102,7 +102,7 @@ It never merges, deploys, force-pushes, or touches the running site or your own 
 | `runs/` | Each recorded run: its command, exit code, commit, the files it ran on, and its whole log |
 | `review.json` | Every review finding, and whether it was fixed, rejected or left, with the reason |
 | `ask.md`, `e2e.md` | The ticket comment and the end-to-end report |
-| `e2e-run.log`, `e2e-checks.cjs` | The end-to-end commands and their output, and the browser checks when an MFE changed |
+| `e2e-run.log`, `e2e-checks.cjs` | The end-to-end output, and the checks that ran in Chrome |
 | `corrections.md` | One line for each mistake: what was wrong, what was right, and the cause. `plugin:` marks a problem with the plugin itself |
 | `map.md`, `lesson.md` | The installation map, and the lesson or correction, until you say yes or no to saving them |
 | `pr.md` | The pull request's text, when it needs your yes |
@@ -146,7 +146,7 @@ evidence in the PR.
 
 It also blocks what a run must never do. A ticket's worktree is pushed only to the ticket's own branch, never by force. And from the first
 stage until the ticket is `COMPLETED` or `CANCELLED`, the session that runs it cannot merge or approve, make a pull request ready, open one
-that is not a draft, push to a main branch or by force, empty a database, or change the running site: `tutor ... launch`, `stop`, `restart` or `do`, `tutor config save`, `docker stop`, `migrate` and the like. The throwaway
+that is not a draft, push to a main branch or by force, empty a database with `flush`, `sqlflush` or `reset_db`, or change the running site: `tutor ... launch`, `stop`, `restart` or `do`, `tutor config save`, `docker stop`, `migrate` and the like. The throwaway
 `e2e-` servers, and a Tutor root in a temporary folder, are left alone. When such a command is needed, run it in a terminal of your own.
 On somebody else's project a comment is posted only when you approved its exact text. A session that resumes a ticket is limited from its first step.
 When the hook itself fails, it blocks: without `python3`, no Bash command or edit runs (Claude Code 2.1.295 or later).
