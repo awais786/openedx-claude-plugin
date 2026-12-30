@@ -567,10 +567,12 @@ def _targets(place, words, switches):
     return [current if ref in ("HEAD", "@") else None if "$" in ref or "`" in ref else re.sub(r"^refs/heads/", "", ref) for ref in refs]
 
 
-def _commits(command, cwd):
-    """The commits that the pushes in this command send; an empty text for one that cannot be told."""
-    out = []
+def _commits(command, cwd, worktree):
+    """The commits that this command pushes from the worktree's repository; an empty text for one that cannot be told."""
+    out, ours = [], _git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
     for place, words in _pushes(command, cwd):
+        if place and _git(place, "rev-parse", "--path-format=absolute", "--git-common-dir") != ours:
+            continue  # another repository, perhaps with a ticket of its own
         refs = [ref.lstrip("+").split(":")[0] for ref in _named(words)[1:]] or ["HEAD"]
         out += [_git(place, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") if place and ref else "" for ref in refs]
     return out
@@ -627,7 +629,8 @@ def _problems(folder, command, cwd):
             return form_problems(command, task)
         if makes_commits(command):
             return ["the same command also changes the commit, after this check: run the two apart"]
-        commits, checked = _commits(command, cwd), _git(task["worktree"]["path"], "rev-parse", "HEAD")
+        worktree = task["worktree"]["path"]
+        commits, checked = _commits(command, cwd, worktree), _git(worktree, "rev-parse", "HEAD")
         out = push_problems(command, cwd, task["worktree"].get("branch")) + feedback.push_problems(folder, commits or [""])  # `gh api` can write it too
         out += [f"it sends {commit[:12] or 'a commit that cannot be told'}, not the commit that was checked, {checked[:12]}: push HEAD of the worktree, "
                 "with its folder and the branch written out" for commit in commits if commit != checked]
@@ -694,12 +697,12 @@ def judge(data):
     if not publishes(command):
         return 0
     folders, unreadable = tickets(command, cwd, session)
-    for folder in folders:
-        found = _problems(folder, command, cwd)
-        if found:
-            print(f"Not published: the checks of {folder} are not complete.", *found,
-                  "Finish them, or ask the developer. Do not publish another way.", sep="\n", file=sys.stderr)
-            return 2
+    stopped = {folder: found for folder, found in ((folder, _problems(folder, command, cwd)) for folder in folders) if found}
+    for folder, found in stopped.items():
+        print(f"Not published: the checks of {folder} are not complete.", *found,
+              "Finish them, or ask the developer. Do not publish another way.", sep="\n", file=sys.stderr)
+    if stopped:
+        return 2
     if unreadable:
         print("Not published: this is a ticket's worktree, but its task.json is missing, broken or has no worktree in it:",
               *unreadable, "Show it to the developer. Do not publish another way.", sep="\n", file=sys.stderr)

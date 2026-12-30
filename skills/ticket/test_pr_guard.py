@@ -102,6 +102,11 @@ class Guard(unittest.TestCase):
                 f.write(json.dumps(text()) if text else PLAN)
         r = self.run_hook(f"git -C {site} push origin feat/1-x")
         self.assertEqual((r.returncode, r.stderr), (0, ""))
+        # Both, when both are checked: each has its own commit.
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
+        r = self.run_hook(f"git -C {site} push origin feat/1-x && git -C {self.worktree} push origin feat/1-x")
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        os.remove(os.path.join(self.folder, "verification.json"))
         # Still refused: the other ticket's own push, and commands that may reach it.
         for command in (f"git -C {self.worktree} push origin feat/1-x", "git -C other push origin feat/1-x",
                         f"git -C {site} push origin feat/1-x && git -C {self.worktree} push origin feat/1-x",
