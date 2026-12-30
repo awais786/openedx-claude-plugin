@@ -17,7 +17,8 @@ Such a session edits the files of a repository only in a worktree: the checkouts
 CLAUDE.md and files outside every repository are left alone. Only the edit tools are seen, not a Bash command that writes a file.
 
 It reads the hook's JSON (cwd, session_id, tool_input.command or file_path) on standard input. Exit 2 blocks the command and shows the
-reason to Claude; exit 0 leaves it to the normal permission prompts. Other commands, and sessions without a ticket, are left alone.
+reason to Claude; exit 0 leaves it to the normal permission prompts. Other commands, and sessions without a ticket, are left alone,
+except that no session edits what only the scripts write in a task folder (RECORD).
 When this check itself fails, the command is blocked too, and hooks.json has `onFailure` for when it cannot start or takes too long.
 
 It stops a forgotten or skipped check, not someone who wants past it: a command inside a script or a saved Git alias, a tool other
@@ -40,6 +41,8 @@ import check_task  # noqa: E402
 import feedback  # noqa: E402
 
 TASKS = os.path.join(".tutor-agent", "local", "tasks", "*", "")
+# macOS and Windows open TASK.JSON as task.json.
+RECORD = re.compile(r"/\.tutor-agent/local/tasks/[^/]+/(?:(?:task|review|feedback)\.json$|runs/)", re.I)
 GIT_OPTIONS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source"}
 SHELLS = {"sh", "bash", "zsh", "dash", "eval"}
 MAKES_COMMITS = {"commit", "merge", "rebase", "pull", "cherry-pick", "revert", "am", "reset", "commit-tree", "update-ref",
@@ -663,6 +666,12 @@ def _inside(path, folder):
     return path == folder or path.startswith(folder + os.sep)
 
 
+def edits_a_record(path, cwd):
+    """Is this a file of a ticket that only the scripts write? Not verification.json: Claude writes that, and check_task.py compares it with the runs."""
+    path = os.path.abspath(os.path.join(cwd, os.path.expanduser(path)))
+    return any(RECORD.search(one.replace(os.sep, "/")) for one in (path, os.path.realpath(path)))
+
+
 def edits_a_checkout(path, cwd, tasks):
     """Is this a repository's file outside the worktrees, in the workspace of one of these tickets or in the ticket's own repository?"""
     path = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
@@ -688,6 +697,11 @@ def judge(data):
     given, cwd, session = data["tool_input"], data["cwd"], data.get("session_id")
     if "command" not in given:
         path = given["file_path"] if "file_path" in given else given["notebook_path"]
+        if edits_a_record(path, cwd):
+            print(f"Not edited: {path} is what the ticket's checks and approvals rest on, and only the plugin's scripts write it: save_task.py and stage.py for",
+                  "task.json, `evidence.py review` for review.json, feedback.py for feedback.json, and `evidence.py run` or `attach` for runs/.",
+                  "Do not write it another way. If the file is damaged, show it to the developer.", sep="\n", file=sys.stderr)
+            return 2
         if edits_a_checkout(path, cwd, running(cwd, session)):
             print(f"Not edited: {path} is outside the ticket's worktree, in a checkout that the running site may use. Edit the same file in the worktree.",
                   "Before there is a worktree, no code is written. Do not write it another way; if this file has to change, ask the developer.",
