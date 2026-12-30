@@ -9,10 +9,16 @@ included, replaces the old value. With --add, lists are added to instead, withou
 approvals, waivers). Exit 1, with the reason and the file untouched, when the result would not be a valid task file.
 """
 
+import contextlib
 import json
 import os
 import sys
 import tempfile
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_task  # noqa: E402
@@ -32,10 +38,30 @@ def merge(old, new, add=False):
     return new
 
 
+@contextlib.contextmanager
+def _alone(folder):
+    """One writer at a time, or the later one drops what the other just saved. It locks the folder itself, so no lock file is left."""
+    if not fcntl:
+        yield
+        return
+    handle = os.open(folder, os.O_RDONLY)
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(handle)
+
+
 def save(folder, change, add=False):
     """The reasons it was not saved; an empty list means it was."""
     if not isinstance(change, dict):
         return ["standard input: not a JSON object"]
+    os.makedirs(folder, exist_ok=True)
+    with _alone(folder):
+        return _save(folder, change, add)
+
+
+def _save(folder, change, add):
     path = os.path.join(folder, "task.json")
     task = {}
     if os.path.exists(path):
@@ -50,7 +76,6 @@ def save(folder, change, add=False):
     seen = [risk for risk in (before.get("highest_risk"), before.get("risk"), task.get("risk")) if risk in check_task.RISK_ORDER]
     if seen:
         task["highest_risk"] = max(seen, key=check_task.RISK_ORDER.index)
-    os.makedirs(folder, exist_ok=True)
     handle, temp = tempfile.mkstemp(dir=folder, prefix=".task-", suffix=".tmp")
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as f:
