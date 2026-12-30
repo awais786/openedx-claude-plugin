@@ -68,6 +68,7 @@ The first run maps your installation and offers, at the end, to save the map in 
 It continues where it stopped, and posts no answer without your yes.
 
 **When reviewers comment,** run `/openedx:pr-feedback`. It checks each comment, asks what you want to fix, and continues the same ticket from there.
+With `/openedx:pr-feedback watch` it notices new comments by itself, while Claude Code is open.
 
 ## How it works
 
@@ -119,7 +120,7 @@ What counts as high risk, and how to leave it running: [the ticket workflow](doc
 | No push or pull request from a ticket's worktree after a failed check, or with a missing one that you did not waive | A hook, on `git push`, `gh pr create` and `gh api` |
 | In a repository you cannot push to, only the approved commit is pushed, to your fork | The same hook |
 | No code before a plan that needs your approval has it | `check_task.py`, which the instructions run |
-| A ticket's branch is the only one its worktree is pushed to, never by force | The same hook |
+| A ticket's branch is the only one its worktree is pushed to, never by force, and only with the commit that was checked | The same hook |
 | While a session works on a ticket: no merge or approval, only draft pull requests, no push to a main branch or by force, no `flush`, `sqlflush` or `reset_db`, no Tutor, Docker or `migrate` command that changes your running site | The same hook |
 | While a session works on a ticket: files of a repository are edited only in a worktree, not in the checkouts your site runs | The same hook, on Claude's edit tools |
 | When a push fixes review comments, only the commit you approved is pushed | The same hook |
@@ -182,7 +183,7 @@ Research and tests run in agents on Sonnet. Plans and code are written in your o
 | `/openedx:issues <owner>/<repo>` | Recommends up to three free issues of an Open edX repository | No |
 | [`/openedx:research <question>`](docs/workflows/research.md) | Answers a question about the code, with `path:line` references | No |
 | [`/openedx:review <PR link>`](docs/workflows/review.md) | Runs Claude Code's `/code-review` at high, and checks the plugin's guidelines | Yes: on a pull request that `/openedx:ticket` made, or that you opened yourself, it fixes what it finds, tests it end to end and pushes to the same pull request. It asks before a push with a fix that a reviewer asked for. Say "only review" for no changes. Posts only the findings you pick |
-| [`/openedx:pr-feedback`](docs/workflows/pr-feedback.md) | Fetches the review comments on your tickets' pull requests, checks each one and asks you. `status` shows where each stands | Only after your yes: it continues the ticket, and asks again before it pushes, answers or resolves |
+| [`/openedx:pr-feedback`](docs/workflows/pr-feedback.md) | Fetches the review comments on your tickets' pull requests, checks each one and asks you. `status` shows where each stands, `watch` and `stop` turn on and off that it looks by itself | Only after your yes: it continues the ticket, and asks again before it pushes, answers or resolves |
 | [`/openedx:e2e <worktree>`](docs/workflows/e2e.md) | Checks a change on a throwaway LMS and Studio | Test data in your dev database. It is kept, until you ask to delete it |
 | [`/openedx:dashboard`](docs/workflows/dashboard.md) | A local page of this workspace's sessions and agents | No |
 

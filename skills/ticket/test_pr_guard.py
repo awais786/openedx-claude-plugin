@@ -102,6 +102,11 @@ class Guard(unittest.TestCase):
                 f.write(json.dumps(text()) if text else PLAN)
         r = self.run_hook(f"git -C {site} push origin feat/1-x")
         self.assertEqual((r.returncode, r.stderr), (0, ""))
+        # Both, when both are checked: each has its own commit.
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
+        r = self.run_hook(f"git -C {site} push origin feat/1-x && git -C {self.worktree} push origin feat/1-x")
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        os.remove(os.path.join(self.folder, "verification.json"))
         # Still refused: the other ticket's own push, and commands that may reach it.
         for command in (f"git -C {self.worktree} push origin feat/1-x", "git -C other push origin feat/1-x",
                         f"git -C {site} push origin feat/1-x && git -C {self.worktree} push origin feat/1-x",
@@ -305,6 +310,19 @@ class Guard(unittest.TestCase):
                               (f"B=feat/1-x; B=main; git -C {self.worktree} push origin HEAD:$B", 2),
                               (f"B=$(cat b); git -C {self.worktree} push origin HEAD:$B", 2)):
             self.assertEqual(self.run_hook(command, session="s1").returncode, code, command)
+
+    def test_only_the_commit_that_was_checked_is_pushed(self):
+        """The checks are for the worktree's HEAD, and a push can name another commit."""
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
+        base, head = self.task["worktree"]["base"], self.task["worktree"]["head"]
+        for source, code in (("HEAD:", 0), (f"{head}:", 0), ("", 0), (f"{base}:", 2), ("HEAD~1:", 2), ("nothing:", 2)):
+            for session in ("s1", "s2"):
+                r = self.run_hook(f"git -C {self.worktree} push origin {source}feat/1-x", session=session)
+                self.assertEqual(r.returncode, code, source + r.stderr)
+        self.assertIn("not the commit that was checked", r.stderr)
+        for command, code in ((f"cd {self.worktree} && gh api -X PATCH repos/o/r/git/refs/heads/feat/1-x -f sha={base}", 2),
+                              (f"cd {self.worktree} && gh pr create --draft --head feat/1-x", 0), (f"cd {self.worktree} && git push", 0)):
+            self.assertEqual(self.run_hook(command).returncode, code, command)
 
     def test_a_push_that_answers_review_comments_needs_a_yes_for_the_commit(self):
         self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
