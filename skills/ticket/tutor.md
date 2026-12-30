@@ -64,5 +64,5 @@ migration in a ticket that is not high risk.
 ## End to end
 
 Run the `openedx:e2e` skill with the worktree and the task folder. It checks the requirements on a throwaway LMS and Studio and
-deletes its test data. It is `BLOCKED` when the servers cannot start or the change needs a migration: they share the dev
+keeps its test data, in an organization of its own. It is `BLOCKED` when the servers cannot start or the change needs a migration: they share the dev
 database, which is never migrated.

@@ -28,4 +28,5 @@ jobs:
       - run: python3 -m unittest
         working-directory: skills/ticket
       - run: python3 skills/dashboard/test_serve.py
+      - run: python3 skills/e2e/test_run.py
       - run: node --test skills/e2e/test_browser.cjs

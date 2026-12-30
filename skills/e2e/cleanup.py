@@ -1,12 +1,15 @@
-"""Run in the Django shell of Studio, then of the LMS: delete what an e2e run made, then count what is left.
+"""Run in the Django shell of Studio, then of the LMS: delete what one e2e run made, then count what is left.
+
+Only when the developer asks (run.py --delete <run>): a run keeps its data.
 
 Both, in that order: some tables that point at libraries and users are known only to Studio, others only to the LMS.
 
-Deletes only the org "E2E", its courses and libraries and the rows that point at them, and users whose username
-starts with "e2e-" and whose email ends with "@example.com". Prints "DELETED ...", "FAILED ..." for any step that did
+Deletes only what the run in E2E_RUN made: its org E2E<run>, the courses, their files, the libraries and the rows that
+point at them, and its users e2e-<name>-<run>. Another run's data is never touched. Prints "DELETED ...", "FAILED ..." for any step that did
 not work, and "LEFT ..." with the counts afterwards: all of them must be 0.
 """
 
+import os
 from functools import partial
 
 from common.djangoapps.course_action_state.models import CourseRerunState
@@ -22,9 +25,12 @@ from openedx.core.djangoapps.content.course_overviews.models import CourseOvervi
 from openedx.core.djangoapps.content_libraries.api import delete_library
 from openedx.core.djangoapps.content_libraries.models import ContentLibrary
 from organizations.models import Organization, OrganizationCourse
+from xmodule.contentstore.django import contentstore
 from xmodule.modulestore.django import modulestore
 
-org = "E2E"
+run = os.environ["E2E_RUN"]
+assert len(run) == 10 and run.isdigit(), "not a test run"
+org = f"E2E{run}"
 store = modulestore()
 studio = settings.ROOT_URLCONF.startswith("cms.")
 GRADES = (PersistentCourseGrade, PersistentSubsectionGrade, VisibleBlocks)
@@ -41,7 +47,7 @@ milestones = Milestone.objects.filter(
 )
 course_milestones = CourseMilestone.objects.filter(Q(course_id__startswith=prefix) | Q(milestone__in=milestones))
 content_milestones = CourseContentMilestone.objects.filter(Q(course_id__startswith=prefix) | Q(milestone__in=milestones))
-users = get_user_model().objects.filter(username__startswith="e2e-", email__endswith="@example.com")
+users = get_user_model().objects.filter(username__startswith="e2e-", username__endswith=f"-{run}", email__endswith="@example.com")
 
 
 # MySQL compares names without regard to case, so a filter on "E2E" also finds a real "e2e". These compare exactly.
@@ -66,6 +72,12 @@ def course_ids(model):
     return [key for key in model.objects.values_list("course_id", flat=True).distinct() if key and key.org == org]
 
 
+def files():
+    """The course images and other uploads: deleting a course leaves them."""
+    query = {"$or": [{"_id": {"$regex": f"^asset-v1:{org}[+]"}}, {"_id.org": org}, {"content_son.org": org}]}
+    return [file["_id"] for file in contentstore().fs_files.find(query, {"_id": 1})]
+
+
 def step(name, action):
     try:
         print("DELETED", name, action())
@@ -87,6 +99,7 @@ if studio:
     step("course creators' organization", lambda: creator_orgs.filter(organization_id__in=organizations()).delete()[0])
     print("LEFT in Studio: libraries", len(libraries()) + len(old_libraries()))
 else:
+    step("files", lambda: len([contentstore().fs.delete(key) for key in files()]))
     step("learners' milestones", lambda: UserMilestone.objects.filter(milestone__in=milestones).delete()[0])
     step("course milestones", lambda: course_milestones.delete()[0])
     step("content milestones", lambda: content_milestones.delete()[0])
@@ -127,6 +140,8 @@ else:
         milestones.count() + course_milestones.count() + content_milestones.count(),
         "organizations",
         len(organizations()),
+        "files",
+        len(files()),
         "users",
-        get_user_model().objects.filter(username__startswith="e2e-").count(),
+        users.count(),
     )
