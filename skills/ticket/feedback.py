@@ -170,7 +170,9 @@ def _open_fix(one):
 
 
 def _findings(folder):
-    return {one["id"]: one for one in evidence.load_review(folder)["findings"]}
+    """The findings by id. A duplicate stands for the one that stays, so its comment waits for that fix."""
+    found = {one["id"]: one for one in evidence.load_review(folder)["findings"]}
+    return {name: found[one["duplicate_of"]] if one["disposition"] == "duplicate" else one for name, one in found.items()}
 
 
 def sync(folder, task):
@@ -187,7 +189,7 @@ def sync(folder, task):
         for one in saved["items"].values():
             finding = findings.get(one.get("finding"), {})
             # Its own commit is on the pull request, whoever pushed it. One that was settled without a commit has nothing to push.
-            if _open_fix(one) and finding.get("disposition", "open") != "open" and (
+            if _open_fix(one) and finding.get("disposition", "open") not in evidence.UNSETTLED and (
                     not finding.get("commit") or contains(path, finding["commit"], saved["head"])):
                 one["pushed"] = saved["head"]
         if not any(_open_fix(one) for one in saved["items"].values()):
@@ -217,8 +219,8 @@ def save(folder, change):
             was, finding = dict(one), findings.get(one.get("finding"), {}).get("disposition")
             one.update({name: given[name] for name in GIVEN & set(given)})
             one.pop("edited", None)  # the developer decided with the new text
-            if was.get("decision") == "fix" and one.get("decision") != "fix" and finding == "open":
-                wrong.append(f"{key}: {one['finding']} is open. First say in review.json why it is not fixed (evidence.py review: rejected or left; a major one that "
+            if was.get("decision") == "fix" and one.get("decision") != "fix" and finding in evidence.UNSETTLED:
+                wrong.append(f"{key}: {one['finding']} is {finding}. First say in review.json why it is not fixed (evidence.py review: rejected or left; a major one that "
                              "is left needs the developer's waiver), then change the decision")
             if one.get("class") not in CLASSES:
                 wrong.append(f"{key}: class is one of {', '.join(CLASSES)}")
@@ -259,7 +261,7 @@ def state(one, findings):
     """Where this comment is, in words. "waiting" is for the developer."""
     decision, fixed = one.get("decision"), findings.get(one.get("finding"), {}).get("disposition")
     if _open_fix(one):
-        return "waiting" if one.get("edited") else f"to fix ({one.get('finding')})" if fixed in (None, "open") else f"{fixed}, not pushed"
+        return "waiting" if one.get("edited") else f"to fix ({one.get('finding')})" if fixed in (None, *evidence.UNSETTLED) else f"{fixed}, not pushed"
     if one.get("resolved"):
         return "resolved"
     if one.get("answered") or one.get("replied"):

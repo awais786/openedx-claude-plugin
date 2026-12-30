@@ -35,13 +35,21 @@ change needs no run.
     {"head": "<commit reviewed>", "findings": [{"source": "code review", "file": "<path:line, or PR text>", "severity": "blocker | major | minor", "finding": "..."}]}
     JSON
 
-What became of them goes in a call of its own, without `head`: `head` says that a review of that commit was done.
+What became of them goes in a call of its own, without `head`: `head` says that a review of that commit was done. First, for each one you checked
+against the code, `accepted`, `rejected` or `duplicate`; then, when it is done, `fixed`:
 
-    {"findings": [{"id": "F-01", "disposition": "fixed", "commit": "<commit>"},
+    {"findings": [{"id": "F-01", "disposition": "accepted"},
+                  {"id": "F-03", "disposition": "duplicate", "duplicate_of": "F-01"},
                   {"id": "F-02", "disposition": "rejected", "reason": "<why it does not hold>", "evidence": "<path:line that shows it>"}]}
+    {"findings": [{"id": "F-01", "disposition": "fixed", "commit": "<commit>", "test": "<path in the repository>::<Class>::<name>"}]}
 
 One about the pull request's text is `fixed` with a `reason`. When code in another repository shows that a finding does not hold, give its full path.
+`no_test` with the reason stands in for `test` when no test can show it.
 `left` is for a minor one that you do not fix, with the reason. A blocker or major that is left needs the developer's waiver for its id.
+
+**Where they are:** `evidence.py findings <task folder>` says for each one OPEN, ACCEPTED, REJECTED, DUPLICATE, DEFERRED (`left`), FIXED or VERIFIED, and
+what is missing. It ends with COMPLETE only when all are settled. You never save VERIFIED: a fix has it when its test passed in the last run on the
+final commit that lists it. Read it first in a later session, too: an ACCEPTED one is checked and waits for its fix.
 
 ## verification.json
 

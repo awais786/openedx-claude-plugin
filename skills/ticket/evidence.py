@@ -3,6 +3,7 @@
     python3 evidence.py run <task folder> <name> [--at <checkout>] -- <command>   # run it, keep its output, record what it ran on
     python3 evidence.py attach <task folder> <name> <file>   # keep a log that something else wrote, such as e2e-run.log
     python3 evidence.py review <task folder> < review.json    # keep a review's findings, and what became of them
+    python3 evidence.py findings <task folder>                # each finding, where it is and what is missing; exit 1 until all are settled
     python3 evidence.py report <task folder>                  # the proof table for the pull request
 
 `run` works on the ticket's worktree, or on another checkout of the same repository with --at. It prints the end of the output and
@@ -19,7 +20,10 @@ runs/<id>.json, next to runs/<id>.log
 review.json
     reviews    [{"head": "<commit reviewed>", "at": "<time>"}]
     findings   [{"id": "F-01", "source", "file": "<path:line, or a commit or PR section>", "severity": one of SEVERITIES, "finding",
-                "head": "<commit it was found on>", "disposition": one of DISPOSITIONS, "reason", "evidence", "commit"}]
+                "head": "<commit it was found on>", "disposition": one of DISPOSITIONS, "reason", "evidence", "commit",
+                "test": "<path>::<name>" that shows the fix, or "no_test": why there is none, "duplicate_of": "F-01"}]
+    A finding goes from open to accepted, rejected, duplicate or left; and from accepted to fixed or left. VERIFIED is never saved: it is worked out,
+    from the last run on the final commit that lists the finding's test. So a later commit takes it away until the tests ran again.
     `review` reads {"head": "<commit>", "findings": [...]}: one without an id is new, and one with an id says what became of it. What was
     found is never changed or removed. `head` says that a review of that commit was done: it goes with new findings or an empty list.
 
@@ -40,9 +44,11 @@ import sys
 import tempfile
 
 SEVERITIES = ("blocker", "major", "minor")
-DISPOSITIONS = ("open", "fixed", "rejected", "left")
+UNSETTLED = ("open", "accepted")
+DISPOSITIONS = (*UNSETTLED, "fixed", "rejected", "duplicate", "left")
 FOUND = ("source", "file", "severity", "finding")
-DECIDED = ("disposition", "reason", "evidence", "commit")
+DECIDED = ("disposition", "reason", "evidence", "commit", "test", "no_test", "duplicate_of")
+SHOWN = {"left": "DEFERRED"}  # the others by their own name; a fixed one that is proved is VERIFIED
 TEST_FILE = re.compile(r"(^|/)(tests?|__tests__|__snapshots__|__mocks__)/|(^|/)(test_[^/]*\.py|[^/]*_test\.py|tests\.py|conftest\.py|[^/]*\.(test|spec)\.\w+)$")
 COLOUR = re.compile(r"\x1b\[[0-9;]*m")
 # The last lines of pytest, unittest, Jest, node --test and Karma.
@@ -201,8 +207,14 @@ def save_review(folder, change, reviewed=True):
                 wrong.append(f"{name}: a new finding needs head, the commit that was reviewed")
             review["findings"].append(finding)
         finding.update({key: given[key] for key in DECIDED if key in given})
+        if given.get("disposition") == "fixed":
+            finding.setdefault("test", None)  # asked for from now on; a fix that an older version saved has no such key
         if finding["disposition"] not in DISPOSITIONS:
             wrong.append(f"{name}: disposition {finding['disposition']!r} is not one of {', '.join(DISPOSITIONS)}")
+    every = {f["id"]: f for f in review["findings"]}
+    for one in every.values():
+        if one["disposition"] == "duplicate" and every.get(one.get("duplicate_of"), one)["disposition"] == "duplicate":
+            wrong.append(f"{one['id']}: duplicate_of names the finding that stays, which is not a duplicate itself")
     if not wrong:
         _write(os.path.join(folder, "review.json"), review)
     return wrong
@@ -466,7 +478,7 @@ class _Proof:
     def __init__(self, folder, task):
         worktree = task["worktree"]
         self.folder, self.path, self.base = folder, worktree["path"], worktree["base"]
-        self.commands = task.get("commands") or {}
+        self.commands, self.runs = task.get("commands") or {}, None
         self.head, self.tree = _git(self.path, "rev-parse", "HEAD"), _git(self.path, "rev-parse", "HEAD^{tree}")
         self.every = set((_git(self.path, "ls-tree", "-r", "-z", "--name-only", "HEAD") or "").split("\0")) - {""}
         self.commits = set((_git(self.path, "rev-list", f"{self.base}..HEAD") or "").split())
@@ -668,20 +680,66 @@ class _Proof:
         if passed and self.head not in [one.get("head") for one in review["reviews"]]:
             out.append(f"check review: review.json has no review of {self.head[:12]}: save its findings with `evidence.py review`, or an empty list")
         for one in review["findings"]:
-            text, state = f"finding {one['id']} ({one['severity']}, {one['file']})", one["disposition"]
-            small, prose = one["severity"] == "minor", re.match(r"(PR|pull request)(?=[\s,:]|$)(?!:\d)", one["file"], re.I)
-            if state == "open":
-                out.append(f"{text} is open: fix it, or say why not")
-            elif state == "fixed" and not prose and not self._after(one.get("commit"), one.get("head")):
-                out.append(f"{text} is fixed, and {one.get('commit')!r} is not a commit of this change made after {str(one.get('head'))[:12]}")
-            elif (state != "fixed" or prose) and not says(one.get("reason"), 3):
-                out.append(f"{text} is {state} without a reason")
-            elif state == "rejected" and not small and not self._line(one.get("evidence"), True) and one["id"] not in waived:
-                out.append(f"{text} is rejected without evidence: name the `path:line` in the commit that shows it does not hold, or in another "
-                           "repository with its full path")
-            elif state == "left" and not small and one["id"] not in waived:
-                out.append(f"{text} is left: only a minor one may be, unless the developer waives {one['id']}")
+            wrong = self.finding(one, waived)[1]
+            if wrong:
+                out.append(f"finding {one['id']} ({one['severity']}, {one['file']}) {wrong}")
         return out
+
+    def finding(self, one, waived):
+        """(where this finding is, what is still missing or None)."""
+        state, status = one["disposition"], SHOWN.get(one["disposition"], one["disposition"].upper())
+        small, prose = one["severity"] == "minor", re.match(r"(PR|pull request)(?=[\s,:]|$)(?!:\d)", one["file"], re.I)
+        if state == "open":
+            return status, "is open: fix it, or say why not"
+        if state == "accepted":
+            return status, "is accepted and not fixed yet: fix it, or leave it with a reason"
+        if state == "duplicate":
+            return f"{status} of {one['duplicate_of']}", None
+        if state == "fixed" and not prose:
+            if not self._after(one.get("commit"), one.get("head")):
+                return status, f"is fixed, and {one.get('commit')!r} is not a commit of this change made after {str(one.get('head'))[:12]}"
+            if "test" not in one:
+                return status, None  # saved by an older version, which did not ask what shows it
+            wrong = self.shown(one)
+            return ("VERIFIED", None) if not wrong else (f"{status}, WAIVED", None) if one["id"] in waived else (status, f"is fixed, and {wrong}")
+        if not says(one.get("reason"), 3):
+            return status, f"is {state} without a reason"
+        if state == "rejected" and not small and not self._line(one.get("evidence"), True) and one["id"] not in waived:
+            return status, "is rejected without evidence: name the `path:line` in the commit that shows it does not hold, or in another " \
+                           "repository with its full path"
+        if state == "left" and not small and one["id"] not in waived:
+            return status, f"is left: only a minor one may be, unless the developer waives {one['id']}"
+        return "VERIFIED" if state == "fixed" else status, None
+
+    def recorded(self):
+        """(record, log) of every whole run of this ticket that `evidence.py run` made, the last one first."""
+        if self.runs is None:
+            place = os.path.join(self.folder, "runs")
+            names = [name[:-5] for name in os.listdir(place) if name.endswith(".json")] if os.path.isdir(place) else []
+            loaded = [self.load(name) for name in names]
+            self.runs = sorted(((run, log) for run, log, wrong in loaded if not wrong and run.get("executed")),
+                               key=lambda one: str(one[0].get("finished_at")), reverse=True)
+        return self.runs
+
+    def shown(self, one):
+        """Why no run shows that this fix works, or None."""
+        test = one.get("test")
+        if not test:
+            return None if says(one.get("no_test"), 3) else "names no `test` (`<path>::<name>`) that shows it, and `no_test` does not say why there is none"
+        name = str(test).partition("::")[0]
+        if "::" not in str(test) or not self.blob(name) or not TEST_FILE.search(name):
+            return f"has test {test!r}, which is not `<path>::<name>` of a test file in the commit"
+        for run, log in self.recorded():
+            now = outcome(log, test, self.named(name), _place(run)) if run.get("commit") == self.head and not self.on_head(run["id"])[2] else None
+            if now:
+                return None if now == "passed" else f"its test {test} {now} in {run['id']}, the last run on the final commit"
+        return f"no recorded run on {self.head[:12]} lists its test {test}: run it there, with a runner that names each test"
+
+    def failed_in(self, one):
+        """The run in which the finding's test was seen to fail, or None."""
+        test = one.get("test")
+        name = str(test).partition("::")[0]
+        return next((run["id"] for run, log in self.recorded() if test and outcome(log, test, self.named(name), _place(run)) == "failed"), None)
 
     def _line(self, text, elsewhere=False):
         """Does it name a line that exists, in the commit or, by its full path, in a file elsewhere?"""
@@ -772,9 +830,31 @@ def report(folder, task, verification, docs_only=False):
     if found:
         rows += ["", "| Review finding | Where | Severity | Outcome | Why |", "|---|---|---|---|---|"]
     for one in sorted(found, key=lambda f: (f["disposition"] == "fixed", SEVERITIES.index(f["severity"]))):
-        why = "; ".join(filter(None, (one.get("reason"), one.get("evidence"), str(one.get("commit") or "")[:12])))
-        rows.append(f"| {one['id']} {_cell(one['finding'])} | {_cell(one['file'])} | {one['severity']} | {one['disposition']} | {_cell(why)} |")
+        why = "; ".join(filter(None, (one.get("reason"), one.get("evidence"), one.get("test") or one.get("no_test"), str(one.get("commit") or "")[:12])))
+        rows.append(f"| {one['id']} {_cell(one['finding'])} | {_cell(one['file'])} | {one['severity']} | {proof.finding(one, waived)[0]} | {_cell(why)} |")
     return "\n".join(rows)
+
+
+def progress(folder, task):
+    """(lines that say where each finding is, are all of them settled?)"""
+    proof, waived, out, missing, count = _Proof(folder, task), _waived(task), [], 0, {}
+    for one in load_review(folder)["findings"]:
+        status, wrong = proof.finding(one, waived)
+        if status == "FIXED" and not wrong:
+            wrong = "is fixed, and nothing is saved that shows it: add its `test`"
+        count[status.split(" of ")[0]] = count.get(status.split(" of ")[0], 0) + 1
+        missing += bool(wrong)
+        before = proof.failed_in(one) if status == "VERIFIED" and one.get("test") else None
+        about = [str(one.get("commit") or "")[:12], one.get("test") or one.get("no_test"), before and f"seen to fail in {before}",
+                 "its test was never seen to fail" if one.get("test") and status == "VERIFIED" and not before else None, one.get("reason"), one.get("evidence")]
+        out.append(f"{one['id']} {status} ({one['severity']}, {one['file']}, {one['source']}): {one['finding'][:100]}")
+        out += [f"    {text}" for text in ("; ".join(filter(None, about)), wrong and f"MISSING: {one['id']} {wrong}") if text]
+    if "review" not in waived and proof.head not in [one.get("head") for one in load_review(folder)["reviews"]]:
+        missing += 1
+        out.append(f"MISSING: no review of the final commit {str(proof.head)[:12]} is saved")
+    out.append(", ".join(f"{number} {status}" for status, number in sorted(count.items())) or "no findings")
+    out.append(f"NOT COMPLETE: {missing} to settle" if missing else "COMPLETE: every finding is settled")
+    return out, not missing
 
 
 def main(argv):
@@ -782,7 +862,7 @@ def main(argv):
     if "--" in argv:
         argv, command = argv[:argv.index("--")], argv[argv.index("--") + 1:]
     ap = argparse.ArgumentParser(description="Record what a ticket's results rest on")
-    ap.add_argument("what", choices=("run", "attach", "review", "report"))
+    ap.add_argument("what", choices=("run", "attach", "review", "findings", "report"))
     ap.add_argument("folder")
     ap.add_argument("name", nargs="?")
     ap.add_argument("file", nargs="?")
@@ -793,6 +873,14 @@ def main(argv):
             wrong = save_review(a.folder, json.load(sys.stdin))
             print("\n".join(wrong) or "\n".join(f"{f['id']} {f['disposition']}: {f['finding'][:80]}" for f in load_review(a.folder)["findings"]) or "saved")
             return 1 if wrong else 0
+        if a.what == "findings":
+            task = json.loads(_read(a.folder, "task.json"))
+            if not (task.get("worktree") or {}).get("path"):
+                print("NOT COMPLETE: the ticket has no worktree yet, so nothing is fixed")
+                return 1
+            lines, settled = progress(a.folder, task)
+            print("\n".join(lines))
+            return 0 if settled else 1
         if a.what == "report":
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             import check_task  # pylint: disable=import-outside-toplevel
