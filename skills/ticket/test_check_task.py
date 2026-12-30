@@ -641,10 +641,58 @@ class ChangedFiles(unittest.TestCase):
             self.assertEqual(self.ask([name]), [], name)
 
 
+KNOWN = "\n## Not checked\n\nNone. Every fact the plan rests on was read in the code.\n"
+UNKNOWN = "\n## Not checked\n\n| Id | Fact | Why it is not looked up | The plan rests on it |\n|---|---|---|---|\n"
+RESEARCHED = {"plan": {"status": "done", "started_at": "2026-12-26T10:00:00Z"}, "research": {"status": "done"}}
+
+
+class ResearchFirst(unittest.TestCase):
+    """A ticket was built on "what the old site did: not checked", and its fixes on no research at all."""
+
+    def ask(self, section=KNOWN, **over):
+        return check_task.problems(task(**{"stages": RESEARCHED, **over}), None, "build", plan=PLAN + NONE + section)
+
+    def test_no_build_before_the_research_is_done(self):
+        self.assertEqual(self.ask(), [])
+        for research in ({}, {"research": {"status": "pending", "started_at": "2026-12-26T09:00:00Z"}}):
+            self.assertTrue(mentions(self.ask(stages={"plan": RESEARCHED["plan"], **research}), "stage research is"), research)
+
+    def test_a_skip_with_a_reason_may_start(self):
+        self.assertEqual(self.ask(stages={**RESEARCHED, "research": {"status": "skipped", "reason": "only the README"}}), [])
+
+    def test_the_plan_says_what_was_not_checked(self):
+        self.assertTrue(mentions(self.ask(""), "no 'Not checked' section"))
+        for body in ("", "None", UNKNOWN[len("\n## Not checked\n\n"):]):
+            self.assertTrue(mentions(self.ask("\n## Not checked\n\n" + body), "Not checked"), body)
+
+    def test_a_fact_the_plan_rests_on_stops_the_build(self):
+        row = "| U-01 | What the old site did for paid courses | no access to it | yes |\n"
+        self.assertTrue(mentions(self.ask(UNKNOWN + row), "U-01"))
+        waiver = {"check": "U-01", "plan_version": 1, "reason": "the reporter confirmed it by phone"}
+        self.assertEqual(self.ask(UNKNOWN + row, waivers=[waiver]), [])
+        self.assertTrue(mentions(self.ask(UNKNOWN + row, waivers=[{**waiver, "plan_version": 0}]), "U-01"))
+        self.assertTrue(mentions(self.ask(UNKNOWN + row, waivers=[{**waiver, "reason": "ok"}]), "U-01"))
+
+    def test_a_fact_the_plan_does_not_rest_on_says_why(self):
+        self.assertEqual(self.ask(UNKNOWN + "| U-01 | The live version | no access | no: both versions have this field |\n"), [])
+        for last in ("no", "maybe", ""):
+            self.assertTrue(mentions(self.ask(UNKNOWN + f"| U-01 | The live version | no access | {last} |\n"), "U-01"), last)
+
+    def test_two_facts_cannot_share_an_id(self):
+        row = "| U-01 | a fact | no access | no: it is only a label |\n"
+        self.assertTrue(mentions(self.ask(UNKNOWN + row + row), "twice"))
+
+    def test_code_changed_after_a_skipped_research_stops_the_pull_request(self):
+        t = task()
+        t["stages"]["research"] = {"status": "skipped", "reason": "only the README", "head": "000000"}
+        repo = {"head": "aaa111", "new_commits": [], "dirty": False, "unresearched": ["app/views.py"]}
+        self.assertTrue(mentions(check_task.problems(t, verification(), "pr", repo=repo), "app/views.py"))
+        self.assertEqual(check_task.problems(t, verification(), "pr", repo={**repo, "unresearched": []}), [])
+
+
 class TestMemoryConsulted(unittest.TestCase):
     def ask(self, section, **over):
-        given = {"stages": {"plan": {"status": "done", "started_at": "2026-12-26T10:00:00Z"}}, **over}
-        return check_task.problems(task(**given), None, "build", plan=PLAN + section)
+        return check_task.problems(task(**{"stages": RESEARCHED, **over}), None, "build", plan=PLAN + KNOWN + section)
 
     def test_none_with_a_reason_is_enough(self):
         for section in (NONE, NONE.replace("\n", "\r\n"), "\n**Memory consulted:** None. No relevant note was found.\n",
@@ -674,7 +722,7 @@ class TestMemoryConsulted(unittest.TestCase):
 
     def test_a_new_plan_after_the_build_started_needs_the_section(self):
         stages = {"plan": {"status": "done", "started_at": "2026-12-26T12:00:00Z"},
-                  "build": {"status": "pending", "started_at": "2026-12-26T11:00:00Z"}}
+                  "build": {"status": "pending", "started_at": "2026-12-26T11:00:00Z"}, "research": {"status": "done"}}
         self.assertTrue(mentions(self.ask("", stages=stages), "Memory consulted"))
 
     def test_it_is_not_asked_for_again_before_the_pull_request(self):

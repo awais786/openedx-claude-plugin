@@ -110,6 +110,16 @@ class TestSkill(unittest.TestCase):
         self.assertIn("- **Data:**", read("SKILL.md").split("**Plan.**")[1].split("## 4. ")[0])
         self.assertIn("`research` when a fix changes behaviour", read("SKILL.md").split("**On resume,**")[1].split("\n\nRead the project's")[0])
 
+    def test_research_reads_the_old_behaviour_and_leaves_no_fact_unchecked(self):
+        page = read("research.md")
+        for name in ("SKILL.md", "adopt.md"):
+            self.assertIn("${CLAUDE_SKILL_DIR}/research.md" if name == "SKILL.md" else "`research.md`", read(name), name)
+        for word in ("## Not checked", "U-01", "waiver", "old code"):
+            self.assertIn(word, page)
+        agent = read(os.path.join(os.pardir, os.pardir, "agents", "tutor-research-agent.md"))
+        self.assertIn("    ## Old behaviour\n", agent)
+        self.assertIn("back to `research`", read("evidence.md").split("### Settle each finding")[1].split("## verification.json")[0])
+
     def test_a_resumed_ticket_saves_its_session_first(self):
         self.assertIn("stage.py\" <task folder> --session ${CLAUDE_SESSION_ID}", read("SKILL.md").split("**On resume,**")[1].split("2. If")[0])
 

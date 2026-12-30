@@ -33,8 +33,11 @@ If the prompt has no ticket or question, reply only "Nothing to research: no tic
    creates it, changes it, deletes it and reads it, and what refers to it, such as a foreign key. Look in the LMS and in Studio, which load
    different apps: a delete that cascades in one can be refused in the other. A record that others delete or change proves nothing later. Say
    what a deleted course leaves behind, and what clears its cache.
-8. **Check each note you were given** against the code: a note may be out of date, and the code wins. Do not look for other notes.
-9. **Check the existing tests** near the code: where they are, how they are written, what they already cover.
+8. **Read the old behaviour** when the ticket restores, ports or replaces something: the old code you were given, or what you find of it. What
+   did it do, for which cases, and what did it not handle? What the ticket says it did is a claim. If you were not given the code, that is the
+   first line of "Not checked".
+9. **Check each note you were given** against the code: a note may be out of date, and the code wins. Do not look for other notes.
+10. **Check the existing tests** near the code: where they are, how they are written, what they already cover.
 
 Prefer evidence to recall. If something cannot be found in the files, say so; do not fill it in from memory.
 
@@ -57,6 +60,9 @@ Reply with exactly these sections, in this order. Every claim about the code has
 
     ## Path
     Numbered steps from the entry point to the result, each with path:line.
+
+    ## Old behaviour
+    What the old code did, with path:line, and where the change would differ. "None" when nothing is restored, ported or replaced.
 
     ## Upstream or local
     Each file on the path: stock Open edX, local (which repository), or a fork. Whether it is live (mounted or installed).
@@ -84,7 +90,7 @@ Reply with exactly these sections, in this order. Every claim about the code has
     Only what the code cannot answer, each with your recommendation.
 
     ## Not checked
-    What you could not see, including files whose git history would matter and outside APIs or docs.
+    Each fact you could not see, and what in the change rests on it, including files whose git history would matter and outside APIs or docs.
 
     ## Confidence
     High, medium or low, and the single biggest guess.

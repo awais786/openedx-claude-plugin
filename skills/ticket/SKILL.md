@@ -165,7 +165,7 @@ Discover, then find out:
 
 ## 3. Research, then plan
 
-**Research.** Run the `openedx:research` skill; do not research in this session first. Its read-only agent cannot see this
+**Research.** Read `${CLAUDE_SKILL_DIR}/research.md` first: old behaviour, and facts nobody checked. Then run the `openedx:research` skill; do not research here first. Its read-only agent cannot see this
 conversation, so pass all of it as the skill's arguments: the ticket text, the requirements and risk, and the facts from step 2: what `tutor.md` lists
 under Research, each repository with its path and base branch, and the knowledge entries you chose, each with its slug, what it
 claims and its files. If the skill cannot run, say so in the plan
@@ -173,7 +173,7 @@ and research here. When its report comes back:
 
 - Read the few `path:line` references the plan rests on yourself (usually three to five). Fix or drop
   what does not hold. Check the ticket's own claims against the code, and the line behind every knowledge entry the plan uses.
-- Get what you can of its "Not checked" list, such as `git log -- <file>` for the history it names.
+- Look up its "Not checked" list yourself. What is left goes in the plan.
 - If a section is missing or mostly guesses, start the agent again with what was missing.
 
 **Plan.** Start `plan`, and write `plan.md`, short enough to read in a minute or two. It starts with `Plan version: N`, lists the
@@ -186,7 +186,7 @@ requirements by id, and says:
   there. Include what a stranger or an ordinary signed-in user could do with it.
 - **Data:** the report's table, and what the change does about each row.
 - **Tests** for each requirement.
-- **Assumptions** you made where the ticket is silent.
+- **Assumptions** you made where the ticket is silent, and `## Not checked`: the table of `research.md`.
 - **Memory consulted,** under the heading `## Memory consulted`. The checker refuses to go on without it. A row for each entry you
   opened, also one that changed nothing; the outcomes are in the `openedx:knowledge` skill. Or `None.` and why: no entry fits, or
   the team has no notes.

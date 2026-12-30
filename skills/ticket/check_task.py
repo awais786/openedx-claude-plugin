@@ -21,7 +21,8 @@ task.json
     stages         {name: {"status": "done" | "skipped" | "pending", "reason": "...", "started_at": "...",
                    "finished_at": "...", "session": "<the one it started in>"}}, written by stage.py;
                    before a PR, FINISHED_FOR_PR must be done; only e2e may be
-                   skipped, when its result is not PASS
+                   skipped, when its result is not PASS. The build needs research done, or skipped with a reason; stage.py then
+                   saves its "head", the commit the build started from: after it only documents and tests may change
     approvals      [{"plan_version": N, "risk": "<risk when approved>", "plan_sha256": "<sha256 of plan.md>",
                      "reporter_answer": "<comment URL, or 'skipped by developer: why'>" (high risk only),
                      "session_approval": "approved" | "pending" | "rejected", "at": "<time>"}]
@@ -41,6 +42,8 @@ plan.md
     Starts with "Plan version: N", and before a build it has a section "Memory consulted": either "None", with the reason, or a
     table with a row for each note opened: note, verification (one of OUTCOMES), evidence, effect on the plan. Only its form is
     checked, not whether the verification is right. A build that started after its plan did is not stopped for it.
+    The same goes for the section "Not checked": "None" and why, or a row for each fact nobody could look up: id (U-01), fact, why,
+    and whether the plan rests on it: "yes", which needs a waiver for that id, or "no: <why not>".
 
 verification.json
     plan_version   the plan version the results are for
@@ -158,23 +161,54 @@ def _plan_problems(task, plan):
     return out
 
 
-def _memory_problems(plan):
-    """The section that says which of the team's notes were used. Its form only."""
-    found = re.search(r"^(?:#{1,6}[ \t]+|\*\*)Memory consulted\b[:* \t]*(.*?)(?=^#{1,6}[ \t]|^\*\*(?!None)|\Z)",
+def _table(plan, title, each):
+    """The rows of a section that holds a table, or None and why; and what is wrong with its form."""
+    found = re.search(r"^(?:#{1,6}[ \t]+|\*\*)" + title + r"\b[:* \t]*(.*?)(?=^#{1,6}[ \t]|^\*\*(?!None)|\Z)",
                       plan.replace("\r\n", "\n"), re.M | re.S | re.I)
     if not found:
-        return ["plan.md: no 'Memory consulted' section: name each note you opened, or write None and why"]
+        return [], [f"plan.md: no '{title}' section: name each {each}, or write None and why"]
     body = found.group(1).strip()
     rows = [[cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
             for line in body.splitlines() if line.strip().startswith("|")]
     if not rows:
         if re.match(r"None\b\W*\w", body, re.I):
-            return []
-        return ["plan.md: Memory consulted needs a table of the notes, or None and the reason"]
-    out = []
+            return [], []
+        return [], [f"plan.md: {title} needs a table with each {each}, or None and the reason"]
     if len(rows) < 3 or not all(re.fullmatch(r":?-+:?", cell) for cell in rows[1]):
-        return ["plan.md: the Memory consulted table needs a header, a line of dashes and a row for each note"]
-    for row in rows[2:]:
+        return [], [f"plan.md: the {title} table needs a header, a line of dashes and a row for each {each}"]
+    return rows[2:], []
+
+
+def _unknown_problems(task, plan):
+    """What nobody could look up. The plan may rest on such a fact only when the developer accepts that."""
+    rows, out = _table(plan, "Not checked", "fact you could not look up")
+    waived, seen = evidence._waived(task), set()
+    for row in rows:
+        name = row[0] if row and row[0] else "a fact without an id"
+        rests = re.match(r"(yes|no)\b\W*(.*)", row[3].strip("*_` "), re.I) if len(row) == 4 and all(row) else None
+        if not rests or not re.fullmatch(r"U-\d+", name):
+            out.append(f"plan.md: Not checked, {name}: fill in id (U-01), fact, why it is not looked up, and yes or no: whether the plan rests on it")
+        elif name in seen:
+            out.append(f"plan.md: Not checked has {name} twice")
+        elif rests.group(1).lower() == "no" and not rests.group(2):
+            out.append(f"plan.md: Not checked, {name}: say why the plan does not rest on it")
+        elif rests.group(1).lower() == "yes" and name not in waived:
+            out.append(f"the plan rests on {name}, which nobody checked ({row[1]}): look it up, or ask the developer, who may waive {name}")
+        seen.add(name)
+    return out
+
+
+def _research_problems(task):
+    status = ((task.get("stages") or {}).get("research") or {}).get("status")
+    if status in ("done", "skipped"):
+        return []
+    return [f"stage research is {status or 'not recorded'}: finish it before any code"]
+
+
+def _memory_problems(plan):
+    """The section that says which of the team's notes were used. Its form only."""
+    rows, out = _table(plan, "Memory consulted", "note you opened")
+    for row in rows:
         name = row[0] if row and row[0] else "a note without a name"
         if len(row) != 4 or not all(row):
             out.append(f"plan.md: Memory consulted, {name}: fill in note, verification, evidence and effect on the plan")
@@ -279,7 +313,11 @@ def _task_problems(task, plan, repo, stage):
     if plan is not None:
         out += _plan_problems(task, plan)
         if stage == "build" and not _build_started(task):
-            out += _memory_problems(plan)
+            out += _research_problems(task) + _unknown_problems(task, plan) + _memory_problems(plan)
+    code = (repo or {}).get("unresearched") or []
+    if stage == "pr" and code:
+        out.append(f"research was skipped, and {code[0]} changed after that: only documents and tests may. Research the change, then "
+                   "check the code against the report")
     out += _repo_problems(task, repo, stage)
     moves = [name for name in (repo or {}).get("files") or [] if MIGRATION.search(name) and not _of_tests(name)]
     if stage == "pr" and moves and risk in ("low", "medium"):
@@ -413,6 +451,13 @@ def _git(path, *args):
     return r.returncode, r.stdout.strip()
 
 
+def _own_files(path, start, head):
+    """The files that commits of this branch changed since `start`, and that still differ: not what a merge brought in."""
+    names = _git(path, "diff", "--no-renames", "--name-only", "-z", start, head)[1].split("\0")
+    log = _git(path, "log", "--first-parent", "--no-merges", "--no-renames", "--name-only", "--format=", "-z", f"{start}..{head}")[1]
+    return sorted({name.strip("\n") for name in log.split("\0")} & set(names) - {""})
+
+
 def _repo(task):
     wt = task.get("worktree")
     if not isinstance(wt, dict) or not isinstance(wt.get("head"), str) or not wt.get("head"):
@@ -428,6 +473,12 @@ def _repo(task):
         new = None
         if _git(path, "merge-base", "--is-ancestor", saved, head)[0] == 0:
             new = _git(path, "rev-list", "--reverse", f"{saved}..{head}")[1].split()
+        research = (task.get("stages") or {}).get("research") or {}
+        began = research.get("head") if research.get("status") == "skipped" else None
+        unresearched = []
+        if isinstance(began, str) and began:
+            unresearched = [name for name in _own_files(path, began, head)
+                            if not name.lower().endswith((".md", ".rst")) and not evidence.TEST_FILE.search(name)]
         every, base, docs_only, own = None, wt.get("base"), False, []
         if isinstance(base, str) and base and _git(path, "merge-base", "--is-ancestor", base, head)[0] == 0:
             # First parents only: merging the base branch brings in its commits, which are nobody's work here.
@@ -435,15 +486,14 @@ def _repo(task):
             # Without renames, code that became a document still shows as removed code.
             code, names = _git(path, "diff", "--no-renames", "--name-only", "-z", base, head)
             files = [name for name in names.split("\0") if name]
-            log = _git(path, "log", "--first-parent", "--no-merges", "--no-renames", "--name-only", "--format=", "-z", f"{base}..{head}")[1]
-            own = sorted({name.strip("\n") for name in log.split("\0")} & set(files))
+            own = _own_files(path, base, head)
             docs_only = code == 0 and bool(files) and all(name.lower().endswith((".md", ".rst")) for name in files)
         # Without looking inside submodules: Git would run commands that their own settings name.
         dirty = bool(_git(path, "status", "--porcelain", "--ignore-submodules=dirty")[1])
     except OSError as e:
         return {"error": f"git did not run: {e}"}
     return {"head": head, "new_commits": new, "all_commits": every, "base_error": bool(base) and every is None,
-            "dirty": dirty, "docs_only": docs_only, "files": own}
+            "dirty": dirty, "docs_only": docs_only, "files": own, "unresearched": unresearched}
 
 
 def check(folder, stage):
