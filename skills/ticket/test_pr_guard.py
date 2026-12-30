@@ -253,6 +253,7 @@ class Guard(unittest.TestCase):
                         "tutor dev run --rm --no-deps -d --name e2e-lms -p 8100:8000 lms bash -c './manage.py lms runserver 0.0.0.0:8000'",
                         "docker stop e2e-lms e2e-cms", "docker stop -t 2 e2e-lms >/dev/null & docker stop e2e-cms > /dev/null 2>&1; wait",
                         "docker restart -t 5 e2e-lms 2>/dev/null", "docker stop -t 5 e2e-lms", "docker ps -a --filter name=e2e-", "docker logs e2e-lms", 'PW=$(<pw); docker exec -e P="$(<pw)" e2e-lms true',
+                        "cd /w && python3 /p/ticket/evidence.py run /t e2e -- python3 /p/e2e/run.py /w /t/e2e-checks.cjs --proof a/b.py --staff staff",
                         "docker cp a.py e2e-lms:/tmp/a.py", "docker exec e2e-lms python manage.py lms shell",
                         "tutor dev run --rm lms ./manage.py lms makemigrations --check --dry-run", "python manage.py lms showmigrations",
                         "gh pr view 5", "gh pr -R o/r view 5", "gh pr checks 5", "tutor k8s status", "tutor k8s wait lms",
