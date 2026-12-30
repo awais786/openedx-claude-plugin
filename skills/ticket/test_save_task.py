@@ -81,6 +81,35 @@ class Save(unittest.TestCase):
         self.assertEqual(sorted(self.read()["commits"]), list("abcd"))
         self.assertEqual(os.listdir(self.folder), ["task.json"])
 
+    def test_completed_is_saved_only_when_github_says_it_was_merged(self):
+        link = "https://github.com/o/app/pull/7"
+        ticket = {"state": "PR_READY", "pr": link, "worktree": {"branch": "feat/1-x"}}
+        save_task.save(self.folder, ticket)
+
+        def answer(code=0, **found):
+            return mock.patch.object(save_task.subprocess, "run", return_value=subprocess.CompletedProcess([], code, json.dumps(found), ""))
+        for github, why in ((answer(state="OPEN", headRefName="feat/1-x"), "is OPEN"), (answer(state="CLOSED", headRefName="feat/1-x"), "is CLOSED"),
+                            (answer(state="MERGED", headRefName="other"), "branch other"), (answer(1), "did not say"),
+                            (mock.patch.object(save_task.subprocess, "run", side_effect=FileNotFoundError), "did not say")):
+            with github:
+                self.assertIn(why, save_task.save(self.folder, {"state": "COMPLETED"})[0])
+            self.assertEqual(self.read(), ticket)
+        with answer(state="MERGED", headRefName="feat/1-x") as run:
+            self.assertIn("no `pr` link", save_task.save(self.folder, {"state": "COMPLETED", "pr": None})[0])
+            run.assert_not_called()
+            self.assertEqual(save_task.save(self.folder, {"state": "COMPLETED"}), [])
+            self.assertEqual(save_task.save(self.folder, {"cost": {}}), [])
+            run.assert_called_once()
+        self.assertEqual(self.read()["state"], "COMPLETED")
+
+    def test_a_session_stays_in_the_ticket(self):
+        save_task.save(self.folder, {"sessions": ["s1"]})
+        for change in ({"sessions": []}, {"sessions": None}, {"sessions": "x"}, {"sessions": ["s1"]}):
+            self.assertEqual(save_task.save(self.folder, change), [])
+            self.assertEqual(self.read()["sessions"], ["s1"], change)
+        save_task.save(self.folder, {"sessions": ["s2"]})
+        self.assertEqual(self.read()["sessions"], ["s1", "s2"])
+
     def test_command_line(self):
         for text, code, out in (('{"state": "NEW"}', 0, "saved"), ("{", 1, "not valid JSON")):
             r = subprocess.run([sys.executable, "-B", SCRIPT, self.folder], input=text, capture_output=True, text=True)

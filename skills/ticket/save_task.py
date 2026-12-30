@@ -6,12 +6,14 @@
 
 The JSON on standard input holds only what changes: objects are merged, null removes a key, and anything else, lists
 included, replaces the old value. With --add, lists are added to instead, without repeating a value (commits, sessions,
-approvals, waivers). Exit 1, with the reason and the file untouched, when the result would not be a valid task file.
+approvals, waivers). A session that worked on the ticket stays in it, and `COMPLETED` is saved only when GitHub says that the ticket's pull
+request was merged: both end what pr_guard.py limits. Exit 1, with the reason and the file untouched, when the result would not be a valid task file.
 """
 
 import contextlib
 import json
 import os
+import subprocess
 import sys
 import tempfile
 
@@ -52,6 +54,23 @@ def _alone(folder):
         os.close(handle)
 
 
+def _not_merged(task):
+    """Why this ticket is not completed yet, or None when GitHub says that its pull request was merged."""
+    pr, branch = task.get("pr"), (task.get("worktree") or {}).get("branch")
+    if not isinstance(pr, str) or not pr.startswith("https://") or not branch:
+        return "COMPLETED needs a merged pull request, and the ticket has no `pr` link or no branch"
+    try:
+        r = subprocess.run(["gh", "pr", "view", pr, "--json", "state,headRefName"], capture_output=True, text=True, timeout=60, check=False)
+        found = json.loads(r.stdout) if r.returncode == 0 else {}
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        found = {}
+    if not found:
+        return f"COMPLETED needs a merged pull request, and GitHub did not say whether {pr} is: try again later"
+    if found.get("headRefName") != branch:
+        return f"{pr} is of the branch {found.get('headRefName')}, and this ticket's branch is {branch}"
+    return None if found.get("state") == "MERGED" else f"COMPLETED needs a merged pull request, and {pr} is {found.get('state')}: a person merges it"
+
+
 def save(folder, change, add=False):
     """The reasons it was not saved; an empty list means it was."""
     if not isinstance(change, dict):
@@ -72,6 +91,14 @@ def _save(folder, change, add):
     wrong = check_task._types(task)
     if wrong:
         return wrong
+    if task.get("state") == "COMPLETED" and before.get("state") != "COMPLETED":
+        wrong = _not_merged(task)
+        if wrong:
+            return [wrong]
+    worked = before.get("sessions")
+    if isinstance(worked, list):
+        now = task.get("sessions")
+        task["sessions"] = worked + [one for one in (now if isinstance(now, list) else []) if one not in worked]
     # The highest risk stays on record, whatever is saved: a lower one then needs an approval.
     seen = [risk for risk in (before.get("highest_risk"), before.get("risk"), task.get("risk")) if risk in check_task.RISK_ORDER]
     if seen:
