@@ -466,6 +466,21 @@ class Guard(unittest.TestCase):
             r = self.edit(path)
             self.assertEqual((r.returncode, r.stderr), (0, ""), path)
 
+    def test_what_the_scripts_record_is_not_edited_by_hand(self):
+        link = os.path.join(self.workspace, "link.json")
+        os.symlink(os.path.join(self.folder, "task.json"), link)
+        ours = os.path.relpath(self.folder, self.workspace)
+        for path in (*(os.path.join(self.folder, name) for name in ("task.json", "review.json", "feedback.json", "runs/unit_tests-1.json", "runs/unit_tests-1.log",
+                                                                    "TASK.json", "runs/../task.json", "../new-2/task.json")), f"{ours}/task.json", link):
+            for session in ("s1", "s2"):
+                r = self.edit(path, session)
+                self.assertEqual(r.returncode, 2, path)
+                self.assertIn("save_task.py", r.stderr)
+        for path in (*(os.path.join(self.folder, name) for name in ("verification.json", "plan.md", "corrections.md", "e2e-checks.cjs", "e2e/task.json")),
+                     os.path.join(self.worktree, "task.json"), os.path.join(self.worktree, "runs", "a.json"), os.path.join(self.workspace, "task.json")):
+            r = self.edit(path)
+            self.assertEqual((r.returncode, r.stderr), (0, ""), path)
+
     def test_before_there_is_a_worktree_and_after_the_ticket(self):
         subprocess.run(["git", "init", "-q", self.other], check=True)
         path = os.path.join(self.other, "app.py")

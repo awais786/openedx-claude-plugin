@@ -152,6 +152,8 @@ On somebody else's project a comment is posted only when you approved its exact 
 When the hook itself fails, it blocks: without `python3`, no Bash command or edit runs (Claude Code 2.1.295 or later).
 Until then that session also edits files of a repository only under `.worktrees/`, never in the checkouts your site runs. `CLAUDE.md` and
 `.tutor-agent/` are left alone, and a file that a Bash command writes is not seen.
+In no session does Claude edit a ticket's `task.json`, `review.json`, `feedback.json` or `runs/` with its edit tools: only the plugin's scripts write them.
+Claude does write `verification.json`, and the check compares it with the recorded runs.
 Sessions without a ticket are not limited. The ticket becomes `COMPLETED` when you run it again after its pull request was merged: `save_task.py`
 asks GitHub, and saves it only then. After a `CANCELLED` ticket its session stays limited: start a new one for other work.
 
