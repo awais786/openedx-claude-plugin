@@ -448,6 +448,50 @@ class Commits(unittest.TestCase):
         time.sleep(1.1)
         self.assertNotEqual(evidence._Files(t.path).tree("-A"), t.git("rev-parse", "HEAD^{tree}"))
 
+    # A finding of the review, from open to verified.
+    def test_a_fix_is_verified_by_its_test_on_the_final_commit(self):
+        t = Ticket(self.root)
+        limit = "tests/test_limit.py::Limit::test_no_negative_price"
+        evidence.save_review(t.folder, {"head": t.head, "findings": [Findings.NEW]})
+
+        def where():
+            t.save("task.json", t.task)
+            r = t.cli("findings", t.folder)
+            return r.returncode, r.stdout
+        self.assertIn("F-01 OPEN", where()[1])
+        evidence.save_review(t.folder, {"findings": [{"id": "F-01", "disposition": "accepted"}]})
+        self.assertIn("F-01 ACCEPTED", where()[1])
+        self.assertIn("F-01 (major, app/shop.py:2) is accepted and not fixed yet", t.problems())
+        t.write({"tests/test_limit.py": "import unittest\nfrom app import shop\n\n\nclass Limit(unittest.TestCase):\n    def test_no_negative_price(self):\n"
+                                        "        self.assertEqual(shop.checkout(-5, False), 0)\n"})
+        red = t.run("red", UNIT)
+        t.write({"app/shop.py": NEW.replace("else total", "else max(total, 0)")})
+        fixed = {"id": "F-01", "disposition": "fixed", "commit": t.commit("fix")}
+        evidence.save_review(t.folder, {"findings": [fixed]})
+        self.assertIn("names no `test`", t.problems())
+        evidence.save_review(t.folder, {"findings": [{**fixed, "test": limit}]})
+        code, out = where()
+        self.assertEqual(code, 1)
+        self.assertIn("F-01 FIXED", out)
+        self.assertIn(f"lists its test {limit}", out)
+        t.run("unit_tests", UNIT)
+        self.assertNotIn("F-01", t.problems())
+        code, out = where()
+        self.assertIn("F-01 VERIFIED", out)
+        self.assertIn(f"seen to fail in {red}", out)
+        self.assertIn("no review of the final commit", out)  # the fix itself was not reviewed yet
+        self.assertEqual(code, 1)
+        evidence.save_review(t.folder, {"head": t.git("rev-parse", "HEAD"), "findings": []})
+        self.assertEqual((where()[0], where()[1].splitlines()[-1]), (0, "COMPLETE: every finding is settled"))
+        # A later commit that breaks it again, before and after the tests ran on it.
+        t.write({"app/shop.py": NEW})
+        t.commit("undo")
+        self.assertIn("F-01 FIXED", where()[1])
+        t.run("unit_tests", UNIT)
+        self.assertIn(f"its test {limit} failed in", t.problems())
+        self.assertIn("F-01 FIXED, WAIVED", evidence.progress(t.folder, {**t.task, "waivers": [
+            {"check": "F-01", "plan_version": 1, "reason": "developer: goes in the next change"}]})[0][0])
+
     def test_a_baseline_that_already_had_the_change(self):
         t = Ticket(self.root)
         t.results["requirements"][0]["baseline_run"] = t.unit
@@ -500,7 +544,7 @@ class Commits(unittest.TestCase):
     def test_a_fix_comes_after_the_finding(self):
         t = Ticket(self.root)
         evidence.save_review(t.folder, {"head": t.head, "findings": [Findings.NEW]})
-        fixed = {"id": "F-01", "disposition": "fixed", "commit": t.head}
+        fixed = {"id": "F-01", "disposition": "fixed", "commit": t.head, "no_test": "a comment, which no test can see"}
         evidence.save_review(t.folder, {"findings": [fixed]})
         self.assertIn("is not a commit of this change made after", t.problems())
         t.write({"app/shop.py": NEW + "# fixed\n"})
@@ -596,7 +640,7 @@ class Findings(Case):
         self.keep({"findings": [{"id": "F-01", "disposition": "rejected", "evidence": "app/shop.py:6 passes the site's member"}]})
         self.assertEqual(self.ticket.problems(self.results), "")
         out = self.ticket.cli("report", self.ticket.folder).stdout
-        self.assertIn("| F-01 a member of another site pays less too | app/shop.py:2 | major | rejected | membership is per site; app/shop.py:6", out)
+        self.assertIn("| F-01 a member of another site pays less too | app/shop.py:2 | major | REJECTED | membership is per site; app/shop.py:6", out)
 
     def test_saying_what_became_of_a_finding_is_not_a_review(self):
         self.keep({"head": self.ticket.head, "findings": [self.NEW]})
@@ -605,6 +649,25 @@ class Findings(Case):
         self.assertEqual((r.returncode, evidence.load_review(self.ticket.folder)), (1, before))
         self.assertIn("leave head out", r.stdout)
         self.assertEqual(self.keep({"head": "abc", "findings": [{"id": "F-01", "disposition": "left"}, self.NEW]}).returncode, 0)
+
+    def test_a_duplicate_stands_for_the_one_that_stays(self):
+        self.keep({"head": self.ticket.head, "findings": [self.NEW, self.NEW, self.NEW]})
+        for name, of in (("F-02", "F-02"), ("F-02", "F-09"), ("F-02", None)):
+            self.assertEqual(self.keep({"findings": [{"id": name, "disposition": "duplicate", "duplicate_of": of}]}).returncode, 1, of)
+        self.assertEqual(self.keep({"findings": [{"id": "F-02", "disposition": "duplicate", "duplicate_of": "F-01"}]}).returncode, 0)
+        for name, of in (("F-03", "F-02"), ("F-01", "F-03")):  # a chain, also from the other end
+            self.assertEqual(self.keep({"findings": [{"id": name, "disposition": "duplicate", "duplicate_of": of}]}).returncode, 1, of)
+        found = self.ticket.problems(self.results)
+        self.assertIn("F-01", found)
+        self.assertNotIn("F-02", found)
+
+    def test_a_fix_that_an_older_version_saved_is_pushed_but_not_verified(self):
+        old = {"id": "F-01", **self.NEW, "head": self.ticket.base, "disposition": "fixed", "commit": self.ticket.head}
+        evidence._write(os.path.join(self.ticket.folder, "review.json"), {"reviews": [{"head": self.ticket.head}], "findings": [old]})
+        self.assertEqual(self.ticket.problems(self.results), "")
+        lines, settled = evidence.progress(self.ticket.folder, self.ticket.task)
+        self.assertIn("F-01 FIXED", lines[0])
+        self.assertFalse(settled)
 
     def test_a_finding_about_the_pull_requests_text_is_fixed_without_a_commit(self):
         self.keep({"head": self.ticket.head, "findings": [{**self.NEW, "file": "PR text, Not checked"}]})

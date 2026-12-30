@@ -281,6 +281,21 @@ class Feedback(unittest.TestCase):
     def settle(self, name, disposition="fixed", **more):
         self.assertEqual(evidence.save_review(self.folder, {"findings": [{"id": name, "disposition": disposition, **more}]}), [])
 
+    def test_an_accepted_fix_still_waits_and_a_duplicate_waits_for_the_one_that_stays(self):
+        two = answer([thread("T1", comment(1, "a")), thread("T2", comment(2, "the same"))])
+        self.sync(two)
+        self.save({"thread-1": {"class": "bug", "decision": "fix"}, "thread-2": {"class": "bug", "decision": "fix"}})
+        self.settle("F-01", "accepted")
+        self.settle("F-02", "duplicate", duplicate_of="F-01")
+        shown = self.sync(two)
+        self.assertIn("to fix (F-01)", shown)
+        self.assertIn("to fix (F-02)", shown)
+        self.assertTrue(all("pushed" not in one for one in self.read()["items"].values()))
+        self.assertTrue(feedback.push_problems(self.folder, [NEXT]))
+        self.settle("F-01", commit=NEXT)
+        self.sync(answer(two["repository"]["pullRequest"]["reviewThreads"]["nodes"], head=NEXT))
+        self.assertEqual([one["pushed"] for one in self.read()["items"].values()], [NEXT, NEXT])
+
     def test_an_edit_during_the_fix_waits_with_its_new_text_and_the_push_still_needs_a_yes(self):
         edited = answer([thread("T1", comment(1, "fix a and b"))])
         self.sync(answer([thread("T1", comment(1, "fix a"))]))
