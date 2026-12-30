@@ -1,6 +1,6 @@
 ---
 name: e2e
-description: End-to-end check of a change on Tutor - starts a throwaway LMS and Studio from the worktree's code, runs the ticket's requirements against them over HTTP, records the results, deletes its test data and stops. Leaves the running site's code and services alone, but shares its databases. Used by /openedx:ticket in step 6, or on its own.
+description: End-to-end check of a change on Tutor - starts a throwaway LMS and Studio from the worktree's code, runs the ticket's requirements against them over HTTP, records the results and stops. Keeps its test data. Leaves the running site's code and services alone, but shares its databases. Used by /openedx:ticket in step 6, or on its own.
 model: sonnet
 context: fork
 background: false
@@ -13,15 +13,16 @@ Check this: $ARGUMENTS
 
 If no worktree is named, reply only that one is needed. You cannot ask the developer and do not see the conversation before this. Where you need an
 answer, stop and reply with the question and what you recommend. Otherwise reply with the results of step 4, the run's id, and the
-`LEFT` and `FAILED` lines of the cleanup.
+`E2E data kept` line.
 
 The running site runs the developer's own checkout, not the worktree, so it cannot show the change. This skill starts a
 second LMS and Studio from the worktree, next to it, and checks each requirement the way a user would reach it.
 
 They share the dev site's MySQL, MongoDB and Redis (its cache too), so a run writes test data there, in an organization of its own
-(`E2E<run>`) and with users of its own (`e2e-<name>-<run>`). `run.py` starts everything and always deletes it again.
+(`E2E<run>`) and with users of its own (`e2e-<name>-<run>`). `run.py` starts the servers and always stops them. The data stays,
+so that the developer can look at it: never delete it unless they ask.
 
-**Keep a run cheap.** Never type the start, user, clean-up or stop commands yourself: `run.py` does them. Read only what it prints.
+**Keep a run cheap.** Never type the start, user or stop commands yourself: `run.py` does them. Read only what it prints.
 Open a screenshot or a server's log only for a check that failed, and only the part about it (`grep`, `tail`). After two runs that failed
 for a reason in the checks or the setup, not in the change, stop and report what you saw: do not experiment.
 
@@ -50,7 +51,7 @@ cd <worktree> && python3 "${CLAUDE_SKILL_DIR}/../ticket/evidence.py" run <task f
 ```
 
 It takes one to three minutes: give the command a timeout of 10. Without a task folder, run `run.py` alone.
-It proves that the servers import the worktree's `--proof` file, and exits 0 only when every check passed and nothing was left behind.
+It proves that the servers import the worktree's `--proof` file, and exits 0 only when every check passed.
 
 - **The platform** (`edx-platform` or `openedx-platform`): add `--mount platform`. This covers Python and the APIs only: the mount
   hides the files built into the image, so a change to JavaScript, Sass or the entry points is `BLOCKED`, with that reason.
@@ -58,8 +59,8 @@ It proves that the servers import the worktree's `--proof` file, and exits 0 onl
 - **A Tutor plugin with nothing that runs in the containers:** `--mount none`.
 - **Something the checks need first** (a course role, a course that is not itself checked): `--setup <file.py>`, run in Studio's Django
   shell with `E2E_ORG` and `E2E_RUN` in `os.environ`.
-- **"Another run is going on":** it started nothing. Reply with what it printed and the question what to do. `run.py --clean` would
-  delete that run's data and stop its servers, so only the developer decides it.
+- **"Another run is going on":** it started nothing. Reply with what it printed and the question what to do. `run.py --stop` would
+  stop that run's servers, so only the developer decides it.
 - **`could not run`:** read the end of the log that it names, and report it under "Not run".
 
 ## 3. Run the checks
@@ -118,6 +119,9 @@ module.exports = async ({ as, lms, studio, org, run, check, allow }) => {
 };
 ```
 
+A form that loads its values (rerun, settings) empties a field that was filled before they came. Wait for them first:
+`await page.waitForFunction(() => document.querySelector('input[name=displayName]')?.value)`.
+
 `allow` and the result line work as described below. To run the checks again without starting over is not possible: each run is new.
 
 ### A changed MFE in the browser
@@ -165,8 +169,8 @@ A failed check is a finding for the ticket workflow, like a failing test.
 Start the name of each `check` with the id of its requirement: the checker refuses a log that leaves one out without a reason. A log that
 something else wrote can be attached, but is shown "as reported": `evidence.py attach <task folder> e2e <file>`.
 
-## 5. Clean up
+## 5. Afterwards
 
-`run.py` does it, also after a failure, in Studio and then in the LMS. Report its `FAILED` and `LEFT` lines as they are: every count must be 0.
-If one is not, say what is left, never that the clean-up worked. If the developer asked to keep the data to look at, add `--keep`, and give them
-the command that it prints. After a run of your own that was cut off, `run.py --clean`.
+The servers are stopped, also after a failure; the data stays in the dev site's databases. Give the developer the `E2E data kept` line: they can
+open those courses on their own site. Only when they ask to delete it: `run.py --delete <run>`, for one run at a time, then report its `FAILED` and
+`LEFT` lines as they are. After a run of your own that was cut off, `run.py --stop`.
