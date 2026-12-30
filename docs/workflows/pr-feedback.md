@@ -40,9 +40,10 @@ Claude checks the comments, shows what it found and waits for you. It changes an
 
 - It works while a Claude Code session is open in the workspace. **After a restart** a hook tells Claude to watch again, at your first message; comments
   written in between are found then.
-- One session watches. Others say which one it is.
+- One session watches, and watching ends when that session is closed. Others say which one it is; they do not take over, so type `watch` in one of them.
+- News that came just before Claude Code was closed is told again in the next session, until its text was shown.
 - A ticket that is being built is left alone: its comments are told when it is back at its pull request.
-- A pull request that was merged or closed is told once. So is a GitHub that cannot be reached for three looks.
+- A pull request that was merged or closed is told once. So is a ticket that cannot be reached for three looks.
 
 ## What it keeps
 

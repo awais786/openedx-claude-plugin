@@ -18,7 +18,8 @@ feedback.json
         finding    the id in review.json. What became of the fix is there, and is not copied here
         pushed     where the pull request was when the fix was on it, or was settled without a commit
         edited     the text changed since the decision: it waits again, also while it is being fixed
-        told       true when it was shown to the developer
+        told       true when its text was shown
+        announced  true when feedback_watch.py said that there is something, which a session that ended may never have looked at
         replied    true when a general comment or a review was answered; a thread's answer is seen on GitHub}
     push_approval  the developer's yes to push that commit, until its fixes are on the pull request. While a fix is open, pr_guard.py lets no other commit out
 """
@@ -155,7 +156,7 @@ def merge(old, new):
     """A comment as it is on GitHub now, with what was decided about it."""
     kept = {key: value for key, value in old.items() if key not in new}
     if old and old["body"] != new["body"] and not new["bot"]:  # a bot rewrites its own summary all the time
-        return {**new, **(kept if _open_fix(old) else {}), "edited": True, "told": False}
+        return {**new, **(kept if _open_fix(old) else {}), "edited": True, "told": False, "announced": False}
     return {**new, **kept}
 
 
@@ -272,13 +273,13 @@ def waiting(folder, saved):
     return [key for key, one in saved["items"].items() if state(one, findings) == "waiting"]
 
 
-def tell(folder, keys, pull_state):
-    """The developer heard of these comments and of this state: feedback_watch.py does not say them again."""
+def tell(folder, keys, how, pull_state):
+    """Mark these comments, and this state of the pull request, so that feedback_watch.py does not say them again."""
     with _alone(folder):
         saved = load(folder)
         for key in keys:
             if key in saved.get("items", {}):
-                saved["items"][key]["told"] = True
+                saved["items"][key][how] = True
         evidence._write(os.path.join(folder, NAME), {**saved, "told_state": pull_state})
 
 
@@ -362,7 +363,8 @@ def look(workspace, link, github):
             saved = answer.result()
             if saved:
                 show(folder, task, saved)
-                tell(folder, waiting(folder, saved), saved["state"])
+                if task.get("state") == "PR_READY":  # the watcher still has to say it when a ticket at work is back
+                    tell(folder, waiting(folder, saved), "told", saved["state"])
             else:
                 print(f"## {os.path.basename(folder)}: not looked at yet, run sync\n")
         except (OSError, ValueError, KeyError, TypeError) as error:

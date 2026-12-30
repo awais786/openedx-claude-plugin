@@ -22,12 +22,14 @@ class Watch(unittest.TestCase):
     ticket, write, read = test_feedback.Feedback.ticket, test_feedback.Feedback.write, test_feedback.Feedback.read
     setUp = test_feedback.Feedback.setUp
 
-    def watch(self, *looks, session="s1", parents=None):
+    def watch(self, *looks, session="s1", parents=None, after=None):
         """(exit code, output, how many looks). Each look is an answer, an error, or {pull request: answer}; after the last one it is stopped."""
         looks, self.looked = list(looks), 0
 
         def ask(owner, repo, number, cursors):
             got = looks[self.looked]
+            if callable(got):
+                got = got()
             got = got[number] if number in (got if isinstance(got, dict) else ()) else got
             if isinstance(got, Exception):
                 raise got
@@ -42,7 +44,7 @@ class Watch(unittest.TestCase):
         self.slept, out = 0, io.StringIO()
         with mock.patch.object(feedback, "ask", side_effect=ask), mock.patch.object(feedback_watch.time, "sleep", side_effect=sleep), \
                 mock.patch.object(feedback_watch, "parents", side_effect=parents or (lambda: [1])), contextlib.redirect_stdout(out):
-            code = feedback_watch.main(["x", "watch", self.workspace, "--session", session])
+            code = feedback_watch.main(["x", "watch", self.workspace, "--session", session, *(["--after", after] if after else [])])
         return code, out.getvalue()
 
     def test_it_is_quiet_until_something_is_written_and_then_ends(self):
@@ -51,20 +53,84 @@ class Watch(unittest.TestCase):
         self.assertEqual((code, self.looked), (0, 2))
         self.assertIn("app-1: 2 inline comments, 1 review from reviewer. https://github.com/o/app/pull/7", out)
         self.assertIn("openedx:pr-feedback", out)
-        self.assertIn(f"watch {self.workspace} --session s1", out)
+        self.assertIn(f"watch {self.workspace} --session s1 --after news", out)
         self.assertTrue(feedback_watch.load(self.workspace)["on"])
 
     def test_each_comment_is_told_once_also_by_a_later_watcher(self):
         first = comment(1, "a")
         self.assertIn("1 general comment", self.watch(answer(comments=[first]))[1])
-        self.assertEqual(self.watch(answer(comments=[first]))[1], "")
-        self.assertIn("1 general comment", self.watch(answer(comments=[first, comment(2, "b")]))[1])
-        self.assertIn("1 general comment", self.watch(answer(comments=[comment(1, "a, and c"), comment(2, "b")]))[1])
+        self.assertEqual(self.watch(answer(comments=[first]), after="news")[1], "")
+        self.on()
+        self.assertIn("1 general comment", self.watch(answer(comments=[first, comment(2, "b")]), after="news")[1])
+        self.assertIn("1 general comment", self.watch(answer(comments=[comment(1, "a, and c"), comment(2, "b")]), after="news")[1])
+
+    def on(self):
+        feedback_watch.save(self.workspace, on=True)
+
+    def sync(self, github):
+        with mock.patch.object(feedback, "ask", return_value=github), contextlib.redirect_stdout(io.StringIO()):
+            feedback.main(["x", "sync", self.workspace])
+
+    def test_news_that_nobody_read_is_told_again_in_the_next_session(self):
+        """Claude Code was closed after the watcher ended and before the comments were shown."""
+        github = answer(comments=[comment(1, "a")])
+        self.watch(github)
+        self.assertIn("1 general comment", self.watch(github, after="restart")[1])
+        self.sync(github)
+        self.assertEqual(self.watch(github, after="restart")[1], "")
+
+    def test_a_sync_does_not_use_up_the_news_of_a_ticket_at_work(self):
+        github, task = answer(comments=[comment(1, "a")]), self.read(name="task.json")
+        self.write(self.folder, "task.json", {**task, "state": "IMPLEMENTING"})
+        self.sync(github)
+        self.write(self.folder, "task.json", task)
+        self.assertIn("1 general comment", self.watch(github)[1])
+
+    def test_a_stop_during_a_look_holds(self):
+        def stopped():
+            feedback_watch.save(self.workspace, on=False)
+            return answer(comments=[comment(1, "a")])
+        self.assertEqual(self.watch(stopped)[1], "")
+        self.assertFalse(feedback_watch.load(self.workspace)["on"])
+
+    def test_only_the_developer_turns_it_on_again(self):
+        for after in ("news", "restart"):
+            feedback_watch.save(self.workspace, on=False)
+            self.assertEqual(self.watch(answer(comments=[comment(1, "a")]), after=after)[1], "")
+            self.assertFalse(feedback_watch.load(self.workspace)["on"])
+        self.assertIn("1 general comment", self.watch(answer(comments=[comment(1, "a")]))[1])
+
+    def test_watch_right_after_stop_waits_for_the_old_one_to_end(self):
+        feedback_watch.save(self.workspace, on=False, session="s1")
+        held = feedback_watch.lock(self.workspace)
+        done, real = [], feedback_watch.lock
+
+        def lock(workspace):
+            done.append(1)
+            if len(done) == 3:
+                held.close()
+            return real(workspace)
+        with mock.patch.object(feedback_watch, "lock", side_effect=lock):
+            code, out = self.watch(answer(comments=[comment(1, "a")]), session="s2")
+        self.assertEqual(code, 0)
+        self.assertIn("1 general comment", out)
+
+    def test_each_ticket_that_cannot_be_reached_is_told(self):
+        away = OSError("gone")
+        self.ticket("app-2", 8)
+        self.assertIn("app-1: OSError", self.watch(*[{7: away, 8: answer()}] * 3)[1])
+        out = self.watch(*[{7: away, 8: away}] * 3, after="news")[1]
+        self.assertIn("app-2: OSError", out)
+        self.assertNotIn("app-1", out)
+        self.assertIn("app-1: OSError", self.watch(*[{7: away, 8: answer()}] * 3)[1])  # typed again: told again
+
+    def test_a_machine_without_ps_can_watch(self):
+        with mock.patch.object(subprocess, "run", side_effect=FileNotFoundError("ps")):
+            self.assertEqual(feedback_watch.parents(), [os.getppid()])
 
     def test_what_a_sync_already_showed_is_not_told(self):
         github = answer(comments=[comment(1, "a")])
-        with mock.patch.object(feedback, "ask", return_value=github), contextlib.redirect_stdout(io.StringIO()):
-            feedback.main(["x", "sync", self.workspace])
+        self.sync(github)
         self.assertEqual(self.watch(github)[1], "")
 
     def test_several_pull_requests_are_told_apart(self):
@@ -86,7 +152,7 @@ class Watch(unittest.TestCase):
             self.assertEqual(feedback.save(self.folder, {"items": {"comment-1": {"class": "bug", "decision": "fix", "file": "app/x.py:3"}}}), [])
             edited = answer(comments=[comment(1, "a and b")])
             self.assertIn("1 general comment", self.watch(edited)[1])
-            self.assertEqual(self.watch(edited)[1], "")
+            self.assertEqual(self.watch(edited, after="news")[1], "")
 
     def test_a_merged_pull_request_is_told_once(self):
         self.assertIn("is MERGED", self.watch(answer(state="MERGED"))[1])
@@ -98,9 +164,10 @@ class Watch(unittest.TestCase):
         code, out = self.watch(away, away, away)
         self.assertEqual((code, self.looked), (0, 2))
         self.assertIn("3 times in a row: app-1: OSError: no network", out)
-        self.assertEqual(self.watch(away, away, away, away)[1], "")
-        self.watch(answer())
-        self.assertFalse(feedback_watch.load(self.workspace)["failing"])
+        self.assertEqual(self.watch(away, away, away, away, after="news")[1], "")
+        self.on()
+        self.watch(answer(), after="news")
+        self.assertEqual(feedback_watch.load(self.workspace)["failing"], [])
 
     def test_a_second_watcher_does_not_start(self):
         feedback_watch.save(self.workspace, on=True, session="s1")
@@ -132,7 +199,7 @@ class Watch(unittest.TestCase):
         feedback_watch.save(self.workspace, on=True)
         given = json.loads(self.run_hook(self.folder))["hookSpecificOutput"]
         self.assertEqual(given["hookEventName"], "SessionStart")
-        self.assertIn(f"watch {self.workspace} --session s9", given["additionalContext"])
+        self.assertIn(f"watch {self.workspace} --session s9 --after restart", given["additionalContext"])
         with feedback_watch.lock(self.workspace):
             self.assertEqual(self.run_hook(), "")
         with contextlib.redirect_stdout(io.StringIO()):
