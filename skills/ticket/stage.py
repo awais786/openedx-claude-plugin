@@ -94,6 +94,12 @@ def start(folder, task, name, session):
         was = (task.get("stages") or {}).get(later) or {}
         if was.get("status") == "done" or (was.get("started_at") and was.get("status") != "skipped"):
             change["stages"][later] = {"status": "pending", "started_at": None, "finished_at": None}
+    research = (task.get("stages") or {}).get("research") or {}
+    if name == "research":
+        change["stages"][name]["head"] = None
+    elif name == "build" and research.get("status") == "skipped" and not research.get("head"):
+        # The checker looks at what changes after this: without research, only documents and tests may.
+        change["stages"]["research"] = {"head": (check_task._repo(task) or {}).get("head")}
     if name in STATE:
         change["state"] = STATE[name]
     if session:

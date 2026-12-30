@@ -4,12 +4,14 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_task  # noqa: E402
 import save_task  # noqa: E402
 import stage  # noqa: E402
 
@@ -114,9 +116,44 @@ class Stage(unittest.TestCase):
         self.assertEqual((code, task["state"]), (1, "NEW"))
         self.assertIn("Memory consulted", out)
         with open(os.path.join(self.folder, "plan.md"), "a") as f:
-            f.write("\n## Memory consulted\n\nNone. The team has no notes.\n")
+            f.write("\n## Memory consulted\n\nNone. The team has no notes.\n\n## Not checked\n\nNone. All of it was read.\n")
+        code, out, _ = self.run_it("--start", "worktree")
+        self.assertEqual(code, 1)
+        self.assertIn("stage research is not recorded", out)
+        save_task.save(self.folder, {"stages": {"research": {"status": "done"}}})
         code, out, task = self.run_it("--start", "worktree")
         self.assertEqual((code, task["state"]), (0, "READY_TO_BUILD"), out)
+
+    def test_code_written_after_a_skipped_research_is_found(self):
+        repo = os.path.join(self.folder, "repo")
+
+        def commit(name):
+            os.makedirs(os.path.dirname(os.path.join(repo, name)), exist_ok=True)
+            with open(os.path.join(repo, name), "a") as f:
+                f.write("x\n")
+            for args in (["add", "."], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", name]):
+                subprocess.run(["git", "-C", repo, *args], check=True)
+            return subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+
+        subprocess.run(["git", "init", "-q", repo], check=True)
+        base, before = commit("README.md"), commit("app/old.py")
+        save_task.save(self.folder, {"requirements": ["REQ-01"], "plan_version": 1,
+                                     "worktree": {"path": repo, "branch": "b", "base": base, "head": before, "commits": [before]},
+                                     "stages": {"research": {"status": "skipped", "reason": "only documents"}}})
+        with open(os.path.join(self.folder, "plan.md"), "w") as f:
+            f.write("Plan version: 1\nREQ-01\n\n## Memory consulted\n\nNone. No notes.\n\n## Not checked\n\nNone. All was read.\n")
+        code, out, task = self.run_it("--start", "build")
+        self.assertEqual((code, task["stages"]["research"]["head"]), (0, before), out)
+        commit("docs/a.md")
+        commit("app/tests/test_a.py")
+        self.assertEqual(check_task._repo(task)["unresearched"], [])
+        commit("app/new.py")
+        self.run_it("--start", "build")  # going back to build does not forget where the code began
+        with open(os.path.join(self.folder, "task.json"), encoding="utf-8") as f:
+            task = json.load(f)
+        self.assertEqual(check_task._repo(task)["unresearched"], ["app/new.py"])
+        _, _, task = self.run_it("--start", "research")
+        self.assertNotIn("head", task["stages"]["research"])
 
     def test_a_waiting_ticket_does_not_go_on_by_itself(self):
         for state in ("AWAITING_APPROVAL", "BLOCKED"):

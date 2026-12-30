@@ -60,6 +60,9 @@ A list of findings is where the work starts. For each one, in this order:
 4. **Read the final diff,** `git diff <commit reviewed>..HEAD`: every changed line belongs to a finding. Take out what does not.
 5. **Save `fixed`** with its commit and its test.
 
+**A finding about code that a fix just added** means the fix rested on something nobody had looked up. Do not patch it: go back to `research` with
+that question, or take the fix out and choose a simpler one. For a rare case, propose to leave it and tell people.
+
 You are done when `evidence.py findings <task folder>` says COMPLETE. If a finding cannot be fixed safely, go on with the others, then say for that one exactly
 what blocks it: what you tried, what happened, and who has to decide or give what.
 
