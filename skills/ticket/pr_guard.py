@@ -674,6 +674,8 @@ def edits_a_record(path, cwd):
 
 def edits_a_checkout(path, cwd, tasks):
     """Is this a repository's file outside the worktrees, in the workspace of one of these tickets or in the ticket's own repository?"""
+    if not tasks:
+        return False
     path = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
     if os.path.basename(path) == "CLAUDE.md" or ".tutor-agent" in path.split(os.sep):
         return False

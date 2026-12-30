@@ -522,6 +522,14 @@ class Guard(unittest.TestCase):
         self.save("task.json", json.dumps({**self.task, "state": "COMPLETED"}))
         self.assertEqual(self.edit(path).returncode, 0)
 
+    def test_without_a_ticket_an_edit_does_not_need_git(self):
+        path = os.path.join(self.other, "app.py")
+        for session, code in (("s2", 0), ("s1", 2)):
+            data = {"cwd": self.workspace, "session_id": session, "tool_input": {"file_path": path}}
+            r = subprocess.run([sys.executable, "-B", SCRIPT], input=json.dumps(data), capture_output=True, text=True,
+                               env={**os.environ, "PATH": self.folder})  # no git there
+            self.assertEqual(r.returncode, code, r.stderr)
+
     def test_a_workspace_that_is_the_repository_itself(self):
         subprocess.run(["git", "init", "-q", self.workspace], check=True)
         self.assertEqual(self.edit(os.path.join(self.workspace, "app.py")).returncode, 2)
