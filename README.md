@@ -120,7 +120,7 @@ What counts as high risk, and how to leave it running: [the ticket workflow](doc
 | No push or pull request from a ticket's worktree after a failed check, or with a missing one that you did not waive | A hook, on `git push`, `gh pr create` and `gh api` |
 | In a repository you cannot push to, only the approved commit is pushed, to your fork | The same hook |
 | No code before a plan that needs your approval has it | `check_task.py`, which the instructions run |
-| A ticket's branch is the only one its worktree is pushed to, never by force | The same hook |
+| A ticket's branch is the only one its worktree is pushed to, never by force, and only with the commit that was checked | The same hook |
 | While a session works on a ticket: no merge or approval, only draft pull requests, no push to a main branch or by force, no command that empties a database, no Tutor, Docker or `migrate` command that changes your running site | The same hook |
 | While a session works on a ticket: files of a repository are edited only in a worktree, not in the checkouts your site runs | The same hook, on Claude's edit tools |
 | When a push fixes review comments, only the commit you approved is pushed | The same hook |

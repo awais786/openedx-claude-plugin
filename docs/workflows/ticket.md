@@ -144,7 +144,7 @@ branch, and blocks the command when something is missing, or when the ticket's `
 written only by `skills/ticket/save_task.py`, so a crash cannot cut it off. It catches a skipped step and a result without a run behind it, not a forged one: read the
 evidence in the PR.
 
-It also blocks what a run must never do. A ticket's worktree is pushed only to the ticket's own branch, never by force. And from the first
+It also blocks what a run must never do. A ticket's worktree is pushed only to the ticket's own branch, never by force, and only with the commit that was checked. And from the first
 stage until the ticket is `COMPLETED` or `CANCELLED`, the session that runs it cannot merge or approve, make a pull request ready, open one
 that is not a draft, push to a main branch or by force, empty a database, or change the running site: `tutor ... launch`, `stop`, `restart` or `do`, `tutor config save`, `docker stop`, `migrate` and the like. The throwaway
 `e2e-` servers, and a Tutor root in a temporary folder, are left alone. When such a command is needed, run it in a terminal of your own.

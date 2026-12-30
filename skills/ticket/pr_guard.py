@@ -6,7 +6,7 @@ In somebody else's project (check_task.foreign) the command must also be one of 
 approved commit to the approved fork, or `gh pr create` into the approved repository. In the team's own, a push that answers review comments
 needs the developer's yes for that commit (feedback.py).
 
-A ticket's worktree is pushed only to the ticket's own branch. In a session that worked on a ticket which is not COMPLETED or
+A ticket's worktree is pushed only to the ticket's own branch, and only the commit that was checked. In a session that worked on a ticket which is not COMPLETED or
 CANCELLED, whatever its checks say, these are blocked everywhere: merging or approving a pull request, making it ready, or opening one that
 is not a draft; a push that forces, deletes, sends every branch, or goes to a main branch; the Tutor, Docker and `migrate` commands that
 change the running site; and the ones that empty a database. The end-to-end servers, named `e2e-...`, may be stopped. For a ticket of somebody
@@ -573,7 +573,7 @@ def _commits(command, cwd):
     for place, words in _pushes(command, cwd):
         refs = [ref.lstrip("+").split(":")[0] for ref in _named(words)[1:]] or ["HEAD"]
         out += [_git(place, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") if place and ref else "" for ref in refs]
-    return out or [""]  # `gh api` can write the branch too
+    return out
 
 
 def push_problems(command, cwd, branch=None):
@@ -627,8 +627,13 @@ def _problems(folder, command, cwd):
             return form_problems(command, task)
         if makes_commits(command):
             return ["the same command also changes the commit, after this check: run the two apart"]
-        return push_problems(command, cwd, task["worktree"].get("branch")) + \
-            feedback.push_problems(folder, _commits(command, cwd))
+        commits, checked = _commits(command, cwd), _git(task["worktree"]["path"], "rev-parse", "HEAD")
+        out = push_problems(command, cwd, task["worktree"].get("branch")) + feedback.push_problems(folder, commits or [""])  # `gh api` can write it too
+        out += [f"it sends {commit[:12] or 'a commit that cannot be told'}, not the commit that was checked, {checked[:12]}: push HEAD of the worktree, "
+                "with its folder and the branch written out" for commit in commits if commit != checked]
+        if any("api" in rest and _api_writes_a_branch(rest[rest.index("api") + 1:]) for words in _runs(command) for rest in _after(words, "gh")):
+            out.append("it writes the branch through GitHub, so nothing says that it is the commit that was checked: use `git push`")
+        return out
     except Exception as error:  # pylint: disable=broad-except
         return [f"the check itself failed: {type(error).__name__}: {error}"]
 
