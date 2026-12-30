@@ -1,10 +1,12 @@
 """Tests for save_task.py. Run: python3 -m unittest skills/ticket/test_save_task.py"""
 
+import concurrent.futures
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -63,6 +65,21 @@ class Save(unittest.TestCase):
         for change in ({"highest_risk": "low"}, {"highest_risk": None}, {"risk": None, "highest_risk": None}):
             save_task.save(self.folder, change)
             self.assertEqual(self.read()["highest_risk"], "critical", change)
+
+    def test_changes_saved_at_the_same_time_are_all_kept(self):
+        save_task.save(self.folder, {"state": "NEW"})
+        merge = save_task.merge
+
+        def slowly(old, new, add=False):
+            merged = merge(old, new, add)
+            if "commits" in new:  # the file was read, and is not written yet: time for the others to read it too
+                time.sleep(0.1)
+            return merged
+        with mock.patch.object(save_task, "merge", slowly), concurrent.futures.ThreadPoolExecutor(4) as pool:
+            saved = list(pool.map(lambda name: save_task.save(self.folder, {"commits": [name]}, add=True), "abcd"))
+        self.assertEqual(saved, [[]] * 4)
+        self.assertEqual(sorted(self.read()["commits"]), list("abcd"))
+        self.assertEqual(os.listdir(self.folder), ["task.json"])
 
     def test_command_line(self):
         for text, code, out in (('{"state": "NEW"}', 0, "saved"), ("{", 1, "not valid JSON")):

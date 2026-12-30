@@ -61,4 +61,5 @@ last word is yours, does not wait. The numbers of these are always shown.
 - In somebody else's project the hook allows one general comment with an approved text, not an answer in each thread.
 - Claude Code's own `/steward` and `/ship` also fix review comments, outside this workflow and its checks. Do not run them on the same pull request.
 
-`/openedx:review <PR link>` is something else: a new code review, which fixes what it finds and pushes without asking.
+`/openedx:review <PR link>` is something else: a new code review, which fixes what it finds and pushes. It asks before the push only when a
+reviewer asked for one of the fixes.

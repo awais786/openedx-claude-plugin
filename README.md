@@ -19,7 +19,7 @@ where it goes through your fork.
 | Python 3.9 or later, as `python3` | Every Bash command and file edit: the plugin checks each one with a small script before it runs |
 | Docker and Tutor, with your development site running | Tests and end-to-end checks. They use its databases |
 | An `edx-platform` checkout at your site's release | Research, which only reads it. The first run finds it, or asks |
-| Google Chrome, Node.js and `playwright` | Only when an MFE changes |
+| Google Chrome, Node.js and `playwright` | End-to-end checks: they run in Chrome |
 
 <details>
 <summary>Get the platform checkout, and Playwright</summary>
@@ -121,7 +121,7 @@ What counts as high risk, and how to leave it running: [the ticket workflow](doc
 | In a repository you cannot push to, only the approved commit is pushed, to your fork | The same hook |
 | No code before a plan that needs your approval has it | `check_task.py`, which the instructions run |
 | A ticket's branch is the only one its worktree is pushed to, never by force, and only with the commit that was checked | The same hook |
-| While a session works on a ticket: no merge or approval, only draft pull requests, no push to a main branch or by force, no command that empties a database, no Tutor, Docker or `migrate` command that changes your running site | The same hook |
+| While a session works on a ticket: no merge or approval, only draft pull requests, no push to a main branch or by force, no `flush`, `sqlflush` or `reset_db`, no Tutor, Docker or `migrate` command that changes your running site | The same hook |
 | While a session works on a ticket: files of a repository are edited only in a worktree, not in the checkouts your site runs | The same hook, on Claude's edit tools |
 | When a push fixes review comments, only the commit you approved is pushed | The same hook |
 | No answer to a reviewer, and no resolved thread, without your yes | Instructions, and Claude Code's permission prompt |
@@ -131,7 +131,7 @@ What counts as high risk, and how to leave it running: [the ticket workflow](doc
 
 **The hook catches a skipped step and a pass without a recorded run, not every way out.** A script runs the tests and keeps the logs, but whether a
 test asks the right question is for you, and Claude records your approvals: read the evidence. It does
-not see a file that a Bash command writes, a command inside a script or a saved Git alias, one made with another tool (a GitHub MCP server, for example), or a worktree
+not see SQL or Django shell code that deletes data, a file that a Bash command writes, a command inside a script or a saved Git alias, one made with another tool (a GitHub MCP server, for example), or a worktree
 whose task folder was deleted.
 
 **End to end cannot test** a database migration, or the platform's own JavaScript and Sass: it reports those as blocked, and asks for
@@ -182,9 +182,9 @@ Research and tests run in agents on Sonnet. Plans and code are written in your o
 |---|---|---|
 | `/openedx:issues <owner>/<repo>` | Recommends up to three free issues of an Open edX repository | No |
 | [`/openedx:research <question>`](docs/workflows/research.md) | Answers a question about the code, with `path:line` references | No |
-| [`/openedx:review <PR link>`](docs/workflows/review.md) | Runs Claude Code's `/code-review` at high, and checks the plugin's guidelines | Yes: on a pull request that `/openedx:ticket` made, or that you opened yourself, it fixes what it finds, tests it end to end and pushes to the same pull request. Say "only review" for no changes. Posts only the findings you pick |
+| [`/openedx:review <PR link>`](docs/workflows/review.md) | Runs Claude Code's `/code-review` at high, and checks the plugin's guidelines | Yes: on a pull request that `/openedx:ticket` made, or that you opened yourself, it fixes what it finds, tests it end to end and pushes to the same pull request. It asks before a push with a fix that a reviewer asked for. Say "only review" for no changes. Posts only the findings you pick |
 | [`/openedx:pr-feedback`](docs/workflows/pr-feedback.md) | Fetches the review comments on your tickets' pull requests, checks each one and asks you. `status` shows where each stands, `watch` and `stop` turn on and off that it looks by itself | Only after your yes: it continues the ticket, and asks again before it pushes, answers or resolves |
-| [`/openedx:e2e <worktree>`](docs/workflows/e2e.md) | Checks a change on a throwaway LMS and Studio | Test data in your dev database, deleted at the end |
+| [`/openedx:e2e <worktree>`](docs/workflows/e2e.md) | Checks a change on a throwaway LMS and Studio | Test data in your dev database. It is kept, until you ask to delete it |
 | [`/openedx:dashboard`](docs/workflows/dashboard.md) | A local page of this workspace's sessions and agents | No |
 
 To map your installation again, for example after an upgrade, ask: "refresh the Open edX installation map".
