@@ -9,6 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_memory  # noqa: E402
 import check_task  # noqa: E402
+import feedback  # noqa: E402
 
 
 def read(name):
@@ -48,6 +49,13 @@ class TestSkill(unittest.TestCase):
         step_2 = read("SKILL.md").split("\n## 2. ")[1].split("\n## 3. ")[0]
         self.assertIn("**On resume,**", step_2)
         self.assertIn("`/openedx:review` handed", step_2)
+
+    def test_feedback_hands_over_to_the_ticket_and_asks_first(self):
+        page = read(os.path.join(os.pardir, "pr-feedback", "SKILL.md"))
+        for word in ("${CLAUDE_SKILL_DIR}/../ticket/feedback.py", '"On resume" in its step 2', "Until step 3 has the developer's answer, change nothing",
+                     "push_approval", *(f"`{name}`" for name in (*feedback.CLASSES, *feedback.DECISIONS, "build", "research", "plan"))):
+            self.assertIn(word, page)
+        self.assertIn("`/openedx:pr-feedback` did", read("SKILL.md").split("**On resume,**")[1].split("\n\nRead the project's")[0])
 
     def test_the_review_goes_on_to_the_fix_without_asking(self):
         review = read(os.path.join(os.pardir, "review", "SKILL.md"))
