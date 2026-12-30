@@ -104,7 +104,7 @@ async function main(env, checksFile) {
 
   try {
     await checks({
-      as, lms, studio,
+      as, lms, studio, run: env.E2E_RUN, org: env.E2E_ORG,
       // One check on a page: it passes when run() does not throw; what run() returns is the evidence.
       check: (name, page, run) => { const one = runCheck(name, page, run); started.push(one); return one; },
       // Expects a refused call ('403 POST /api/x') or a page error that matches, and says why it is right.

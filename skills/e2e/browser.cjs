@@ -244,7 +244,7 @@ async function main(env, checksFile) {
     };
 
     await checks({
-      page,
+      page, run: env.E2E_RUN, org: env.E2E_ORG,
       // Opens a page of the MFE, such as '/course/<id>/settings/details'. Call it again to reload.
       open: async (where) => {
         await page.goto(`${s.app}${s.root}${where}`, { waitUntil: 'commit' });
