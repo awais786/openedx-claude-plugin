@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 RUNNING_SECONDS = 90  # a file written to this recently is a session or agent still at work
+LOCAL = re.compile(r"(127\.0\.0\.1|localhost)(:\d+)?", re.I)
 
 
 def project_dir(workspace):
@@ -129,16 +130,14 @@ td:last-child{{color:#6e6e73;max-width:420px}} .run{{color:#fff;background:#1a7f
 <th>Tokens</th><th>Last tool</th><th>First prompt</th></tr>{body}</table></body></html>"""
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--workspace", default=os.getcwd())
-    parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--hours", type=int, default=24)
-    args = parser.parse_args()
-
+def handler(workspace, hours):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802  the name http.server calls
-            data = page(args.workspace, args.hours).encode()
+            # Another website can point a name of its own at 127.0.0.1, and would then read this page.
+            if not LOCAL.fullmatch(self.headers.get("Host") or ""):
+                self.send_error(403, "Open it as 127.0.0.1 or localhost")
+                return
+            data = page(workspace, hours).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
@@ -148,7 +147,17 @@ def main():
         def log_message(self, *_):
             pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    return Handler
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--workspace", default=os.getcwd())
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--hours", type=int, default=24)
+    args = parser.parse_args()
+
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), handler(args.workspace, args.hours))
     print(f"Agents page: http://127.0.0.1:{args.port}  (workspace {args.workspace}; Ctrl+C to stop)", flush=True)
     server.serve_forever()
 
