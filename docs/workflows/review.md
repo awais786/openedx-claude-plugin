@@ -33,6 +33,7 @@ and a push to the same pull request. Asking "review <PR link>" in a session does
                a decision, or a request from outside the project
                                     ▼
    5 Fix       the ticket workflow again, from Build: tests, checks, end to end, push to the same PR
+               ► STOP before the push, when a reviewer asked for one of the fixes
 ```
 
 Step 2 also reads what reviewers already asked for on the pull request, and step 3 checks it like any other finding.
@@ -42,6 +43,9 @@ In a ticket, every finding is kept in `review.json`, also a rejected one with it
 ## Fixing what it finds
 
 Blockers, majors and what the project's reviewers asked for are fixed. Minor findings are listed, not fixed. Nothing is posted without your yes.
+
+**When a reviewer asked for one of the fixes, you approve the commit before it is pushed,** as with [`/openedx:pr-feedback`](pr-feedback.md). The comment
+is saved in the same `feedback.json`, and the hook refuses another commit. Saving it is an instruction to Claude: the hook cannot see a comment that was not saved.
 
 The review looks for the task folder whose `task.json` names this pull request, and resumes that ticket at Build, at Research when a fix changes
 behaviour, or at Plan when it changes the approach, a requirement or the risk.

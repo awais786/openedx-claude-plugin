@@ -26,6 +26,7 @@ the one finding that mattered (paid-course reruns got a free mode) where a plan-
    review, guidelines or a reviewer).
    - **When `/openedx:ticket` runs this** (step 6): return all the findings, also the dropped ones, and stop here. It saves them, and fixes the blockers and majors.
    - **Otherwise go on to step 5 in the same turn, without asking,** with the blockers, the majors and what reviewers of the project asked for.
+     Only the push waits for a yes, and only when it has a fix that a reviewer asked for (step 5).
      List the minor ones as not fixed. Nothing to fix: say so, and stop.
    - **Ask first, in one question,** only about a finding that would change something the developer or the approved plan decided, or a request from
      someone outside the project. Go on with the others.
@@ -45,3 +46,19 @@ the one finding that mattered (paid-course reruns got a free mode) where a plan-
    - **Not found:** the pull request was opened by hand. Read `${CLAUDE_SKILL_DIR}/../ticket/SKILL.md` in full, then
      `${CLAUDE_SKILL_DIR}/../ticket/adopt.md`, and follow that page, with the same two values put in. It takes over only the developer's own pull
      request. For anybody else's, change nothing, and offer to post the findings instead.
+
+   **A fix that a reviewer asked for** is recorded, so that the hook holds the push until the developer said yes. Before you change code, and once
+   `task.json` has the pull request and the worktree:
+
+       python3 "${CLAUDE_SKILL_DIR}/../ticket/feedback.py" sync "$PWD" --pr <link>
+       python3 "${CLAUDE_SKILL_DIR}/../ticket/feedback.py" save <task folder> <<'JSON'
+       {"items": {"thread-123": {"class": "bug", "decision": "fix"}}}
+       JSON
+
+   Run them in the workspace, the folder with `.tutor-agent/`. The ids are in what `sync` prints; the classes are in step 2 of the
+   `openedx:pr-feedback` skill. Save only the comments you will fix, also when the review found the same problem itself, and never one that already
+   has a decision. Each becomes a finding in `review.json`: do not save it there a second time.
+   Before the push, show the diff, the results and which comment each commit answers, and ask whether to push. No answer is not a yes. After the yes,
+   save `{"push_approval": {"head": "<the whole commit>", "at": "<time>"}}` with `feedback.py save`, then push. A later commit needs a new yes. After the
+   push run `sync` again, which closes what was pushed, and offer `/openedx:pr-feedback` to answer the reviewers.
+   Without such a fix, push without asking. A ticket with `fork` always asks, with `publish_approval`, as the ticket workflow says.

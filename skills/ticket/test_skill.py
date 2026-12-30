@@ -63,6 +63,13 @@ class TestSkill(unittest.TestCase):
         self.assertNotIn("After a yes to fix", review)
         self.assertIn("Post nothing until the developer says yes", review)
 
+    def test_the_review_asks_before_it_pushes_what_a_reviewer_asked_for(self):
+        part = read(os.path.join(os.pardir, "review", "SKILL.md")).split("**A fix that a reviewer asked for**")[1]
+        for word in ('feedback.py" sync "$PWD" --pr <link>', 'feedback.py" save <task folder>', '"decision": "fix"', "push_approval", "ask whether to push",
+                     "Without such a fix, push without asking"):
+            self.assertIn(word, part)
+        self.assertLess(part.index("sync"), part.index("push_approval"))
+
     def test_the_review_takes_over_the_developers_own_pull_request(self):
         self.assertIn("${CLAUDE_SKILL_DIR}/../ticket/adopt.md", read(os.path.join(os.pardir, "review", "SKILL.md")))
         page = read("adopt.md")
