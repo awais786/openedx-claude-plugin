@@ -145,9 +145,8 @@ Look in the code first: do not ask what it can answer. For a smaller gap, choose
    whether to go on or to save `CANCELLED`.
 4. Go on from the first stage that is not done. Do not redo finished research or code; say which stages you skip, and why.
 5. When every stage is done, read the review of the pull request. Show what it asks and what you suggest. When `/openedx:review` handed
-   over findings to fix, those are the work: do not ask again. For a change in the code start
-   `build` again, `research` when a fix changes behaviour, or `plan` when it changes the approach, a requirement or the risk. Then steps 6 and 7: the push updates the same
-   pull request. Post an answer only after a yes.
+   over findings to fix, or `/openedx:pr-feedback` did, those are the work: do not ask again. For a change in the code start
+   `build` again, `research` when a fix changes behaviour, or `plan` when it changes the approach, a requirement or the risk. Then steps 6 and 7: the push updates it. Post an answer only after a yes.
 
 Read the project's `CLAUDE.md` and README: team rules there win over this skill and `tutor.md`. Do what `tutor.md` says under
 Discover, then find out:

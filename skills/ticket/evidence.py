@@ -170,8 +170,9 @@ def load_review(folder):
     return json.loads(_read(folder, "review.json"))
 
 
-def save_review(folder, change):
-    """Add findings, or say what became of them. The reasons it was not saved; an empty list means it was."""
+def save_review(folder, change, reviewed=True):
+    """Add findings, or say what became of them. The reasons it was not saved; an empty list means it was. Without `reviewed` they come from
+    comments on that commit, which is no review of it."""
     review = load_review(folder)
     known, wrong = {f["id"]: f for f in review["findings"]}, []
     if not isinstance(change, dict) or not isinstance(change.get("findings"), list) or not all(isinstance(f, dict) for f in change["findings"]):
@@ -179,7 +180,8 @@ def save_review(folder, change):
     if change.get("head"):
         if change["findings"] and all(given.get("id") for given in change["findings"]):
             return ["this only says what became of findings: leave head out. After a new review, give head with what it found, or an empty list"]
-        review["reviews"].append({"head": change["head"], "at": _now()})
+        if reviewed:
+            review["reviews"].append({"head": change["head"], "at": _now()})
     for given in change["findings"]:
         finding = known.get(given.get("id"))
         name = given.get("id") or str(given.get("finding"))[:60]
