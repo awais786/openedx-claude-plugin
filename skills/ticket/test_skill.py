@@ -84,6 +84,14 @@ class TestSkill(unittest.TestCase):
             self.assertIn(word, part)
         self.assertLess(part.index("sync"), part.index("push_approval"))
 
+    def test_the_review_goes_on_to_the_answers(self):
+        review, feedback = (read(os.path.join(os.pardir, name, "SKILL.md")) for name in ("review", "pr-feedback"))
+        self.assertIn('go on with "Answer the reviewers"', review)
+        self.assertNotIn("offer `/openedx:pr-feedback` to answer", review)
+        answers = feedback.split("## 6. Answer the reviewers")[1]
+        for word in ("VERIFIED", "ask which to post", "the test that shows it"):
+            self.assertIn(word, answers)
+
     def test_the_review_takes_over_the_developers_own_pull_request(self):
         self.assertIn("${CLAUDE_SKILL_DIR}/../ticket/adopt.md", read(os.path.join(os.pardir, "review", "SKILL.md")))
         page = read("adopt.md")

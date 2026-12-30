@@ -298,6 +298,39 @@ def push_problems(folder, commits):
             "and save the yes as `push_approval` with feedback.py"]
 
 
+def resolve_problems(tasks, command):
+    """Why pr_guard.py does not resolve the review threads of this command. `tasks`: {folder: task} of the session's tickets."""
+    threads = {one["thread"]: (folder, task, one) for folder, task in tasks.items() for one in load(folder).get("items", {}).values() if one.get("thread")}
+    named = {name for name in threads if re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", command)} | set(re.findall(r"\bPRRT_[\w-]+", command))
+    if not named:
+        return ["it does not say which thread it resolves: write the thread's id in the command, as feedback.json has it"]
+    out = []
+    for name in sorted(named):
+        if name not in threads:
+            out.append(f"thread {name} is not one that this ticket knows: run `feedback.py sync`, and decide about it first")
+            continue
+        folder, task, one = threads[name]
+        decision, wrong = one.get("decision"), None
+        if one.get("edited"):
+            wrong = "its text changed since it was decided: read it again"
+        elif decision == "fix":
+            finding = _findings(folder).get(one.get("finding"))
+            status, missing = evidence._Proof(folder, task).finding(finding, evidence._waived(task)) if finding else ("missing", None)
+            if status != "VERIFIED":
+                wrong = f"{one.get('finding')} is {status}, not VERIFIED: {missing or 'nothing is saved that shows the fix'}"
+            elif not one.get("pushed"):
+                wrong = f"the fix of {one['finding']} is not on the pull request, as far as `feedback.py sync` saw: push it, and sync again"
+        elif decision == "later":
+            wrong = "it was kept for later"
+        elif decision == "reply":
+            wrong = None if one.get("answered") else "it is not answered on GitHub yet: post the answer, and run `feedback.py sync`"
+        elif decision != "none":
+            wrong = "nothing was decided about it"
+        if wrong:
+            out.append(f"thread {name} stays open: {wrong}")
+    return out
+
+
 def known_commit(task, head):
     worktree = task.get("worktree") or {}
     mine = [worktree.get("base"), worktree.get("head"), *(worktree.get("commits") or [])]

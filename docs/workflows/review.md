@@ -53,6 +53,7 @@ each finding that is left. A later session goes on from there. Nothing is posted
 
 **When a reviewer asked for one of the fixes, you approve the commit before it is pushed,** as with [`/openedx:pr-feedback`](pr-feedback.md). The comment
 is saved in the same `feedback.json`, and the hook refuses another commit. Saving it is an instruction to Claude: the hook cannot see a comment that was not saved.
+After the push Claude shows the answers and asks which to post and which threads to resolve. The hook refuses to resolve one whose fix is not verified or not pushed.
 
 The review looks for the task folder whose `task.json` names this pull request, and resumes that ticket at Build, at Research when a fix changes
 behaviour, or at Plan when it changes the approach, a requirement or the risk.

@@ -10,7 +10,8 @@ A ticket's worktree is pushed only to the ticket's own branch, and only the comm
 (save_task.py asks GitHub before it saves that), whatever its checks say, also when it was cancelled, these are blocked everywhere: merging or approving a pull request, making it ready, or opening one that
 is not a draft; a push that forces, deletes, sends every branch, or goes to a main branch; the Tutor, Docker and `migrate` commands that
 change the running site; and the ones that empty a database. The end-to-end servers, named `e2e-...`, may be stopped. For a ticket of somebody
-else's project, a comment needs the approval of its exact text, in task.json. A person can still run any of these in a terminal of their own.
+else's project, a comment needs the approval of its exact text, in task.json. A review thread is resolved
+only when its fix is verified and on the pull request, or when it needed none and was answered. A person can still run any of these in a terminal of their own.
 
 Such a session edits the files of a repository only in a worktree: the checkouts are what the running site uses. Notes (.tutor-agent/),
 CLAUDE.md and files outside every repository are left alone. Only the edit tools are seen, not a Bash command that writes a file.
@@ -511,6 +512,13 @@ def comment_problems(command, cwd, tasks):
             "`comment_approvals` of task.json, then run `gh ... comment <url> --body-file <file>` as a command of its own"]
 
 
+def thread_problems(command, tasks):
+    """A review thread is resolved only when what it asks for is done, and shown to be."""
+    if not any("graphql" in rest and re.search(r"\bresolveReviewThread\b", " ".join(rest)) for words in _runs(command) for rest in _after(words, "gh")):
+        return []
+    return feedback.resolve_problems(tasks, command)
+
+
 def _api_merges(rest):
     text = " ".join(rest)
     return bool(re.search(r"repos/[^/\s]+/[^/\s]+/(pulls/\d+/merge|merges)\b", text) or
@@ -689,7 +697,7 @@ def judge(data):
     command = given["command"]
     tasks = running(cwd, session) if MAY_MATTER.search(command) else {}
     if tasks:
-        found = site_problems(command) + push_problems(command, cwd) + comment_problems(command, cwd, tasks.values())
+        found = site_problems(command) + push_problems(command, cwd) + comment_problems(command, cwd, tasks.values()) + thread_problems(command, tasks)
         if found:
             print("Not run: this session works on a ticket, and there Claude does not do this:", *dict.fromkeys(found),
                   "Do not run it another way. If it is needed, say why, and the developer runs it in a terminal.",

@@ -349,12 +349,13 @@ class Guard(unittest.TestCase):
             self.assertEqual(self.run_hook(command).returncode, 2, command)
 
     def test_the_commands_that_answer_a_reviewer(self):
-        """As the pr-feedback skill writes them: in the team's own repository only the developer's yes, by instruction, stands before them."""
+        """As the pr-feedback skill writes them, for a thread that is settled: the developer's yes is an instruction, and no check."""
         with open(os.path.join(os.path.dirname(SCRIPT), os.pardir, "pr-feedback", "SKILL.md"), encoding="utf-8") as f:
             block = f.read().split("each from a file:\n")[1].split("\n`thread` is")[0]
         reply, resolve = ["gh api graphql" + part.split("    gh pr comment")[0] for part in block.split("    gh api graphql")[1:]]
         self.save("task.json", json.dumps({**self.task, "state": "PR_READY"}))
-        for command in (reply, resolve):
+        self.save("feedback.json", json.dumps({"items": {"thread-1": {"thread": "PRRT_one", "decision": "reply", "answered": True}}}))
+        for command in (reply.replace("<thread>", "PRRT_one"), resolve.replace("<thread>", "PRRT_one")):
             r = self.run_hook(command, session="s1")
             self.assertEqual(r.returncode, 0, r.stderr)
         self.save("task.json", json.dumps({**self.task, "state": "PR_READY", "fork": True}))
@@ -398,6 +399,38 @@ class Guard(unittest.TestCase):
             self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
         for command in ("gh api graphql -f query='{viewer{login}}'", "gh api graphql -f query='mutation($b:String!){addPullRequestReviewThreadReply(input:{body:$b}){id}}' -F b=@reply.md"):
             self.assertEqual(self.run_hook(command, session="s1").returncode, 0, command)
+
+    def test_a_thread_is_resolved_only_after_its_fix_is_verified_and_pushed(self):
+        head = self.task["worktree"]["head"]
+        self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))
+        reviews = [{"head": head}]
+        found = {"source": "reviewer r", "file": "README.md:1", "severity": "major", "finding": "wrong name", "head": self.task["worktree"]["base"]}
+        proved = {"disposition": "fixed", "commit": head, "test": None, "no_test": "only a README changed"}
+
+        def resolve(name="PRRT_one", session="s1", how="-f t={}"):
+            return self.run_hook("gh api graphql " + how.format(name) + " -f query='mutation($t:ID!){resolveReviewThread(input:{threadId:$t}){thread{isResolved}}}'", session=session)
+
+        def state(finding, **comment):
+            self.save("review.json", json.dumps({"reviews": reviews, "findings": [{"id": "F-01", **found, **finding}]}))
+            self.save("feedback.json", json.dumps({"items": {"thread-1": {"thread": "PRRT_one", "decision": "fix", "finding": "F-01", "body": "x", **comment}}}))
+        r = resolve()
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("feedback.py sync", r.stderr)
+        for finding, comment, why in (({"disposition": "open"}, {}, "F-01 is OPEN"), ({"disposition": "accepted"}, {}, "F-01 is ACCEPTED"),
+                                      ({**proved, "no_test": None}, {"pushed": head}, "F-01 is FIXED"), (proved, {}, "not on the pull request"),
+                                      (proved, {"pushed": head, "edited": True}, "changed since"), (proved, {"decision": None}, "nothing was decided"),
+                                      (proved, {"decision": "later"}, "for later"), (proved, {"decision": "reply"}, "not answered")):
+            state(finding, **comment)
+            r = resolve()
+            self.assertEqual(r.returncode, 2, why)
+            self.assertIn(why, r.stderr)
+        for comment in ({"pushed": head}, {"decision": "reply", "answered": True}, {"decision": "none"}):
+            state(proved, **comment)
+            self.assertEqual((resolve().returncode, resolve().stderr), (0, ""), comment)
+        for name in ("PRRT_other", "$THREAD", "PRRT_one-2", "PRRT_one -f u=PRRT_other"):
+            self.assertEqual(resolve(name).returncode, 2, name)
+        self.assertEqual(resolve("PRRT_other", session="s2").returncode, 0)
+        self.assertEqual(self.run_hook("gh api graphql -f query='mutation{unresolveReviewThread(input:{threadId:\"PRRT_other\"}){thread{id}}}'", session="s1").returncode, 0)
 
     def test_a_ticket_session_does_not_empty_a_database(self):
         for command in ("tutor dev exec lms ./manage.py lms flush --no-input", "docker exec e2e-lms python manage.py lms flush",

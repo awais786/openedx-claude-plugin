@@ -125,6 +125,7 @@ What counts as high risk, and how to leave it running: [the ticket workflow](doc
 | While a session works on a ticket: files of a repository are edited only in a worktree, not in the checkouts your site runs | The same hook, on Claude's edit tools |
 | When a push fixes review comments, only the commit you approved is pushed | The same hook |
 | No answer to a reviewer, and no resolved thread, without your yes | Instructions, and Claude Code's permission prompt |
+| While a session works on a ticket: no review thread is resolved before its fix is verified and on the pull request | The same hook |
 | No comment on somebody else's project before you approved its exact text | The same hook |
 | When the check itself fails, the command does not run | The same hook. When `python3` is missing or it takes too long: Claude Code 2.1.295 or later |
 | No deploy | Instructions only |

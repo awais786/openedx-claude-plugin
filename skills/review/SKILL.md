@@ -70,5 +70,6 @@ the one finding that mattered (paid-course reruns got a free mode) where a plan-
    has a decision. Each becomes a finding in `review.json`: do not save it there a second time.
    Before the push, show the diff, the results and which comment each commit answers, and ask whether to push. No answer is not a yes. After the yes,
    save `{"push_approval": {"head": "<the whole commit>", "at": "<time>"}}` with `feedback.py save`, then push. A later commit needs a new yes. After the
-   push run `sync` again, which closes what was pushed, and offer `/openedx:pr-feedback` to answer the reviewers.
+   push run `sync` again, which closes what was pushed, and go on with "Answer the reviewers", step 6 of the `openedx:pr-feedback` skill. A comment of
+   theirs that you rejected is answered there too: its class, `reply` and the `path:line` are saved after the developer's yes.
    Without such a fix, push without asking. A ticket with `fork` always asks, with `publish_approval`, as the ticket workflow says.
