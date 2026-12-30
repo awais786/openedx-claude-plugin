@@ -123,6 +123,7 @@ What counts as high risk, and how to leave it running: [the ticket workflow](doc
 | A ticket's branch is the only one its worktree is pushed to, never by force, and only with the commit that was checked | The same hook |
 | While a session works on a ticket: no merge or approval, only draft pull requests, no push to a main branch or by force, no `flush`, `sqlflush` or `reset_db`, no Tutor, Docker or `migrate` command that changes your running site | The same hook |
 | While a session works on a ticket: files of a repository are edited only in a worktree, not in the checkouts your site runs | The same hook, on Claude's edit tools |
+| A ticket's state, approvals, review findings and recorded runs are written only by the plugin's scripts | The same hook, on Claude's edit tools |
 | When a push fixes review comments, only the commit you approved is pushed | The same hook |
 | No answer to a reviewer, and no resolved thread, without your yes | Instructions, and Claude Code's permission prompt |
 | No comment on somebody else's project before you approved its exact text | The same hook |
