@@ -280,9 +280,14 @@ class Guard(unittest.TestCase):
             self.assertEqual(self.run_hook(command, session="s1").returncode, 2, command)
 
     def test_a_finished_ticket_no_longer_limits_the_session(self):
-        for state in ("COMPLETED", "CANCELLED"):
-            self.save("task.json", json.dumps({**self.task, "state": state}))
-            self.assertEqual(self.run_hook("tutor dev launch", session="s1").returncode, 0, state)
+        self.save("task.json", json.dumps({**self.task, "state": "COMPLETED"}))
+        self.assertEqual(self.run_hook("tutor dev launch", session="s1").returncode, 0)
+
+    def test_a_cancelled_ticket_still_limits_its_session_and_no_other(self):
+        self.save("task.json", json.dumps({**self.task, "state": "CANCELLED"}))
+        for command in ("gh pr merge 5", "tutor dev launch"):
+            self.assertEqual(self.run_hook(command, session="s1").returncode, 2, command)
+            self.assertEqual(self.run_hook(command, session="s2").returncode, 0, command)
 
     def test_a_checked_ticket_is_pushed_only_to_its_own_branch(self):
         self.save("verification.json", json.dumps(real_results.for_documents(self.folder)))

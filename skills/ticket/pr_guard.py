@@ -6,8 +6,8 @@ In somebody else's project (check_task.foreign) the command must also be one of 
 approved commit to the approved fork, or `gh pr create` into the approved repository. In the team's own, a push that answers review comments
 needs the developer's yes for that commit (feedback.py).
 
-A ticket's worktree is pushed only to the ticket's own branch, and only the commit that was checked. In a session that worked on a ticket which is not COMPLETED or
-CANCELLED, whatever its checks say, these are blocked everywhere: merging or approving a pull request, making it ready, or opening one that
+A ticket's worktree is pushed only to the ticket's own branch, and only the commit that was checked. In a session that worked on a ticket which is not COMPLETED
+(save_task.py asks GitHub before it saves that), whatever its checks say, also when it was cancelled, these are blocked everywhere: merging or approving a pull request, making it ready, or opening one that
 is not a draft; a push that forces, deletes, sends every branch, or goes to a main branch; the Tutor, Docker and `migrate` commands that
 change the running site; and the ones that empty a database. The end-to-end servers, named `e2e-...`, may be stopped. For a ticket of somebody
 else's project, a comment needs the approval of its exact text, in task.json. A person can still run any of these in a terminal of their own.
@@ -606,7 +606,8 @@ def push_problems(command, cwd, branch=None):
 
 
 def running(cwd, session):
-    """{folder: task} for each ticket of the workspace that this session worked on and that is not completed or cancelled."""
+    """{folder: task} for each ticket of the workspace that this session worked on and that is not completed. A cancelled one counts:
+    Claude saves that state itself, so it must not lift the limits. A new session has none."""
     here = os.path.realpath(cwd)
     # The session may have been started in a folder next to the workspace, as in ladder.find().
     beside = glob.glob(os.path.join(glob.escape(os.path.dirname(here)), "*", TASKS))
@@ -614,7 +615,7 @@ def running(cwd, session):
     for folder in _tasks({here}) + [os.path.dirname(path) for path in beside]:
         task, _ = check_task._load(folder, "task.json")
         sessions = (task or {}).get("sessions")
-        if session and isinstance(sessions, list) and session in sessions and task.get("state") not in ("COMPLETED", "CANCELLED"):
+        if session and isinstance(sessions, list) and session in sessions and task.get("state") != "COMPLETED":
             out[folder] = task
     return out
 

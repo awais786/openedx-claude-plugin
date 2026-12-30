@@ -145,14 +145,15 @@ written only by `skills/ticket/save_task.py`, so a crash cannot cut it off. It c
 evidence in the PR.
 
 It also blocks what a run must never do. A ticket's worktree is pushed only to the ticket's own branch, never by force, and only with the commit that was checked. And from the first
-stage until the ticket is `COMPLETED` or `CANCELLED`, the session that runs it cannot merge or approve, make a pull request ready, open one
+stage until the ticket is `COMPLETED`, the session that runs it cannot merge or approve, make a pull request ready, open one
 that is not a draft, push to a main branch or by force, empty a database with `flush`, `sqlflush` or `reset_db`, or change the running site: `tutor ... launch`, `stop`, `restart` or `do`, `tutor config save`, `docker stop`, `migrate` and the like. The throwaway
 `e2e-` servers, and a Tutor root in a temporary folder, are left alone. When such a command is needed, run it in a terminal of your own.
 On somebody else's project a comment is posted only when you approved its exact text. A session that resumes a ticket is limited from its first step.
 When the hook itself fails, it blocks: without `python3`, no Bash command or edit runs (Claude Code 2.1.295 or later).
 Until then that session also edits files of a repository only under `.worktrees/`, never in the checkouts your site runs. `CLAUDE.md` and
 `.tutor-agent/` are left alone, and a file that a Bash command writes is not seen.
-Sessions without a ticket are not limited. The ticket becomes `COMPLETED` when you run it again after its pull request was merged.
+Sessions without a ticket are not limited. The ticket becomes `COMPLETED` when you run it again after its pull request was merged: `save_task.py`
+asks GitHub, and saves it only then. After a `CANCELLED` ticket its session stays limited: start a new one for other work.
 
 ## Clean up
 
