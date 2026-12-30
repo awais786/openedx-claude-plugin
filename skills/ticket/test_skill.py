@@ -53,8 +53,11 @@ class TestSkill(unittest.TestCase):
     def test_feedback_hands_over_to_the_ticket_and_asks_first(self):
         page = read(os.path.join(os.pardir, "pr-feedback", "SKILL.md"))
         for word in ("${CLAUDE_SKILL_DIR}/../ticket/feedback.py", '"On resume" in its step 2', "Until step 3 has the developer's answer, change nothing",
-                     "push_approval", "<task folder> --session ${CLAUDE_SESSION_ID}", *(f"`{name}`" for name in (*feedback.CLASSES, *feedback.DECISIONS, "build", "research", "plan"))):
+                     "push_approval", "<task folder> --session ${CLAUDE_SESSION_ID}", "feedback_watch.py\" watch", "feedback_watch.py\" stop",
+                     *(f"`{name}`" for name in (*feedback.CLASSES, *feedback.DECISIONS, "build", "research", "plan"))):
             self.assertIn(word, page)
+        # A comment that arrives must not limit a session that does something else: it joins the ticket only after the answer.
+        self.assertGreater(page.index("<task folder> --session ${CLAUDE_SESSION_ID}"), page.index("## 3. Show it and ask"))
         self.assertIn("`/openedx:pr-feedback` did", read("SKILL.md").split("**On resume,**")[1].split("\n\nRead the project's")[0])
 
     def test_the_review_goes_on_to_the_fix_without_asking(self):

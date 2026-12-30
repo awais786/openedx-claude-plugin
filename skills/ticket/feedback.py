@@ -7,7 +7,7 @@
      "push_approval": {"head": "<commit>", "at": "<time>"}}
     JSON
 
-It only reads from GitHub: it never posts, resolves or pushes. It keeps feedback.json in the ticket's task folder, and never writes task.json.
+It only reads from GitHub: it never posts, resolves or pushes. feedback_watch.py runs it at intervals. It keeps feedback.json in the ticket's task folder, and never writes task.json.
 
 feedback.json
     pr, state, head, polled_at   the pull request, as GitHub last gave it
@@ -18,6 +18,8 @@ feedback.json
         finding    the id in review.json. What became of the fix is there, and is not copied here
         pushed     where the pull request was when the fix was on it, or was settled without a commit
         edited     the text changed since the decision: it waits again, also while it is being fixed
+        told       true when its text was shown
+        announced  true when feedback_watch.py said that there is something, which a session that ended may never have looked at
         replied    true when a general comment or a review was answered; a thread's answer is seen on GitHub}
     push_approval  the developer's yes to push that commit, until its fixes are on the pull request. While a fix is open, pr_guard.py lets no other commit out
 """
@@ -154,7 +156,7 @@ def merge(old, new):
     """A comment as it is on GitHub now, with what was decided about it."""
     kept = {key: value for key, value in old.items() if key not in new}
     if old and old["body"] != new["body"] and not new["bot"]:  # a bot rewrites its own summary all the time
-        return {**new, **(kept if _open_fix(old) else {}), "edited": True}
+        return {**new, **(kept if _open_fix(old) else {}), "edited": True, "told": False, "announced": False}
     return {**new, **kept}
 
 
@@ -265,6 +267,22 @@ def state(one, findings):
     return {"fix": f"{fixed}, not answered", "reply": "to answer", "later": "for later", "none": "closed"}.get(decision, "waiting")
 
 
+def waiting(folder, saved):
+    """The ids of the comments that wait for the developer."""
+    findings = _findings(folder)
+    return [key for key, one in saved["items"].items() if state(one, findings) == "waiting"]
+
+
+def tell(folder, keys, how, pull_state):
+    """Mark these comments, and this state of the pull request, so that feedback_watch.py does not say them again."""
+    with _alone(folder):
+        saved = load(folder)
+        for key in keys:
+            if key in saved.get("items", {}):
+                saved["items"][key][how] = True
+        evidence._write(os.path.join(folder, NAME), {**saved, "told_state": pull_state})
+
+
 def push_problems(folder, commits):
     """Why pr_guard.py does not push these commits: the developer said yes to a fix, and not yet to this. An empty one cannot be told."""
     try:
@@ -288,8 +306,8 @@ def show(folder, task, saved):
     findings, groups = _findings(folder), {}
     for key, one in saved["items"].items():
         groups.setdefault(state(one, findings), []).append((key, one))
-    waiting = groups.pop("waiting", [])
-    print(f"## {os.path.basename(folder)}: {len(waiting)} waiting for the developer" if waiting else f"## {os.path.basename(folder)}: nothing waiting")
+    unread = groups.pop("waiting", [])
+    print(f"## {os.path.basename(folder)}: {len(unread)} waiting for the developer" if unread else f"## {os.path.basename(folder)}: nothing waiting")
     print(f"pull request: {saved['pr']} ({saved['state']}, looked at {saved['polled_at']})")
     print(f"ticket: {task.get('ticket')}, {', '.join(task.get('requirements') or []) or 'no requirements saved'}; task folder: {folder}")
     if saved["state"] != "OPEN":
@@ -300,7 +318,7 @@ def show(folder, task, saved):
         print(f"The pull request is at {saved['head'][:12]}, a commit this ticket does not know: look at who made it before any change.")
     for name, some in groups.items():
         print(f"{len(some)} {name}: {', '.join(key for key, _ in some)}")
-    for key, one in waiting:
+    for key, one in unread:
         about = [one.get("file"), one.get("review"), "outdated" if one.get("outdated") else None, "edited" if one.get("edited") else None,
                  f"being fixed as {one.get('finding')}" if _open_fix(one) else None]
         print(f"\n[{key}] {one['author']}{' (bot)' if one['bot'] else ''}, {one['association']}: {', '.join(filter(None, about)) or 'general comment'}\n{one['url']}"
@@ -345,6 +363,8 @@ def look(workspace, link, github):
             saved = answer.result()
             if saved:
                 show(folder, task, saved)
+                if task.get("state") == "PR_READY":  # the watcher still has to say it when a ticket at work is back
+                    tell(folder, waiting(folder, saved), "told", saved["state"])
             else:
                 print(f"## {os.path.basename(folder)}: not looked at yet, run sync\n")
         except (OSError, ValueError, KeyError, TypeError) as error:
