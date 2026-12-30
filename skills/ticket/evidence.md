@@ -47,6 +47,22 @@ One about the pull request's text is `fixed` with a `reason`. When code in anoth
 `no_test` with the reason stands in for `test` when no test can show it.
 `left` is for a minor one that you do not fix, with the reason. A blocker or major that is left needs the developer's waiver for its id.
 
+### Settle each finding
+
+A list of findings is where the work starts. For each one, in this order:
+
+1. **Check it against the code,** and save what you decide. `accepted`: you can name the input, the user or the rule for which the code is wrong.
+   `rejected`: a `path:line` shows that it does not hold. `duplicate`: another finding has the same cause, also when a reviewer and the review both found it.
+2. **Decide the minor ones too.** Fix one when it is in a line the change already touches and behaviour stays the same. The others are `left`, with the
+   reason. Accepted blockers and majors are fixed; only the developer can leave one, with a waiver.
+3. **Fix together what has one cause,** in one commit. First a test that shows the problem, seen to fail with `evidence.py run <task folder> red`; then the
+   fix, and the tests it touches.
+4. **Read the final diff,** `git diff <commit reviewed>..HEAD`: every changed line belongs to a finding. Take out what does not.
+5. **Save `fixed`** with its commit and its test.
+
+You are done when `evidence.py findings <task folder>` says COMPLETE. If a finding cannot be fixed safely, go on with the others, then say for that one exactly
+what blocks it: what you tried, what happened, and who has to decide or give what.
+
 **Where they are:** `evidence.py findings <task folder>` says for each one OPEN, ACCEPTED, REJECTED, DUPLICATE, DEFERRED (`left`), FIXED or VERIFIED, and
 what is missing. It ends with COMPLETE only when all are settled. You never save VERIFIED: a fix has it when its test passed in the last run on the
 final commit that lists it. Read it first in a later session, too: an ACCEPTED one is checked and waits for its fix.
