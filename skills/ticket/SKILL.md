@@ -280,10 +280,9 @@ Commit first, and again after every fix: a result counts only for the commit it 
 
 1. **Review:** run the `openedx:review` skill on the branch, saying it is for the ticket workflow, and give it the requirements with the test of
    each: there is no pull request yet to read them from. It may run in the
-   background: wait for its findings before you end the stage. Fix blockers and majors that
-   hold, commit, and rerun the tests they touch. Post nothing from it here. After any later fix, review
+   background: wait for its findings before you end the stage. Save every finding,
+   settle each as `evidence.md` says, and commit. Post nothing from it here. After any later fix, review
    `<reviewed commit>..HEAD`. Record the last commit reviewed as the `head` of the `review` check.
-   **Save every finding,** also those you drop, with `evidence.py review`, and later what became of each.
 2. **Try to break it:** what a stranger or ordinary user could learn or do, the "other ways in" from step 3, old data, and stock
    protections that no longer run, such as rate limits.
 3. **Tests, lint, migrations,** last, on the commit that was reviewed, in one `openedx:test-run` call, each through `evidence.py run <task folder> <check id> -- <command>`:

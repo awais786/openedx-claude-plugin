@@ -3,7 +3,7 @@
 [← Back to the README](../../README.md)
 
 `/openedx:review <PR link>` reviews a pull request with Claude Code's built-in `/code-review`, at `high`. Step 6 of
-a ticket runs it on the branch. It then goes on by itself: the findings are fixed through the ticket workflow, with tests, checks, end to end,
+a ticket runs it on the branch. It then goes on by itself: every finding is settled through the ticket workflow, with tests, checks, end to end,
 and a push to the same pull request. Asking "review <PR link>" in a session does the same. Say "only review" for no changes.
 
 ## Components
@@ -25,7 +25,7 @@ and a push to the same pull request. Asking "review <PR link>" in a session does
                  reads the PR text: requirements and decisions, as the ticket workflow writes them
                                     ▼
    2 Guidelines  code, commits and PR text against the plugin's guidelines
-   3 Check     each finding against the code; drop what does not hold
+   3 Check     each finding against the code; accept it, or reject it with the line that shows why
                a finding about an approved decision names that decision
                                     ▼
    4 Show      findings, most serious first
@@ -38,14 +38,22 @@ and a push to the same pull request. Asking "review <PR link>" in a session does
 
 Step 2 also reads what reviewers already asked for on the pull request, and step 3 checks it like any other finding.
 
-In a ticket, every finding is kept in `review.json`, also a rejected one with its reason, and is shown in the pull request.
+Every finding is kept in the task folder's `review.json`, also a rejected one with its reason, and a ticket shows them in the pull request.
 
 ## Fixing what it finds
 
-Blockers, majors and what the project's reviewers asked for are fixed. Minor findings are listed, not fixed. Nothing is posted without your yes.
+Each finding goes from OPEN to ACCEPTED, REJECTED (with the line that shows why) or DUPLICATE. An accepted one ends as VERIFIED or DEFERRED:
+
+- **VERIFIED:** fixed, and a test that shows it passed in a recorded run on the final commit. FIXED means that this proof is still missing.
+- **DEFERRED:** left with a reason. For a blocker or a major that needs your waiver. A minor one is fixed only in lines the pull request already changes, when
+  behaviour stays the same.
+
+`evidence.py findings <task folder>` shows where each one is and what is missing. The review is done when it says COMPLETE; otherwise Claude names what blocks
+each finding that is left. A later session goes on from there. Nothing is posted without your yes.
 
 **When a reviewer asked for one of the fixes, you approve the commit before it is pushed,** as with [`/openedx:pr-feedback`](pr-feedback.md). The comment
 is saved in the same `feedback.json`, and the hook refuses another commit. Saving it is an instruction to Claude: the hook cannot see a comment that was not saved.
+After the push Claude shows the answers and asks which to post and which threads to resolve. The hook refuses to resolve one whose fix is not verified or not pushed.
 
 The review looks for the task folder whose `task.json` names this pull request, and resumes that ticket at Build, at Research when a fix changes
 behaviour, or at Plan when it changes the approach, a requirement or the risk.

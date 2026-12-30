@@ -109,8 +109,10 @@ It is saved with `feedback.py save`. A ticket with `fork` uses `publish_approval
 ## 6. Answer the reviewers
 
 Only when the stage `pr` is done: while the ticket is at work, the hook refuses the commands below.
-Write one short answer for each comment that needs one: the commit that fixes it, or why it stays as it is. Show them all, and ask which to post and which
-threads to resolve. These are two questions: many reviewers want to resolve their own. Post only what got a yes, each from a file:
+Write one short answer for each comment that needs one: the commit that fixes it and the test that shows it, as
+`evidence.py findings <task folder>` has them, or why it stays as it is. Say "fixed" only for one that is VERIFIED there and pushed. Show them all, and ask which to post and which
+threads to resolve. These are two questions: many reviewers want to resolve their own. The hook refuses to resolve a thread whose fix is not
+VERIFIED or not on the pull request, and one that waits for an answer. Post only what got a yes, each from a file:
 
     gh api graphql -F body=@<file> -f thread=<thread> -f query='mutation($thread: ID!, $body: String!) {
       addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $thread, body: $body}) { comment { url } } }'

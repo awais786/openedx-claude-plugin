@@ -66,12 +66,31 @@ class TestSkill(unittest.TestCase):
         self.assertNotIn("After a yes to fix", review)
         self.assertIn("Post nothing until the developer says yes", review)
 
+    def test_a_review_ends_with_settled_findings_and_not_with_a_list(self):
+        review, page = read(os.path.join(os.pardir, "review", "SKILL.md")), read("evidence.md")
+        for word in ('evidence.py" findings <task folder>', "says COMPLETE", "`evidence.md`", "never a new worktree"):
+            self.assertIn(word, review)
+        self.assertNotIn("List the minor ones as not fixed", review)
+        settle = page.split("### Settle each finding")[1].split("\n## ")[0]
+        for word in ("`accepted`", "`rejected`", "`duplicate`", "`left`", "in a line the change already touches", "belongs to a finding", "COMPLETE", "what blocks it"):
+            self.assertIn(word, settle)
+        step_6 = read("SKILL.md").split("## 6.")[1].split("## 7.")[0]
+        self.assertIn("settle each as `evidence.md` says", step_6)
+
     def test_the_review_asks_before_it_pushes_what_a_reviewer_asked_for(self):
         part = read(os.path.join(os.pardir, "review", "SKILL.md")).split("**A fix that a reviewer asked for**")[1]
         for word in ('feedback.py" sync "$PWD" --pr <link>', 'feedback.py" save <task folder>', '"decision": "fix"', "push_approval", "ask whether to push",
                      "Without such a fix, push without asking"):
             self.assertIn(word, part)
         self.assertLess(part.index("sync"), part.index("push_approval"))
+
+    def test_the_review_goes_on_to_the_answers(self):
+        review, feedback = (read(os.path.join(os.pardir, name, "SKILL.md")) for name in ("review", "pr-feedback"))
+        self.assertIn('go on with "Answer the reviewers"', review)
+        self.assertNotIn("offer `/openedx:pr-feedback` to answer", review)
+        answers = feedback.split("## 6. Answer the reviewers")[1]
+        for word in ("VERIFIED", "ask which to post", "the test that shows it"):
+            self.assertIn(word, answers)
 
     def test_the_review_takes_over_the_developers_own_pull_request(self):
         self.assertIn("${CLAUDE_SKILL_DIR}/../ticket/adopt.md", read(os.path.join(os.pardir, "review", "SKILL.md")))
