@@ -13,6 +13,9 @@ node --test skills/e2e/test_browser_chrome.cjs           # needs Chrome and play
 node --test skills/e2e/test_site_chrome.cjs              # the same; not at the same time, both use ports 8100 and 8101
 ```
 
+`test_review_replay.py` replays what a real review found, and small cases: a fix that does not work, a false positive, a duplicate, and a session that stops
+halfway. It tests the record of a review, not Claude's judgement: only a live run shows that.
+
 GitHub runs all but the first two and the last two on every pull request. To release, raise `version` in both files under `.claude-plugin/`: without it,
 installed copies may not update.
 
