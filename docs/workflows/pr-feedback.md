@@ -10,6 +10,8 @@ asks you, and continues the same ticket, in the same worktree and on the same br
 | `/openedx:pr-feedback [PR link]` | Fetches, checks each comment against the ticket and the code, and asks what to do |
 | `/openedx:pr-feedback sync` | Fetches, and shows what is new |
 | `/openedx:pr-feedback status` | Shows where each comment stands, without asking GitHub |
+| `/openedx:pr-feedback watch` | Looks every five minutes, for all open tickets of this workspace, and starts the analysis when somebody writes |
+| `/openedx:pr-feedback stop` | Turns that off |
 
 ## Flow
 
@@ -31,10 +33,21 @@ asks you, and continues the same ticket, in the same worktree and on the same br
 
 When there is nothing to fix, it goes from the first stop to the answers.
 
+## Watching
+
+Type `/openedx:pr-feedback watch` once, in your workspace. A small script then asks GitHub in the background, and uses no tokens until there is news. Then
+Claude checks the comments, shows what it found and waits for you. It changes and posts nothing by itself.
+
+- It works while a Claude Code session is open in the workspace. **After a restart** a hook tells Claude to watch again, at your first message; comments
+  written in between are found then.
+- One session watches. Others say which one it is.
+- A ticket that is being built is left alone: its comments are told when it is back at its pull request.
+- A pull request that was merged or closed is told once. So is a GitHub that cannot be reached for three looks.
+
 ## What it keeps
 
 `feedback.json`, in the ticket's task folder: each comment by its GitHub id, its class, your decision and whether it was answered. So nothing is asked
-twice, and another session goes on where the last one stopped. A comment you chose to fix becomes a finding in `review.json`: the ticket's
+twice, and another session goes on where the last one stopped. `.tutor-agent/local/feedback-watch.json` says whether watching is on. A comment you chose to fix becomes a finding in `review.json`: the ticket's
 checks stop the push until it is settled. `task.json` still says where the ticket is, and nothing goes to the team's notes on its own.
 
 A comment waits for you again when a person edits it, or when somebody writes after your answer. A resolved thread, and one where the

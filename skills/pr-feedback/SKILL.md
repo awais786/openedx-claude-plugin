@@ -1,7 +1,7 @@
 ---
 name: pr-feedback
-description: Handle the review comments on a pull request that /openedx:ticket made - fetch what is new, check each comment against the ticket and the code, ask the developer, then continue the same ticket from build, check or the pull request. Use when asked about reviewer comments or feedback on a ticket's pull request. Not for a new code review - that is openedx:review.
-argument-hint: "[sync | status] [PR link] (default: fetch, analyse and ask)"
+description: Handle the review comments on a pull request that /openedx:ticket made - fetch what is new, check each comment against the ticket and the code, ask the developer, then continue the same ticket from build, check or the pull request. Also watches for new comments. Use when asked about reviewer comments or feedback on a ticket's pull request. Not for a new code review - that is openedx:review.
+argument-hint: "[watch | stop | sync | status] [PR link] (default: fetch, analyse and ask)"
 ---
 
 # Feedback on a ticket's pull request
@@ -15,6 +15,13 @@ folder with `.tutor-agent/`. The ticket skill's folder, `<ticket>` below, is `${
 
 - `status`: run it with `status` instead of `sync`, which asks GitHub nothing. Show the result and stop.
 - `sync`: show, in a few lines, what is new for each pull request, and stop. Offer to go on.
+- `watch`: run this with the Bash tool's `run_in_background`, say that it looks every five minutes while this session is open, and stop:
+
+      python3 "${CLAUDE_SKILL_DIR}/../ticket/feedback_watch.py" watch "$PWD" --session ${CLAUDE_SESSION_ID}
+
+  It ends when there is news, and you are woken. Do what it prints: start it again first, then run `sync` and go on with step 1. The developer reads the
+  analysis when they are back; nothing changes before they answer. "Already watched" is not an error: say which session does it.
+- `stop`: `python3 "${CLAUDE_SKILL_DIR}/../ticket/feedback_watch.py" stop "$PWD"`. It also stays off in later sessions.
 - Nothing, or only a link: go on with step 1.
 - "There is no ticket here" for a link: the pull request was not made by the workflow. Offer `/openedx:review <link>`, which can take over the
   developer's own, and stop.
