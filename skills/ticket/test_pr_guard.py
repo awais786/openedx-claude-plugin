@@ -316,6 +316,14 @@ class Guard(unittest.TestCase):
         for head, code in (("0" * 40, 2), (self.task["worktree"]["head"], 0)):
             self.save("feedback.json", json.dumps({"items": {"thread-1": item}, "push_approval": {"head": head}}))
             self.assertEqual(self.run_hook(push).returncode, code)
+        # HEAD is approved, and the command sends something else.
+        base = self.task["worktree"]["base"]
+        for source, code in (("HEAD", 0), (self.task["worktree"]["head"], 0), (base, 2), ("HEAD~1", 2), ("nothing", 2)):
+            r = self.run_hook(f"git -C {self.worktree} push origin {source}:refs/heads/feat/1-x")
+            self.assertEqual(r.returncode, code, source + r.stderr)
+        for command in (f"git -C {self.worktree} switch --detach HEAD~1 && git -C {self.worktree} push origin HEAD:feat/1-x",
+                        f"cd {self.worktree} && gh api -X PATCH repos/o/r/git/refs/heads/feat/1-x -f sha={base}"):
+            self.assertEqual(self.run_hook(command).returncode, 2, command)
 
     def test_the_commands_that_answer_a_reviewer(self):
         """As the pr-feedback skill writes them: in the team's own repository only the developer's yes, by instruction, stands before them."""

@@ -16,9 +16,10 @@ feedback.json
         decision   fix | reply | none | later, the developer's. A fix becomes a finding in review.json, so that the ticket's checks ask for it
         reason     why, for `none`, and for a `reply`: in short, what it says
         finding    the id in review.json. What became of the fix is there, and is not copied here
-        pushed     the commit on the pull request that has the fix
+        pushed     where the pull request was when the fix was on it, or was settled without a commit
+        edited     the text changed since the decision: it waits again, also while it is being fixed
         replied    true when a general comment or a review was answered; a thread's answer is seen on GitHub}
-    push_approval  the developer's yes to push that commit. While a fix is open, pr_guard.py lets no other commit out
+    push_approval  the developer's yes to push that commit, until its fixes are on the pull request. While a fix is open, pr_guard.py lets no other commit out
 """
 
 import argparse
@@ -157,6 +158,11 @@ def merge(old, new):
     return {**new, **kept}
 
 
+def contains(path, commit, head):
+    """Is this commit in the history of `head`? Not when Git cannot tell."""
+    return bool(path and commit) and evidence._git(path, "merge-base", "--is-ancestor", commit, head) is not None
+
+
 def _open_fix(one):
     return one.get("decision") == "fix" and not one.get("pushed")
 
@@ -175,12 +181,15 @@ def sync(folder, task):
         kept = {key: one for key, one in known.items() if key not in now and one.get("decision")}
         saved.update(pr=task["pr"], state=pull["state"], head=pull["headRefOid"], items={**kept, **{key: merge(known.get(key, {}), one) for key, one in now.items()}},
                      polled_at=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
-        # On the pull request now, also when the developer pushed it without this workflow.
-        there = saved["head"] in ((saved.get("push_approval") or {}).get("head"), (task.get("worktree") or {}).get("head"))
-        findings = _findings(folder)
+        findings, path = _findings(folder), (task.get("worktree") or {}).get("path")
         for one in saved["items"].values():
-            if there and _open_fix(one) and findings.get(one.get("finding"), {}).get("disposition") not in (None, "open"):
+            finding = findings.get(one.get("finding"), {})
+            # Its own commit is on the pull request, whoever pushed it. One that was settled without a commit has nothing to push.
+            if _open_fix(one) and finding.get("disposition", "open") != "open" and (
+                    not finding.get("commit") or contains(path, finding["commit"], saved["head"])):
                 one["pushed"] = saved["head"]
+        if not any(_open_fix(one) for one in saved["items"].values()):
+            saved.pop("push_approval", None)  # used: the next round needs its own
         evidence._write(os.path.join(folder, NAME), saved)
     return saved
 
@@ -193,7 +202,7 @@ def save(folder, change):
     if error:
         return [error]
     with _alone(folder):
-        saved, wrong, fixes = load(folder), [], []
+        saved, wrong, fixes, findings = load(folder), [], [], _findings(folder)
         if not saved:
             return ["there is no feedback saved: run sync first"]
         for key, given in change.get("items", {}).items():
@@ -203,14 +212,21 @@ def save(folder, change):
                 continue
             if set(given) - GIVEN:
                 wrong.append(f"{key}: {', '.join(sorted(set(given) - GIVEN))} cannot be saved here")
+            was, finding = dict(one), findings.get(one.get("finding"), {}).get("disposition")
             one.update({name: given[name] for name in GIVEN & set(given)})
+            one.pop("edited", None)  # the developer decided with the new text
+            if was.get("decision") == "fix" and one.get("decision") != "fix" and finding == "open":
+                wrong.append(f"{key}: {one['finding']} is open. First say in review.json why it is not fixed (evidence.py review: rejected or left; a major one that "
+                             "is left needs the developer's waiver), then change the decision")
             if one.get("class") not in CLASSES:
                 wrong.append(f"{key}: class is one of {', '.join(CLASSES)}")
             if one.get("decision") not in (None, *DECISIONS):
                 wrong.append(f"{key}: decision is one of {', '.join(DECISIONS)}")
             if one.get("decision") in ("reply", "none") and not evidence.says(one.get("reason")):
                 wrong.append(f"{key}: {one['decision']} needs a reason")
-            if one.get("decision") == "fix" and not one.get("finding"):
+            again = given.get("decision") == "fix" and (was.get("edited") or was.get("pushed") or was.get("decision") != "fix")
+            if one.get("decision") == "fix" and (again or not one.get("finding")):
+                one.pop("pushed", None)
                 if not one.get("file"):
                     wrong.append(f"{key}: a fix needs `file`, the path:line it is about, or 'PR text'")
                 fixes.append(one)
@@ -223,7 +239,7 @@ def save(folder, change):
             before = len(evidence.load_review(folder)["findings"])
             wrong = evidence.save_review(folder, {"head": (task.get("worktree") or {}).get("head"), "findings": [
                 {"source": f"reviewer {one['author']}, {one['url']}", "file": one["file"], "finding": " ".join(one["body"].split())[:500],
-                 "severity": one.get("severity") or SEVERITY.get(one["class"], "minor")} for one in fixes]})
+                 "severity": one.get("severity") or SEVERITY.get(one["class"], "minor")} for one in fixes]}, reviewed=False)
             if wrong:
                 return wrong
             for number, one in enumerate(fixes, before + 1):
@@ -241,7 +257,7 @@ def state(one, findings):
     """Where this comment is, in words. "waiting" is for the developer."""
     decision, fixed = one.get("decision"), findings.get(one.get("finding"), {}).get("disposition")
     if _open_fix(one):
-        return (f"to fix ({one.get('finding')})" if fixed in (None, "open") else f"{fixed}, not pushed") + (", edited since" if one.get("edited") else "")
+        return "waiting" if one.get("edited") else f"to fix ({one.get('finding')})" if fixed in (None, "open") else f"{fixed}, not pushed"
     if one.get("resolved"):
         return "resolved"
     if one.get("answered") or one.get("replied"):
@@ -249,16 +265,16 @@ def state(one, findings):
     return {"fix": f"{fixed}, not answered", "reply": "to answer", "later": "for later", "none": "closed"}.get(decision, "waiting")
 
 
-def push_problems(folder, commit):
-    """Why pr_guard.py does not push this commit: the developer said yes to a fix, and not yet to this."""
+def push_problems(folder, commits):
+    """Why pr_guard.py does not push these commits: the developer said yes to a fix, and not yet to this. An empty one cannot be told."""
     try:
         saved = load(folder)
     except ValueError as error:
         return [str(error)]
     if not any(_open_fix(one) for one in saved.get("items", {}).values()) or \
-            (saved.get("push_approval") or {}).get("head") == commit:
+            all(commit and commit == (saved.get("push_approval") or {}).get("head") for commit in commits):
         return []
-    return [f"this ticket fixes review comments, and the developer has not approved the push of {str(commit)[:12]}: show the diff and the results, ask, "
+    return [f"this ticket fixes review comments, and the developer has not approved the push of {', '.join(commit[:12] or 'a commit that cannot be told' for commit in commits)}: show the diff and the results, ask, "
             "and save the yes as `push_approval` with feedback.py"]
 
 
@@ -285,7 +301,8 @@ def show(folder, task, saved):
     for name, some in groups.items():
         print(f"{len(some)} {name}: {', '.join(key for key, _ in some)}")
     for key, one in waiting:
-        about = [one.get("file"), one.get("review"), "outdated" if one.get("outdated") else None, "edited" if one.get("edited") else None]
+        about = [one.get("file"), one.get("review"), "outdated" if one.get("outdated") else None, "edited" if one.get("edited") else None,
+                 f"being fixed as {one.get('finding')}" if _open_fix(one) else None]
         print(f"\n[{key}] {one['author']}{' (bot)' if one['bot'] else ''}, {one['association']}: {', '.join(filter(None, about)) or 'general comment'}\n{one['url']}"
               + (f", thread {one['thread']}" if one.get("thread") else ""))
         most = REPORT if one["bot"] and "thread" not in one else LONGEST
