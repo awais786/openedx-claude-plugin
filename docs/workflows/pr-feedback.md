@@ -1,0 +1,50 @@
+# Feedback workflow
+
+[← Back to the README](../../README.md)
+
+`/openedx:pr-feedback` handles the comments on a pull request that `/openedx:ticket` made. It is not a second workflow: it finds out what reviewers want,
+asks you, and continues the same ticket, in the same worktree and on the same branch.
+
+| Command | What it does |
+|---|---|
+| `/openedx:pr-feedback [PR link]` | Fetches, checks each comment against the ticket and the code, and asks what to do |
+| `/openedx:pr-feedback sync` | Fetches, and shows what is new |
+| `/openedx:pr-feedback status` | Shows where each comment stands, without asking GitHub |
+
+## Flow
+
+```
+  1 Fetch      reviews, inline threads and general comments, of every open ticket or one
+  2 Recover    ticket, requirements, plan, worktree and results, from the task folder
+  3 Check      each comment: bug, security, required change, suggestion, question,
+               duplicate, false positive, already addressed, or nothing asked
+                                  ▼
+               ► STOP: you choose what to fix, answer, leave or keep for later
+                                  ▼
+  4 Continue   the ticket workflow: from Build, from Research when behaviour changes,
+               or from Plan when a requirement, the approach or the risk changes
+               then Check and End to end, as always
+                                  ▼
+               ► STOP: you approve the commit that is pushed
+               ► STOP: you approve the answers, and the threads to resolve
+```
+
+When there is nothing to fix, it goes from the first stop to the answers.
+
+## What it keeps
+
+`feedback.json`, in the ticket's task folder: each comment by its GitHub id, its class, your decision and whether it was answered. So nothing is asked
+twice, and another session goes on where the last one stopped. A comment you chose to fix becomes a finding in `review.json`: the ticket's
+checks stop the push until it is settled. `task.json` still says where the ticket is, and nothing goes to the team's notes on its own.
+
+A comment waits for you again when a person edits it, or when somebody writes after your answer. A resolved thread, and one where the
+last word is yours, does not wait. The numbers of these are always shown.
+
+## Limits
+
+- Your own comments are left out, so also those an AI review posted from your account.
+- Only github.com. It reads at most the last 100 comments of one thread, and everything else in full.
+- In somebody else's project the hook allows one general comment with an approved text, not an answer in each thread.
+- Claude Code's own `/steward` and `/ship` also fix review comments, outside this workflow and its checks. Do not run them on the same pull request.
+
+`/openedx:review <PR link>` is something else: a new code review, which fixes what it finds and pushes without asking.

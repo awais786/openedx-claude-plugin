@@ -16,6 +16,7 @@ its own, and stops only when it is blocked, the ticket is really unclear, or the
 | [`test-run`](../../skills/test-run/SKILL.md) → [`tutor-test-agent`](../../agents/tutor-test-agent.md) | Skill → Agent, Sonnet | Steps 5 and 6: runs tests, lint and migration checks in a fresh Tutor container and returns a short summary |
 | [`e2e`](../../skills/e2e/SKILL.md) | Skill in a context of its own, Sonnet | Step 6: the requirements against a throwaway LMS and Studio from the worktree ([End to end](e2e.md)) |
 | [`review`](../../skills/review/SKILL.md) | Skill | Step 6: the built-in `code-review` at high, findings checked ([Review](review.md)) |
+| [`pr-feedback`](../../skills/pr-feedback/SKILL.md) | Skill | After step 7: what reviewers wrote, checked and decided with you; then the ticket goes on from step 5 ([Feedback](pr-feedback.md)) |
 
 ## Flow
 
