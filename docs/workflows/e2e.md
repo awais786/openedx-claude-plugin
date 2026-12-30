@@ -15,8 +15,9 @@ LMS and Studio from the worktree, next to your site, and leaves your site's code
 | Component | Type | Role |
 |---|---|---|
 | [`e2e`](../../skills/e2e/SKILL.md) | Skill in a context of its own, Sonnet | Plans one check per requirement, starts the servers, runs the checks, reports, cleans up |
+| [`run.py`](../../skills/e2e/run.py) | Script | The whole run in one command: starts the servers, proves they run the change, makes the users, runs the checks, cleans up, stops. Prints only results |
 | [`make_user.py`](../../skills/e2e/make_user.py) | Script, run in a server's shell | Makes an `e2e-` user with a profile and this run's password |
-| [`cleanup.py`](../../skills/e2e/cleanup.py) | Script, run in the Studio and LMS shells | Deletes the `E2E` organization, its courses and libraries and the rows that point at them, and `e2e-` users; prints what is left |
+| [`cleanup.py`](../../skills/e2e/cleanup.py) | Script, run in the Studio and LMS shells | Deletes this run's organization, its courses, files and libraries and the rows that point at them, and this run's users; prints what is left |
 
 ## Flow
 
@@ -32,7 +33,7 @@ LMS and Studio from the worktree, next to your site, and leaves your site's code
                                     ▼
    4 Report    each check passed or failed, with its evidence ──► e2e.md, e2e-run.log
                                     ▼
-   5 Clean up  delete E2E courses and e2e- users, stop both servers (always)
+   5 Clean up  delete this run's courses and users, stop both servers (always)
 ```
 
 ## Limits
@@ -47,8 +48,8 @@ LMS and Studio from the worktree, next to your site, and leaves your site's code
   adds only its own checks. A refused call or a page error that the
   ticket did not expect fails the run. The window is shown, slowed down; when it opens behind your terminal,
   click the new Chrome in the Dock. Ask for a hidden run if you do not want it. It needs Chrome and the `playwright` package.
-- **Test data:** written to your dev database while it runs, and deleted at the end. Do not keep your own work in an
-  organization named `E2E`, or in users named `e2e-...@example.com`.
+- **Test data:** written to your dev database while it runs, and deleted at the end. Each run has an
+  organization (`E2E<run>`) and users (`e2e-<name>-<run>`) of its own, and deletes only those.
 - **Migrations:** a change with one is `BLOCKED` here, because your dev database is never migrated. You are asked for a waiver.
 - **One run at a time:** the ports and container names are fixed. A second run stops before it starts anything.
 - **Releases:** used on Verawood (Tutor 22). The cleanup skips tables that older releases do not have, but has not been run there.

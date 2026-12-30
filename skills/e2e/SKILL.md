@@ -12,14 +12,18 @@ argument-hint: <worktree path> [task folder with the requirements] [decisions ma
 Check this: $ARGUMENTS
 
 If no worktree is named, reply only that one is needed. You cannot ask the developer and do not see the conversation before this. Where you need an
-answer, stop, clean up what you started (step 5), and reply with the question and what you recommend. Otherwise reply with the results of step 4, the
-run's id, and the `LEFT` and `FAILED` lines of the cleanup.
+answer, stop and reply with the question and what you recommend. Otherwise reply with the results of step 4, the run's id, and the
+`LEFT` and `FAILED` lines of the cleanup.
 
 The running site runs the developer's own checkout, not the worktree, so it cannot show the change. This skill starts a
 second LMS and Studio from the worktree, next to it, and checks each requirement the way a user would reach it.
 
-They share the dev site's MySQL, MongoDB and Redis (its cache too), so a run writes test data there: every course it makes has the org
-`E2E`, and every user a name starting `e2e-` and an `@example.com` email. Step 5 deletes them.
+They share the dev site's MySQL, MongoDB and Redis (its cache too), so a run writes test data there, in an organization of its own
+(`E2E<run>`) and with users of its own (`e2e-<name>-<run>`). `run.py` starts everything and always deletes it again.
+
+**Keep a run cheap.** Never type the start, user, clean-up or stop commands yourself: `run.py` does them. Read only what it prints.
+Open a screenshot or a server's log only for a check that failed, and only the part about it (`grep`, `tail`). After two runs that failed
+for a reason in the checks or the setup, not in the change, stop and report what you saw: do not experiment.
 
 ## 1. Plan the scenario
 
@@ -35,131 +39,100 @@ Requirements that are not visible from outside (a log line, an internal call) st
 or column, so do not start them: report the run as `BLOCKED`, with that reason. The unit tests, which make their own
 database, cover it, and the ticket workflow asks the developer for a waiver.
 
-## 2. Start the servers
+## 2. Run
 
-With the virtualenv, `TUTOR_ROOT` and `TUTOR_PLUGINS_ROOT` from `CLAUDE.md`. `<name>` is the repository's folder, mounted
-where the tests mount it.
-
-One run at a time. First check `docker ps -a --filter name=e2e-` and the ports (`lsof -nP -iTCP:8100 -iTCP:8101 -sTCP:LISTEN`).
-If either shows anything, another run is going on or was cut off: start nothing, skip step 5 (it would delete that run's
-data and stop its servers), and reply with what you found and the question what to do.
+Write the checks first (step 3), as `e2e-checks.cjs` in the task folder. Then, with the virtualenv, `TUTOR_ROOT` and
+`TUTOR_PLUGINS_ROOT` from `CLAUDE.md`, one command does the whole run. From the worktree, recorded as evidence:
 
 ```bash
-tutor dev run --rm --no-deps -d --name e2e-lms -p 8100:8000 -v "<worktree>:/mnt/<name>" lms \
-  bash -c "pip install -q -e /mnt/<name> >/dev/null 2>&1; ./manage.py lms runserver 0.0.0.0:8000"
-tutor dev run --rm --no-deps -d --name e2e-cms -p 8101:8000 -v "<worktree>:/mnt/<name>" \
-  -v "${CLAUDE_SKILL_DIR}/studio_settings:/openedx/e2e:ro" -e PYTHONPATH=/openedx/e2e -e DJANGO_SETTINGS_MODULE=e2e_cms cms \
-  bash -c "pip install -q -e /mnt/<name> >/dev/null 2>&1; ./manage.py cms runserver 0.0.0.0:8000"
+cd <worktree> && python3 "${CLAUDE_SKILL_DIR}/../ticket/evidence.py" run <task folder> e2e -- python3 ${CLAUDE_SKILL_DIR}/run.py \
+  <worktree> <task folder>/e2e-checks.cjs --proof <a changed file.py> --staff staff --user learner
 ```
 
-Studio's extra settings (`studio_settings/`) make its sign-in ask the throwaway LMS. Keep them in every run.
+It takes one to three minutes: give the command a timeout of 10. Without a task folder, run `run.py` alone.
+It proves that the servers import the worktree's `--proof` file, and exits 0 only when every check passed and nothing was left behind.
 
-Two kinds of change are mounted differently:
-
-- **The platform** (`edx-platform` or `openedx-platform`): `-v "<worktree>:/openedx/edx-platform"`, without the
-  `pip install`. At `/mnt/` nothing would import it. This covers Python and the APIs only: the mount hides the files built
-  into the image, so a change to JavaScript, Sass or the entry points is `BLOCKED`, with that reason.
-- **An MFE, or a Tutor plugin with nothing that runs in the containers:** no `-v` and no `pip install`.
-
-Then prove that the servers run the change: compare the checksum of a changed file in the worktree with the file Python
-imports in the container (`docker exec e2e-lms python -c "import <module>; print(<module>.__file__)"`). If they differ, stop.
-
-Wait for `/heartbeat` to answer 200 on both, with the site's hosts (`tutor config printvalue LMS_HOST` and `CMS_HOST`;
-`local.openedx.io` resolves to this machine): `curl http://<LMS_HOST>:8100/heartbeat`. If either is not up after two
-minutes, read `docker logs`, stop both, and report it under "Not run".
+- **The platform** (`edx-platform` or `openedx-platform`): add `--mount platform`. This covers Python and the APIs only: the mount
+  hides the files built into the image, so a change to JavaScript, Sass or the entry points is `BLOCKED`, with that reason.
+- **A changed MFE:** `--mount none --mfe <first part of its path> --dist <built bundle>`; the first user is the one signed in.
+- **A Tutor plugin with nothing that runs in the containers:** `--mount none`.
+- **Something the checks need first** (a course role, a course that is not itself checked): `--setup <file.py>`, run in Studio's Django
+  shell with `E2E_ORG` and `E2E_RUN` in `os.environ`.
+- **"Another run is going on":** it started nothing. Reply with what it printed and the question what to do. `run.py --clean` would
+  delete that run's data and stop its servers, so only the developer decides it.
+- **`could not run`:** read the end of the log that it names, and report it under "Not run".
 
 ## 3. Run the checks
 
-Make the users each check needs, with a password made for this run, never a fixed one:
-
-```bash
-docker cp ${CLAUDE_SKILL_DIR}/make_user.py e2e-lms:/tmp/make_user.py
-docker exec -e E2E_USER=e2e-learner -e E2E_PASSWORD="$PW" e2e-lms bash -c \
-  "cd /openedx/edx-platform && python manage.py lms shell < /tmp/make_user.py"
-```
-
-`E2E_STAFF=1` makes a superuser: use it for setup only. A superuser passes every permission check, so a check about what
-course authors, staff or learners can do runs as a user without it, with only the role the requirement names. For a course
-role, in the Studio shell: `CourseInstructorRole(course_key).add_users(user)` or `CourseStaffRole`, from
+`--staff` makes a superuser: use it for setup only. A superuser passes every permission check, so a check about what
+course authors, staff or learners can do runs as a `--user`, with only the role the requirement names. For a course
+role, in the `--setup` file: `CourseInstructorRole(course_key).add_users(user)` or `CourseStaffRole`, from
 `common.djangoapps.student.roles`.
 
-Give every course a run of its own, `r` and the time (`date -u +r%m%d%H%M%S`): a row left by an earlier run with the same
-course key could make a check pass on broken code.
+The checks run in Chrome, signed in. A call to an API is a check too: `page.request` sends the page's cookies, but goes out by itself, so give it
+the throwaway ports (`:8100`, `:8101`) in the address, never `:8000` or `:8001`: those are the running site.
 
-The servers write links with the running site's ports. Before following a link or address from an answer, change `:8000` to
-`:8100` and `:8001` to `:8101`; otherwise the check reads the running site, not the change.
-
-- **LMS, over HTTP, as a user:** sign in with `POST /api/user/v2/account/login_session/` (`email_or_username`,
-  `password`, with the `csrftoken` cookie from `GET /login` sent back as `X-CSRFToken` and a `Referer`), keep the cookie
-  jar, then use the pages and APIs a user's browser uses (`/courses/<id>/about`, `/api/enrollment/v1/enrollment`, ...).
-- **Studio's REST API** (`/api/contentstore/...`, what the Authoring MFE calls), over HTTP: sign in the user
-  on the throwaway LMS as above, and send the same cookies to `:8101` with the header `USE-JWT-COOKIE: true`. A save also
-  needs Studio's own CSRF token, or it gets a 401: `GET :8101/csrf/api/v1/token` with the same cookie jar, then send its
-  `csrfToken` as `X-CSRFToken`. The LMS's token does not work.
+- **Studio's REST API** (`/api/contentstore/...`, what the Authoring MFE calls): send the header `USE-JWT-COOKIE: true`. A save also
+  needs Studio's own CSRF token, or it gets a 401: `GET :8101/csrf/api/v1/token`, then send its `csrfToken` as `X-CSRFToken`. The LMS's
+  token does not work.
 - **An MFE change:** build the MFE from the change (never under the running site's image tag; a
   Tutor root of its own goes in a temporary folder, and a container made to copy files out is named `e2e-copy`), and run it in Chrome with
   `browser.cjs`, below. It signs in and sends the page's LMS and Studio calls to `:8100` and `:8101`.
 - **What staff or learners do on a page** (create or rerun a course in Studio, a Django admin page, enroll): in Chrome, with
-  `site.cjs`, below. Without Chrome or `playwright`, or for setup only, run the function the view calls, in the throwaway
-  Studio (`docker exec e2e-cms ... python manage.py cms shell`), for example
+  `site.cjs`, below. For setup only, run the function the view calls, in the `--setup` file, for example
   `cms.djangoapps.contentstore.views.course.create_new_course(user, org, number, run, fields)`, which sends the same
   events. Say in the report which steps ran this way.
 - **What the user sees:** for each check, keep the evidence: status code, the part of the page or JSON that proves it, a
-  file's checksum. Save the commands and their output in the task folder as `e2e-run.log`, with passwords, cookies,
-  tokens and other people's names and emails replaced by `***`.
+  file's checksum. Return it from the check, without cookies, tokens or other people's names and emails. `run.py` writes `e2e-run.log`.
 
 ### The window
 
-The developer watches: `E2E_SHOW=1` opens a Chrome window, slowed down, that names each check. Always set it, unless the
-developer asked for a hidden run or the machine has no screen. macOS keeps the window behind while the
+The developer watches: a Chrome window opens, slowed down, that names each check. Add `--hidden` only when the
+developer asked for a hidden run or the machine has no screen, and to try out changed checks. macOS keeps the window behind while the
 developer uses another app: the script then shows a notification, and waits up to 30 seconds for a click on the new Chrome in
-the Dock. Put its last `E2E window` line in the report. Open one window for a run: try out changed checks without `E2E_SHOW`.
+the Dock. Put its last `E2E window` line in the report.
 
 ### Studio and LMS pages in the browser
 
 Chrome opens the site's own addresses (`:8000`, `:8001`), as Studio's sign-in requires, and connects to the throwaway servers
 behind them. The MFEs' files come from the dev site's MFE server, so it must be running; a changed MFE needs `browser.cjs`.
-Write the checks as `e2e-checks.cjs` in the task folder. `as(user)` gives a signed-in page, one for each user the checks need:
+`as(user)` gives a signed-in page, one for each user the checks need. `org` and `run` are this run's:
 
 ```js
 const assert = require('node:assert');
-module.exports = async ({ as, lms, studio, check, allow }) => {
-  const staff = await as('e2e-staff', { inStudio: true });  // shows Studio's home
+module.exports = async ({ as, lms, studio, org, run, check, allow }) => {
+  const staff = await as(`e2e-staff-${run}`, { inStudio: true });  // shows Studio's home
   await check('REQ-01 a course made in Studio', staff, async () => {
     await staff.getByRole('button', { name: 'New course' }).click();
-    for (const [name, value] of Object.entries({ displayName: 'New', org: 'E2E', number: 'T', run: '<run>' })) {
+    for (const [name, value] of Object.entries({ displayName: 'New', org, number: 'T', run: `r${run}` })) {
       await staff.locator(`input[name=${name}]`).fill(value);
       await staff.locator(`input[name=${name}]`).press('Tab');
     }
     const saved = staff.waitForResponse((r) => r.url() === `${studio}/course/` && r.request().method() === 'POST');
-    // Not click(): the list of a known organisation closes on the mouse press, the button moves, and the click misses.
-    await staff.getByRole('button', { name: 'Create', exact: true }).press('Enter');
+    const create = staff.getByRole('button', { name: 'Create', exact: true });
+    await create.click({ trial: true });  // waits until it is enabled: before that, Enter would go to Cancel
+    await create.press('Enter');  // not click(): the list of a known organisation closes on the press, and the button moves away
     assert.equal((await saved).status(), 200);
     return (await (await saved).json()).course_key;  // the evidence
   });
 };
 ```
 
-```bash
-E2E_SHOW=1 E2E_PASSWORD="$PW" node ${CLAUDE_SKILL_DIR}/site.cjs <task folder>/e2e-checks.cjs
-```
-
-All users share the password. `allow`, the hosts, the result line and the exit code work as described below for `browser.cjs`.
+`allow` and the result line work as described below. To run the checks again without starting over is not possible: each run is new.
 
 ### A changed MFE in the browser
 
-Write the ticket's checks as `e2e-checks.cjs` in the task folder, one `check` for each requirement. Set the
-starting state first, so a second run gives the same result. After a save, open the page again and compare what comes back:
+One `check` for each requirement. Make its course in the `--setup` file. After a save, open the page again and compare what comes back:
 
 ```js
 const assert = require('node:assert');
-module.exports = async ({ page, open, save, alter, check }) => {
+module.exports = async ({ page, open, save, alter, org, run, check }) => {
   await check('REQ-01 a saved title is kept', async () => {
-    await open('/course/course-v1:E2E+T+<run>/settings/details');
+    await open(`/course/course-v1:${org}+T+r${run}/settings/details`);
     await page.getByLabel('Course title').fill('New');
     const status = await save(() => page.getByRole('button', { name: 'Save changes' }).click());
     assert.equal(status, 200);
-    await open('/course/course-v1:E2E+T+<run>/settings/details');
+    await open(`/course/course-v1:${org}+T+r${run}/settings/details`);
     assert.equal(await page.getByLabel('Course title').inputValue(), 'New');
     return { status };  // the evidence
   });
@@ -173,17 +146,12 @@ right, expect it before it happens: `allow(/^403 POST \/api\/x/, 'an ordinary le
 above. Match one call or message, never everything. An error that the page also has without the change may be allowed
 with that as its reason, after you have seen it there. Copy each `E2E allowed` line into the report.
 
-```bash
-E2E_SHOW=1 E2E_DIST=<built bundle> E2E_MFE=authoring E2E_USER=e2e-author E2E_PASSWORD="$PW" \
-  node ${CLAUDE_SKILL_DIR}/browser.cjs <task folder>/e2e-checks.cjs
-```
-
-The bundle is the folder with the MFE's `index.html`. `E2E_MFE` is the first part of its path; give `/` for an MFE that
+`--dist` is the folder with the MFE's `index.html`. `--mfe` is the first part of its path; give `/` for an MFE that
 Tutor serves from the shared site bundle. `save` returns the worst status of the saves it saw. To upload a file, use
-`setInputFiles({ name, mimeType, buffer })`: a file from disk would arrive empty, so the check fails. Set `LMS_HOST`, `CMS_HOST` and `MFE_HOST` when the site does not
-use `local.openedx.io`. It needs Chrome and the `playwright` package;
+`setInputFiles({ name, mimeType, buffer })`: a file from disk would arrive empty, so the check fails. Set `MFE_HOST` when it is not
+`apps.<LMS host>`. It needs Chrome and the `playwright` package;
 if one is missing, say so in the reply, do not install it. It passes only when it exits 0 and prints `E2E RESULT` with no failures and no
-unexpected errors. Look at the screenshots. Where you can, run the same checks on
+unexpected errors. Where you can, run the same checks on
 the page without the change: they must fail there.
 
 Run only the scenario's steps. Change no files in the worktree, and nothing on the running site: no `tutor dev exec`, no
@@ -194,33 +162,11 @@ Run only the scenario's steps. Change no files in the worktree, and nothing on t
 Append the results to `e2e.md`: each check passed or failed, with its evidence; then "Not end to end" and "Not run".
 A failed check is a finding for the ticket workflow, like a failing test.
 
-With a task folder, keep the log as a run, and give its id to the ticket workflow. In `e2e-run.log`, start each check with the id of its requirement, and
-in `e2e-checks.cjs` the name of each `check`. The checker refuses a log that leaves one out without a reason:
-
-```bash
-python3 "${CLAUDE_SKILL_DIR}/../ticket/evidence.py" attach <task folder> e2e <task folder>/e2e-run.log
-```
-
-An attached log is shown as "as reported": nothing proves that it is what ran. `browser.cjs` and `site.cjs` can be recorded as it runs, which is better. Start it from the
-worktree, and set the password before `python3`, never after `--`, where it would be saved:
-
-```bash
-cd <worktree> && E2E_SHOW=1 E2E_DIST=... E2E_MFE=... E2E_USER=... E2E_PASSWORD="$PW" python3 "${CLAUDE_SKILL_DIR}/../ticket/evidence.py" \
-  run <task folder> e2e -- node ${CLAUDE_SKILL_DIR}/browser.cjs <task folder>/e2e-checks.cjs
-```
+Start the name of each `check` with the id of its requirement: the checker refuses a log that leaves one out without a reason. A log that
+something else wrote can be attached, but is shown "as reported": `evidence.py attach <task folder> e2e <file>`.
 
 ## 5. Clean up
 
-Always, also after a failure, when this run started the servers:
-
-```bash
-for s in cms lms; do docker cp ${CLAUDE_SKILL_DIR}/cleanup.py e2e-$s:/tmp/cleanup.py; done
-docker exec e2e-cms bash -c "cd /openedx/edx-platform && python manage.py cms shell < /tmp/cleanup.py"
-docker exec e2e-lms bash -c "cd /openedx/edx-platform && python manage.py lms shell < /tmp/cleanup.py"
-docker stop e2e-lms e2e-cms
-```
-
-Run it in Studio first, then in the LMS: each knows tables that the other does not. It prints a `FAILED` line for any
-step that did not work and, from each server, a `LEFT` line with what remains: report those lines as they are. Every count
-must be 0 and `docker ps` must show no `e2e-` container; if not, say what is left, never that the cleanup worked.
-If the developer asked to keep the data to look at, skip the deletion and say what is left and how to delete it.
+`run.py` does it, also after a failure, in Studio and then in the LMS. Report its `FAILED` and `LEFT` lines as they are: every count must be 0.
+If one is not, say what is left, never that the clean-up worked. If the developer asked to keep the data to look at, add `--keep`, and give them
+the command that it prints. After a run of your own that was cut off, `run.py --clean`.
