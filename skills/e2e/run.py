@@ -1,11 +1,12 @@
-"""One end-to-end run, from start to clean-up, in one command. Standard library only.
+"""One end-to-end run in one command. Standard library only.
 
     python3 run.py <worktree> <checks.cjs> --proof <changed file.py> [--staff NAME ...] [--user NAME ...] [--setup FILE]
-                   [--mount plugin|platform|none] [--mfe NAME --dist FOLDER] [--hidden] [--keep]
-    python3 run.py --clean          # after --keep, or after a run that was cut off: delete its test data and stop its servers
+                   [--mount plugin|platform|none] [--mfe NAME --dist FOLDER] [--hidden]
+    python3 run.py --stop           # after a run that was cut off: stop its servers
+    python3 run.py --delete <run>   # only when the developer asks: delete the data of that one run
 
 It starts a throwaway LMS (:8100) and Studio (:8101) from the worktree, proves that they run its code, makes the users, runs
-the checks in Chrome (site.cjs; browser.cjs with --mfe), and always deletes the data it made and stops the servers.
+the checks in Chrome (site.cjs; browser.cjs with --mfe), and always stops the servers. The data it made stays, to look at.
 Needs `tutor` on the PATH, with TUTOR_ROOT and TUTOR_PLUGINS_ROOT set.
 
     --proof  a changed Python file, relative to the worktree: the servers must import exactly this file. Not with --mount none
@@ -13,15 +14,16 @@ Needs `tutor` on the PATH, with TUTOR_ROOT and TUTOR_PLUGINS_ROOT set.
     --setup  Python for Studio's Django shell, run before the checks, with E2E_ORG and E2E_RUN in its environment
     --mount  plugin: installed from /mnt (default); platform: over /openedx/edx-platform; none: an MFE, or nothing in the containers
 
-Every run has a <run> of its own, and its own organization E2E<run>, so it never meets, or deletes, another run's data. The checks
+Every run has a <run> of its own, and its own organization E2E<run>, so it never meets another run's data. The checks
 get both as `run` and `org`. It prints only results; the rest is in e2e-run.log and the servers' logs, next to the checks.
-Exit code: 0 all passed and nothing was left behind, 1 a check failed or something was left, 2 it could not run.
+Exit code: 0 all passed, 1 a check failed, 2 it could not run. With --delete: 0 when nothing is left of that run.
 """
 
 import argparse
 import datetime
 import hashlib
 import os
+import re
 import secrets
 import signal
 import socket
@@ -35,7 +37,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SERVERS = {"lms": 8100, "cms": 8101}
 PLATFORM = "/openedx/edx-platform"
-SHOWN = ("E2E ", "FAILED", "LEFT")
+SHOWN = ("E2E ",)
 
 
 class Stop(Exception):
@@ -104,7 +106,7 @@ class Run:
 
     def start(self, service):
         mount, name = self.args.mount, self.worktree.name
-        options = ["-e", f"E2E_ORG={self.org}", "-e", f"E2E_RUN={self.run}", "-e", f"E2E_USERS={','.join(self.users)}"]
+        options = ["-e", f"E2E_ORG={self.org}", "-e", f"E2E_RUN={self.run}"]
         install = ""
         if mount == "platform":
             options += ["-v", f"{self.worktree}:{PLATFORM}"]
@@ -181,37 +183,40 @@ class Run:
             passed = self.check(hosts)
         except (Stop, subprocess.TimeoutExpired) as error:
             self.say(f"E2E could not run: {error}")
-            return 2 if clean(self.say) else 1
-        except BaseException:
-            clean(self.say)
-            raise
-        if self.args.keep:
-            self.say(f"E2E kept: the servers and organization {self.org}. When done: python3 {HERE / 'run.py'} --clean")
-            return 0 if passed else 1
-        return 0 if clean(self.say) and passed else 1
+            return 2
+        finally:
+            stopped = stop()
+            self.say(f"E2E data kept: organization {self.org}, users {' '.join(self.users)}. To delete it: run.py --delete {self.run}")
+            if not stopped:
+                self.say(f"E2E servers still there: {' '.join(containers())}")
+        return 0 if passed and stopped else 1
 
 
-def clean(say):
-    """Deletes what the servers' own run made, and stops them. True when nothing is left."""
+def stop():
+    """Stops the throwaway servers, and only them. True when they are gone."""
+    ours = {f"e2e-{s}" for s in SERVERS}
+    running = sorted(ours & set(containers()))
+    if running:
+        sh("docker", "stop", "-t", "2", *running)
+    for _ in range(10):
+        if not ours & set(containers()):
+            return True
+        time.sleep(1)
+    return False
+
+
+def delete(run):
+    """Deletes what that one run made, and shows what is left. Studio first: each server knows tables that the other does not."""
+    if not re.fullmatch(r"\d{10}", run):
+        raise Stop("--delete needs the number of one run, as the run printed it")
     nothing_left = True
-    running = containers()
-    for service in ("cms", "lms"):  # each knows tables that the other does not; Studio first
-        if f"e2e-{service}" not in running:
-            continue
-        out = shell(service, HERE / "cleanup.py").stdout
+    for service in ("cms", "lms"):
+        out = sh("tutor", "dev", "run", "--rm", "--no-deps", "-T", "-e", f"E2E_RUN={run}", "-v", f"{HERE / 'cleanup.py'}:/openedx/e2e_cleanup.py:ro",
+                 service, "bash", "-c", f"python manage.py {service} shell < /openedx/e2e_cleanup.py", timeout=300).stdout
         lines = [x for x in out.splitlines() if x.startswith(("FAILED", "LEFT"))]
         counts = [w for x in lines if x.startswith("LEFT") for w in x.split() if w.isdigit()]
         nothing_left &= bool(counts) and set(counts) == {"0"} and not any(x.startswith("FAILED") for x in lines)
-        say("\n".join(lines) if counts else f"FAILED cleanup in {service}: {out[-400:]}")
-    ours = [f"e2e-{s}" for s in SERVERS if f"e2e-{s}" in running]
-    if ours:
-        sh("docker", "stop", "-t", "2", *ours)
-        for _ in range(10):
-            if not set(ours) & set(containers()):
-                return nothing_left
-            time.sleep(1)
-        say(f"LEFT containers {' '.join(containers())}")
-        return False
+        print("\n".join(lines) if counts else f"FAILED in {service}: {out[-400:]}")
     return nothing_left
 
 
@@ -227,17 +232,21 @@ def main(argv):
     parser.add_argument("--mfe")
     parser.add_argument("--dist")
     parser.add_argument("--hidden", action="store_true")
-    parser.add_argument("--keep", action="store_true")
-    parser.add_argument("--clean", action="store_true")
+    parser.add_argument("--stop", action="store_true")
+    parser.add_argument("--delete", metavar="RUN")
     args = parser.parse_args(argv)
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so that a stopped run still cleans up
-    if args.clean:
-        return 0 if clean(print) else 1
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so that a run that is ended still stops its servers
+    if args.stop:
+        return 0 if stop() else 1
+    if args.delete:
+        try:
+            return 0 if delete(args.delete) else 1
+        except Stop as error:
+            parser.error(str(error))
     if not args.checks or not (args.staff or args.user) or bool(args.mfe) != bool(args.dist):
         parser.error("needs a worktree, the checks and a user; --mfe and --dist go together")
-    run = Run(args)
     try:
-        return run.go()
+        return Run(args).go()
     except Stop as error:  # refused before anything was started
         print(f"E2E could not run: {error}")
         return 2

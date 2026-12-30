@@ -11,6 +11,7 @@ from unittest import mock
 import run
 
 CLEAN = {"cms": "LEFT in Studio: libraries 0\n", "lms": "LEFT courses 0 users 0\n"}
+DELETES = "e2e_cleanup.py"
 
 
 class Fake:
@@ -28,6 +29,8 @@ class Fake:
             text = "\n".join(self.up)
         elif command[:3] == ["tutor", "config", "printvalue"]:
             text = "host.test"
+        elif DELETES in command[-1]:
+            text = self.answers["cleanup"][command[-4]]
         elif command[:3] == ["tutor", "dev", "run"]:
             self.up.add(command[command.index("--name") + 1])
         elif command[:2] == ["docker", "stop"]:
@@ -39,8 +42,7 @@ class Fake:
         elif "-w" in command:
             text = self.answers["sha"] or run.hashlib.sha256(b"code").hexdigest()
         elif "manage.py" in command[-1]:
-            service = command[-1].split()[-2]
-            text = self.answers["cleanup"][service] if "Deletes only what one run made" in kwargs["input"] else self.answers["user"]
+            text = self.answers["user"]
         return SimpleNamespace(returncode=code, stdout=text)
 
     def ran(self, *start):
@@ -60,6 +62,11 @@ class TestRun(unittest.TestCase):
         self.checks = self.folder / "e2e-checks.cjs"
         self.checks.touch()
 
+    def delete(self, fake, number):
+        out = io.StringIO()
+        with mock.patch.multiple(run, sh=fake.sh), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            return run.main(["--delete", number]), out.getvalue()
+
     def go(self, fake, *extra):
         out = io.StringIO()
         with mock.patch.multiple(run, sh=fake.sh, answers=lambda url: True, port_used=lambda port: False), \
@@ -68,12 +75,14 @@ class TestRun(unittest.TestCase):
             code = run.main([str(self.tree), str(self.checks), "--proof", "app/core/x.py", "--staff", "staff", "--user", "learner", *extra])
         return code, out.getvalue()
 
-    def test_a_run_that_passes_prints_only_results_and_leaves_nothing(self):
+    def test_a_run_that_passes_prints_only_results_stops_its_servers_and_keeps_its_data(self):
         fake = Fake()
         code, out = self.go(fake)
         self.assertEqual(code, 0, out)
         self.assertIn("E2E PASS REQ-01", out)
         self.assertNotIn("noise", out)
+        self.assertRegex(out, r"E2E data kept: organization E2E(\d{10}), users e2e-staff-\1 e2e-learner-\1\..*--delete \1")
+        self.assertFalse([c for c, _ in fake.calls if DELETES in c[-1]])
         self.assertIn("noise", (self.folder / "e2e-run.log").read_text())
         self.assertEqual(fake.up, set())
 
@@ -82,17 +91,16 @@ class TestRun(unittest.TestCase):
         self.go(fake)
         for start in fake.ran("tutor", "dev", "run"):
             org = next(x for x in start if x.startswith("E2E_ORG="))[8:]
-            users = next(x for x in start if x.startswith("E2E_USERS="))[10:]
-            self.assertEqual(users, f"e2e-staff-{org[3:]},e2e-learner-{org[3:]}")
+            self.assertIn(f"E2E_RUN={org[3:]}", start)
         env = next(k["env"] for c, k in fake.calls if c[0] == "node")
         self.assertEqual((env["E2E_ORG"], env["E2E_RUN"], env["E2E_SHOW"]), (org, org[3:], "1"))
 
-    def test_a_failed_check_fails_the_run_and_still_cleans_up(self):
+    def test_a_failed_check_fails_the_run_and_still_stops_the_servers(self):
         fake = Fake(checks=(1, "E2E FAIL REQ-01 x"))
         self.assertEqual(self.go(fake)[0], 1)
         self.assertEqual(fake.up, set())
 
-    def test_whatever_stops_the_run_it_cleans_up(self):
+    def test_whatever_ends_the_run_it_stops_the_servers(self):
         fake = Fake(checks=run.subprocess.TimeoutExpired("node", 900))
         self.assertEqual(self.go(fake)[0], 2)
         self.assertEqual(fake.up, set())
@@ -122,25 +130,22 @@ class TestRun(unittest.TestCase):
         self.assertIn("another run", out)
         self.assertEqual((fake.up, fake.ran("tutor"), fake.ran("docker", "exec")), ({"e2e-lms"}, [], []))
 
-    def test_what_is_left_behind_fails_a_run_that_passed(self):
+    def test_delete_is_for_one_run_and_says_when_something_is_left(self):
+        fake = Fake()
+        self.assertEqual(self.delete(fake, "1230062623")[0], 0)
+        self.assertTrue(all("E2E_RUN=1230062623" in c for c in fake.ran("tutor", "dev", "run")))
         for lms in ("LEFT courses 1 users 0", "FAILED users X\nLEFT courses 0", "Traceback: no counts"):
-            code, out = self.go(Fake(cleanup={**CLEAN, "lms": lms}))
+            code, out = self.delete(Fake(cleanup={**CLEAN, "lms": lms}), "1230062623")
             self.assertEqual(code, 1, lms)
             self.assertIn(lms.split("\n", maxsplit=1)[0][:20], out)
+        for number in ("E2E", "12300626", "*"):
+            with self.assertRaises(SystemExit):
+                self.delete(fake, number)
 
     def test_the_password_is_in_no_command_and_no_output(self):
         fake = Fake(checks=(1, "E2E FAIL thepassword"))
         _, out = self.go(fake)
         self.assertNotIn("thepassword", out + (self.folder / "e2e-run.log").read_text() + str([c for c, _ in fake.calls]))
-
-    def test_keep_leaves_all_of_it_and_clean_removes_it(self):
-        fake = Fake()
-        code, out = self.go(fake, "--keep")
-        self.assertEqual((code, fake.up), (0, {"e2e-lms", "e2e-cms"}))
-        self.assertIn("--clean", out)
-        with mock.patch.multiple(run, sh=fake.sh), mock.patch.object(run.time, "sleep"), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(run.main(["--clean"]), 0)
-        self.assertEqual(fake.up, set())
 
 
 if __name__ == "__main__":

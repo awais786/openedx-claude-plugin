@@ -1,9 +1,11 @@
-"""Run in the Django shell of Studio, then of the LMS: delete what an e2e run made, then count what is left.
+"""Run in the Django shell of Studio, then of the LMS: delete what one e2e run made, then count what is left.
+
+Only when the developer asks (run.py --delete <run>): a run keeps its data.
 
 Both, in that order: some tables that point at libraries and users are known only to Studio, others only to the LMS.
 
-Deletes only what one run made: the org in E2E_ORG, its courses, their files, its libraries and the rows that point at
-them, and the users in E2E_USERS. run.py gives the servers both; another run's data is never touched. Prints "DELETED ...", "FAILED ..." for any step that did
+Deletes only what the run in E2E_RUN made: its org E2E<run>, the courses, their files, the libraries and the rows that
+point at them, and its users e2e-<name>-<run>. Another run's data is never touched. Prints "DELETED ...", "FAILED ..." for any step that did
 not work, and "LEFT ..." with the counts afterwards: all of them must be 0.
 """
 
@@ -26,9 +28,9 @@ from organizations.models import Organization, OrganizationCourse
 from xmodule.contentstore.django import contentstore
 from xmodule.modulestore.django import modulestore
 
-org = os.environ["E2E_ORG"]
-names = [name for name in os.environ["E2E_USERS"].split(",") if name]
-assert org.startswith("E2E") and org.isalnum() and all(name.startswith("e2e-") for name in names), "not a test run"
+run = os.environ["E2E_RUN"]
+assert len(run) == 10 and run.isdigit(), "not a test run"
+org = f"E2E{run}"
 store = modulestore()
 studio = settings.ROOT_URLCONF.startswith("cms.")
 GRADES = (PersistentCourseGrade, PersistentSubsectionGrade, VisibleBlocks)
@@ -45,7 +47,7 @@ milestones = Milestone.objects.filter(
 )
 course_milestones = CourseMilestone.objects.filter(Q(course_id__startswith=prefix) | Q(milestone__in=milestones))
 content_milestones = CourseContentMilestone.objects.filter(Q(course_id__startswith=prefix) | Q(milestone__in=milestones))
-users = get_user_model().objects.filter(username__in=names, email__endswith="@example.com")
+users = get_user_model().objects.filter(username__startswith="e2e-", username__endswith=f"-{run}", email__endswith="@example.com")
 
 
 # MySQL compares names without regard to case, so a filter on "E2E" also finds a real "e2e". These compare exactly.
@@ -141,5 +143,5 @@ else:
         "files",
         len(files()),
         "users",
-        get_user_model().objects.filter(username__in=names).count(),
+        users.count(),
     )
