@@ -65,12 +65,13 @@ The developer chose the third.
 - Adds to `task.json`:
 
       "research_reports": [{"file": "research-1.md", "sha256": "...", "source": "agent", "model": "...",
-                            "claude_code": "...", "plugin_version": "...", "at": "..."}]
+                            "claude_code": "...", "plugin_version": "...", "instructions_sha256": "...", "at": "..."}]
 
-`plugin_version` is read from `.claude-plugin/plugin.json` of the plugin that runs the script.
+`plugin_version` is read from `.claude-plugin/plugin.json` of the plugin that runs the script. The rules also change between versions, so
+`instructions_sha256` is the hash of its `agents/tutor-research-agent.md`.
 
-When no agent report is found, because the skill could not run or the transcript cannot be read, Claude writes its findings to `research.md`. It is
-recorded with `"source": "session"`, its hash, and the model when known. Without either file the stage is not done, and the message says what to
+When no agent report is found, because the skill could not run or the transcript cannot be read, Claude writes its findings to `research.md`. The script
+copies it to the next `research-<n>.md`, with `"source": "session"`. A `research.md` that was already copied does not count for a later round. Without either file the stage is not done, and the message says what to
 write. A skipped stage needs neither. The plugin's own page `skills/ticket/research.md` gets one sentence about this.
 
 `pr_guard.py` protects `research-<n>.md` as it protects `runs/`. Tickets that finished research before this version stay valid.
