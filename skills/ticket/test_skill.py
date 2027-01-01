@@ -110,6 +110,17 @@ class TestSkill(unittest.TestCase):
         self.assertIn("- **Data:**", read("SKILL.md").split("**Plan.**")[1].split("## 4. ")[0])
         self.assertIn("`research` when a fix changes behaviour", read("SKILL.md").split("**On resume,**")[1].split("\n\nRead the project's")[0])
 
+    def test_research_says_who_ends_up_worse_and_the_plan_settles_it(self):
+        """Two tickets looked only at the case that goes well: a certificate could be taken away, and a paid course could become free."""
+        agent = read(os.path.join(os.pardir, os.pardir, "agents", "tutor-research-agent.md"))
+        self.assertIn("    ## Outcomes\n", agent)
+        self.assertIn("**Follow what a save sets off:**", agent)
+        for word in ("from this ticket's code, not from a fixed list", "roles", "status", "before the change, and after", "the opposite case"):
+            self.assertIn(word, " ".join(agent.split("**Say what each person ends up with.**")[1].split("\n10. ")[0].split()))
+        page = read("research.md").split("## Outcomes")[1].split("## Not checked")[0]
+        self.assertIn("ask the developer", page)
+        self.assertIn("Outcomes", read("adopt.md").split("- **Plan:**")[1])
+
     def test_research_reads_the_old_behaviour_and_leaves_no_fact_unchecked(self):
         page = read("research.md")
         for name in ("SKILL.md", "adopt.md"):

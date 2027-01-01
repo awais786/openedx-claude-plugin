@@ -25,8 +25,10 @@ that changes behaviour. It changes nothing.
                1 find where it starts      4 extension points
                2 follow the real path      5 every other way in
                3 stock or local code       6 where personal data goes
-               7 who touches the data      8 the old behaviour
-               9 the notes it was given   10 existing tests
+               7 who touches the data      8 what a save sets off
+               9 who ends up with what    10 the old behaviour
+              11 the notes it was given   12 existing tests
+              13 only then a design
                                     ▼
              Fixed report, each claim with a path:line
                                     ▼
@@ -39,10 +41,14 @@ that changes behaviour. It changes nothing.
 - **It works apart.** The code it reads stays out of the main session, which stays small.
 - **It is cheaper.** On one ticket, planning with this agent on Sonnet cost $1.41, against $1.70 without an agent.
 - **It answers the same way every time:** Summary, Path, Old behaviour, Upstream or local, Where the change belongs, Other ways in, Data,
-  Tests, Notes, Rollout, Open questions, Not checked, Confidence. A missing section is easy to spot.
+  Outcomes, Tests, Notes, Rollout, Open questions, Not checked, Confidence. A missing section is easy to spot.
 
 **Who touches the data** is there because of one pull request where the fix was wrong three times. It rested on two database records, and nobody had
 looked up who else deletes them, reads them or refers to them, or that Studio and the LMS load different apps.
+
+**What a save sets off** and **who ends up with what** are there because of two tickets. In one, only learners who pass were looked at, and the same change
+could also take a certificate away. In the other, a paid course could become free, and the plan left that to staff to prevent by hand. A row of the
+Outcomes table where someone is worse off now changes the design, or goes to the developer before the plan is approved.
 
 **The old behaviour** is there because of the same pull request. It restored something an older release did, "what the old release did" stood under Not
 checked, and the code was written anyway. The old code was one short file on another branch. The agent reads only local files, so the main session finds

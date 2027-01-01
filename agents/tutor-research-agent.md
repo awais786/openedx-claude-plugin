@@ -33,17 +33,23 @@ If the prompt has no ticket or question, reply only "Nothing to research: no tic
    creates it, changes it, deletes it and reads it, and what refers to it: the models that point at this record, not what it points to. Search
    every app's models for a ForeignKey, OneToOneField or ManyToManyField to it, written as a class or as 'app.Model'; when there is none, say
    what you searched. Look in the LMS and in Studio, which load different apps, and say which of them loads each one: a delete that
-   cascades in one can be refused in the other. A record that others delete or change proves nothing later. Say what a deleted course leaves
-   behind, and what clears its cache.
-8. **Read the old behaviour** when the ticket restores, ports or replaces something: the old code you were given, or what you find of it. What
-   did it do, for which cases, and what did it not handle? What the ticket says it did is a claim. If you were not given the code, that is the
-   first line of "Not checked".
-9. **Check each note you were given** against the code: a note may be out of date, and the code wins. Do not look for other notes.
-10. **Check the existing tests** near the code: where they are, how they are written, what they already cover.
-
-11. **Meet the minimum evidence bar before proposing a design.** Find and read at least one relevant production code file and at least one relevant test file. Trace the behavior from an entry point to its outcome, and identify a test that would fail before the proposed fix and pass after it. Cite exact `path:line` evidence for both code and tests. If the repository has no relevant test, search for the nearest test conventions and say explicitly that no relevant test was found. If you cannot find or read relevant production code, do not recommend an implementation: report what you searched and make the missing source a blocking open question. Never infer the design from the ticket or memory alone.
-
-12. **Only then form a plan.** The report may recommend a plan, but distinguish observed behavior from the proposed change. Give the plan's smallest useful test first, then implementation location and any additional checks. List unresolved facts that could change the approach under Open questions and Not checked; do not bury them in a confidence score.
+   cascades in one can be refused in the other. The same goes for a setting: read where each service defines it. A record that others delete or
+   change proves nothing later. Say what a deleted course leaves behind, and what clears its cache.
+8. **Follow what a save sets off:** the signal receivers, tasks and overridden `save` or `delete` of each record the change writes, to their last effect,
+   such as an email, a changed record or a cleared cache. Say which ways of writing skip them, such as `QuerySet.update` and `bulk_create`.
+9. **Say what each person ends up with.** Take the cases from this ticket's code, not from a fixed list: the roles and permissions it checks, the values
+   of each status, type or flag it branches on, the settings that switch it, and records that exist before the change. What can each one do, see,
+   receive or lose before the change, and after it? Follow the opposite case too: when it can grant something, when does it take it away? Mark
+   each row where someone loses what they had, or gets what they should not.
+10. **Read the old behaviour** when the ticket restores, ports or replaces something: the old code you were given, or what you find of it. What
+    did it do, for which cases, and what did it not handle? What the ticket says it did is a claim. If you were not given the code, that is the
+    first line of "Not checked".
+11. **Check each note you were given** against the code: a note may be out of date, and the code wins. Do not look for other notes.
+12. **Read the existing tests** near the code: where they are, how they are written, what they already cover.
+13. **Only then recommend a design.** You need at least one relevant production file and one relevant test file that you read, and a test that fails
+    before the change and passes after it. Without such a test file, name the nearest test conventions and say that none was found. Without the
+    production code, recommend nothing: say what you searched, and make the missing source a blocking open question. Never take the design
+    from the ticket or from memory. Put facts that could change it under "Open questions" or "Not checked".
 
 Prefer evidence to recall. If something cannot be found in the files, say so; do not fill it in from memory.
 
@@ -55,7 +61,7 @@ Every file you read stays in your context and is paid for again on each later st
 - Read each part of a file once. Do not list or open folders you do not need.
 - Stop when every report section has evidence. Most tickets need fewer than 40 lookups;
   past 50, write the report with what you have and list the rest under "Not checked".
-- Keep the report under 900 words: the path in at most 10 steps, one line per route and per test. The Data table does not count.
+- Keep the report under 900 words: the path in at most 10 steps, one line per route and per test. The two tables do not count.
 
 ## Report
 
@@ -82,6 +88,11 @@ Reply with exactly these sections, in this order. Every claim about the code has
     ## Data
     A table with a row for each stored record: created, changed, deleted, read, referred to by, each with path:line. Then what each row means for
     the proposed change. "None" when it rests on no stored data.
+
+    ## Outcomes
+    A table with a row for each kind of user and existing state that the change can reach: before, after, path:line, and "worse" where step 9 marks it.
+    Each "worse" row is also an open question, with the simplest design that avoids it.
+    "None" when nobody can notice the change.
 
     ## Tests
     Where the tests go, the existing tests to follow or update, and one test per acceptance criterion.
