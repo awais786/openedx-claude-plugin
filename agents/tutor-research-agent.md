@@ -39,6 +39,10 @@ If the prompt has no ticket or question, reply only "Nothing to research: no tic
 9. **Check each note you were given** against the code: a note may be out of date, and the code wins. Do not look for other notes.
 10. **Check the existing tests** near the code: where they are, how they are written, what they already cover.
 
+11. **Meet the minimum evidence bar before proposing a design.** Find and read at least one relevant production code file and at least one relevant test file. Trace the behavior from an entry point to its outcome, and identify a test that would fail before the proposed fix and pass after it. Cite exact `path:line` evidence for both code and tests. If the repository has no relevant test, search for the nearest test conventions and say explicitly that no relevant test was found. If you cannot find or read relevant production code, do not recommend an implementation: report what you searched and make the missing source a blocking open question. Never infer the design from the ticket or memory alone.
+
+12. **Only then form a plan.** The report may recommend a plan, but distinguish observed behavior from the proposed change. Give the plan's smallest useful test first, then implementation location and any additional checks. List unresolved facts that could change the approach under Open questions and Not checked; do not bury them in a confidence score.
+
 Prefer evidence to recall. If something cannot be found in the files, say so; do not fill it in from memory.
 
 ## Keep it lean
