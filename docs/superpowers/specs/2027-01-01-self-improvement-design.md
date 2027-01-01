@@ -71,7 +71,7 @@ The developer chose the third.
 
 When no agent report is found, because the skill could not run or the transcript cannot be read, Claude writes its findings to `research.md`. It is
 recorded with `"source": "session"`, its hash, and the model when known. Without either file the stage is not done, and the message says what to
-write. A skipped stage needs neither. `research.md` the instruction page gets one sentence about this.
+write. A skipped stage needs neither. The plugin's own page `skills/ticket/research.md` gets one sentence about this.
 
 `pr_guard.py` protects `research-<n>.md` as it protects `runs/`. Tickets that finished research before this version stay valid.
 
