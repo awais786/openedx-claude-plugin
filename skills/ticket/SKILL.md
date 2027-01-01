@@ -173,6 +173,7 @@ and research here. When its report comes back:
 
 - Read the few `path:line` references the plan rests on yourself (usually three to five). Fix or drop
   what does not hold. Check the ticket's own claims against the code, and the line behind every knowledge entry the plan uses.
+- Follow `research.md`'s evidence bar before presenting a plan.
 - Look up its "Not checked" list yourself. What is left goes in the plan.
 - If a section is missing or mostly guesses, start the agent again with what was missing.
 

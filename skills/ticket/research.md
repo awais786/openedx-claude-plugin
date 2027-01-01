@@ -2,6 +2,10 @@
 
 Read this before you start the research of a ticket or of a review's fixes. The research agent reads local files only: what it cannot see, you get first.
 
+## Minimum evidence before a plan
+
+Do not present or approve an implementation plan until research cites at least one relevant production code file and one relevant test file, and the main session checks those references. The plan names a test that distinguishes current behavior from required behavior. If no relevant test exists, say so and name the closest test convention. If relevant production code cannot be found, stop with a blocking question instead of guessing a design from ticket text or memory.
+
 ## The old behaviour
 
 When the ticket restores, ports or replaces something ("as before", "the old site did", "no longer works since the upgrade"), its old code is the first thing
