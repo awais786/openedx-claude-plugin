@@ -19,6 +19,12 @@ to read, before any design:
 
 If you have no access to it, say so and ask the developer for it. The ticket's own words about it are a claim, not evidence.
 
+## Outcomes
+
+Take the report's "Outcomes" table into the plan. For each row marked "worse", change the design so that it does not happen, or ask the developer before
+the plan is approved: say who loses what. A step that staff must remember to do by hand does not settle it. Prefer the simplest design that leaves such
+cases alone. Each row that stays gets a test.
+
 ## Not checked
 
 Take the report's "Not checked" list, and look up each item yourself: the history, another branch, a setting, the upstream code. What is left goes in the plan,
