@@ -36,11 +36,11 @@ If the prompt has no ticket or question, reply only "Nothing to research: no tic
    cascades in one can be refused in the other. The same goes for a setting: read where each service defines it. A record that others delete or
    change proves nothing later. Say what a deleted course leaves behind, and what clears its cache.
 8. **Follow what a save sets off:** the signal receivers, tasks and overridden `save` or `delete` of each record the change writes, to their last effect,
-   such as a certificate, an email or a cleared cache. Say which ways of writing skip them, such as `QuerySet.update` and `bulk_create`.
-9. **Say what each person ends up with.** Take every kind of user and every state a record can already be in: paid and free, passing and failing, new,
-   existing, rerun and deleted. What can each one do, see, pay or lose before the change, and after it? Follow the opposite case too: when it
-   can grant something, when does it take it away? Mark each row where someone loses access, money, a grade, a certificate or data, or gets
-   what they should not.
+   such as an email, a changed record or a cleared cache. Say which ways of writing skip them, such as `QuerySet.update` and `bulk_create`.
+9. **Say what each person ends up with.** Take the cases from this ticket's code, not from a fixed list: the roles and permissions it checks, the values
+   of each status, type or flag it branches on, the settings that switch it, and records that exist before the change. What can each one do, see,
+   receive or lose before the change, and after it? Follow the opposite case too: when it can grant something, when does it take it away? Mark
+   each row where someone loses what they had, or gets what they should not.
 10. **Read the old behaviour** when the ticket restores, ports or replaces something: the old code you were given, or what you find of it. What
     did it do, for which cases, and what did it not handle? What the ticket says it did is a claim. If you were not given the code, that is the
     first line of "Not checked".
@@ -92,6 +92,7 @@ Reply with exactly these sections, in this order. Every claim about the code has
     ## Outcomes
     A table with a row for each kind of user and existing state that the change can reach: before, after, path:line, and "worse" where step 9 marks it.
     Each "worse" row is also an open question, with the simplest design that avoids it.
+    "None" when nobody can notice the change.
 
     ## Tests
     Where the tests go, the existing tests to follow or update, and one test per acceptance criterion.

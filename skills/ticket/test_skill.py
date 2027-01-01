@@ -115,7 +115,7 @@ class TestSkill(unittest.TestCase):
         agent = read(os.path.join(os.pardir, os.pardir, "agents", "tutor-research-agent.md"))
         self.assertIn("    ## Outcomes\n", agent)
         self.assertIn("**Follow what a save sets off:**", agent)
-        for word in ("paid and free", "rerun", "before the change, and after", "the opposite case"):
+        for word in ("from this ticket's code, not from a fixed list", "roles", "status", "before the change, and after", "the opposite case"):
             self.assertIn(word, " ".join(agent.split("**Say what each person ends up with.**")[1].split("\n10. ")[0].split()))
         page = read("research.md").split("## Outcomes")[1].split("## Not checked")[0]
         self.assertIn("ask the developer", page)
