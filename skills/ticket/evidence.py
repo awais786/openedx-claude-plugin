@@ -28,7 +28,9 @@ review.json
     found is never changed or removed. `head` says that a review of that commit was done: it goes with new findings or an empty list.
 
 It shows that a command ran, on which files, and what it printed. It cannot show that a test asks the right question: that is for the
-review and for people. The files are plain text that Claude could write by hand; it catches a mistake, not a forgery.
+review and for people. The files are plain text that Claude could write by hand; it catches a mistake, not a forgery. These records are
+workflow evidence, not trusted CI attestations. A PR is not CI-verified until the hosting service reports required checks successful for
+the exact head commit. Never describe a locally recorded PASS as a trusted or independently verified result.
 """
 
 import argparse

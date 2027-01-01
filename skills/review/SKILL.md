@@ -36,8 +36,12 @@ the one finding that mattered (paid-course reruns got a free mode) where a plan-
    For a ticket of somebody else's project, first save the file's sha256 in `comment_approvals`, as step 3 of the ticket workflow says.
    Do not run `code-review` with `--comment` for this: it reviews again, and posts findings the developer did not choose.
    Never approve or request changes.
-5. Fix them with the ticket workflow in this session, so that each fix gets its tests, the checks and a new end-to-end run, and is pushed to the
-   same pull request. Never fix a finding outside it. The workflow's own stops still hold.
+5. Fix them in the ticket's worktree, the existing one or the one `adopt.md` makes, recording each finding and its disposition before changing code.
+   Reuse the approved plan and research unless a finding changes a requirement, the implementation approach, the target repository or risk; in those cases return to the relevant ticket stage,
+   increment the plan version when the plan changes, and obtain any newly required approval. Never create a new worktree for an existing task.
+   Run the finding's named test and all repository-required checks on the final commit, and after any code change run the stages `check` and `e2e`
+   again, as step 6 of the ticket workflow says. Then push to the same pull request under the approval rules below.
+   Never fix a finding outside this workflow. The workflow's own stops still hold.
    - **Find the ticket:** the `.tutor-agent/local/tasks/*/task.json` of the workspace whose `pr` is this pull request. Go by the pull
      request, not the issue: one issue can have a task folder in each repository.
    - **Found:** read `${CLAUDE_SKILL_DIR}/../ticket/SKILL.md` in full and follow it from "On resume" in its step 2, with that task folder
