@@ -30,9 +30,11 @@ If the prompt has no ticket or question, reply only "Nothing to research: no tic
 6. **Follow personal data.** When the code on the path stores, exports or sends names, emails or grades: where does it end up, and who can
    fetch it, also without signing in? Answer from the settings this project runs with, not from a comment that calls it private.
 7. **List who touches the data** that the change would read, write or delete, for each stored record (a table, a field, a file, a cache): who
-   creates it, changes it, deletes it and reads it, and what refers to it, such as a foreign key. Look in the LMS and in Studio, which load
-   different apps: a delete that cascades in one can be refused in the other. A record that others delete or change proves nothing later. Say
-   what a deleted course leaves behind, and what clears its cache.
+   creates it, changes it, deletes it and reads it, and what refers to it: the models that point at this record, not what it points to. Search
+   every app's models for a ForeignKey, OneToOneField or ManyToManyField to it, written as a class or as 'app.Model'; when there is none, say
+   what you searched. Look in the LMS and in Studio, which load different apps, and say which of them loads each one: a delete that
+   cascades in one can be refused in the other. A record that others delete or change proves nothing later. Say what a deleted course leaves
+   behind, and what clears its cache.
 8. **Read the old behaviour** when the ticket restores, ports or replaces something: the old code you were given, or what you find of it. What
    did it do, for which cases, and what did it not handle? What the ticket says it did is a claim. If you were not given the code, that is the
    first line of "Not checked".
